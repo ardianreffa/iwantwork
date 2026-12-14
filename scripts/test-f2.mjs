@@ -6,7 +6,7 @@ let posted = null;
 page.on("request", (r) => { if (r.url().endsWith("/api/ai") && r.method() === "POST") posted = r.postData(); });
 try {
   await page.goto(BASE + "/", { waitUntil: "networkidle0" });
-  await page.click('input[type="checkbox"]'); await clickText(page, "Mulai");
+  await page.click('input[type="checkbox"]'); await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Mulai").click());
   await page.waitForSelector("#profile-fullName");
   await page.type("#profile-fullName", "Rina Wijaya");
   await page.type("#profile-email", "rina.w@gmail.com");
