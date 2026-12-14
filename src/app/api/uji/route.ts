@@ -5,6 +5,7 @@
 import { streamText } from "ai";
 
 import { getAI } from "@/lib/ai-provider";
+import { resolveRequestedModel } from "@/lib/models";
 
 export const runtime = "nodejs";
 
@@ -12,14 +13,26 @@ export const runtime = "nodejs";
 const ERROR_MARKER = "\n\n[[UJI_ERROR]]";
 
 export async function POST(req: Request) {
-  const { prompt } = (await req.json().catch(() => ({}))) as { prompt?: unknown };
+  const { prompt, model: requestedModel } = (await req.json().catch(() => ({}))) as {
+    prompt?: unknown;
+    model?: unknown;
+  };
   if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 4000) {
     return Response.json({ error: { message: "prompt harus berupa teks (maks 4000 karakter)" } }, { status: 400 });
   }
 
+  // Optional model override (for benchmarks), limited to the list in src/lib/models.tsx.
+  // Absent → OPENUI_MODEL from .env.local, else the built-in default.
+  let model: string | undefined;
+  if (requestedModel !== undefined) {
+    const resolved = resolveRequestedModel(requestedModel);
+    if (!resolved) return Response.json({ error: { message: "model tidak ada di daftar" } }, { status: 400 });
+    model = resolved;
+  }
+
   let ai;
   try {
-    ai = getAI();
+    ai = getAI(model);
   } catch (error) {
     return Response.json({ error: { message: (error as Error).message } }, { status: 500 });
   }

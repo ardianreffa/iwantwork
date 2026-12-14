@@ -4,6 +4,7 @@ import { ThemeProvider } from "@openuidev/intelligent-ui-library";
 import { Renderer, type OpenUIError } from "@openuidev/react-lang";
 import { useRef, useState } from "react";
 
+import { PreparingIndicator } from "@/components/preparing-indicator";
 import { library } from "@/lib/library";
 
 const ERROR_MARKER = "[[UJI_ERROR]]";
@@ -151,6 +152,8 @@ export default function UjiClient() {
             )}
 
             <div style={{ border: "1px dashed #d0d5dd", borderRadius: 14, padding: 20, minHeight: 120 }}>
+              {/* Until the AI has written the page's first line (root = …), nothing can be drawn. */}
+              {run.streaming && !run.error && !/^\s*root\s*=/m.test(run.text) && <PreparingIndicator key={run.label} />}
               <Renderer
                 response={run.text}
                 library={library}
