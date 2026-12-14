@@ -549,3 +549,17 @@ mark.honesty {
   font-size: 14px;
   z-index: 50;
 }
+.btn-primary {
+  background: var(--accent);
+  color: #fff;
+}
+.confirm-pop {
+  border: 1px solid #f0d36b;
+  background: #fffbea;
+  border-radius: 12px;
+  padding: 10px 12px;
+  max-width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

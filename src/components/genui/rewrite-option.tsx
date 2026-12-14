@@ -5,6 +5,7 @@ import { useState } from "react";
 import { z } from "zod";
 
 import { hasFlags, HonestText, useHonestySources } from "@/components/honest-text";
+import { SpellLine, UseButton } from "@/components/use-button";
 import { PLACEHOLDER_RE } from "@/lib/cv";
 import { translate } from "@/lib/i18n";
 import { useApp, useEditor } from "@/lib/store";
@@ -37,20 +38,19 @@ function RewriteOptionView({ kind, text, note }: { kind: keyof typeof KIND_LABEL
     <div className="card stack gap-8" style={{ padding: 16 }} data-testid="rewrite-option">
       <div className="row gap-8" style={{ justifyContent: "space-between" }}>
         <span className="badge">{translate(lang, KIND_LABEL[kind] ?? "rewrite.stronger")}</span>
-        <button
-          type="button"
-          className={`btn btn-sm ${used ? "btn-accent" : ""}`}
+        <UseButton
+          text={text}
+          on={used}
           disabled={streaming || !text.trim()}
-          onClick={() => {
+          onUse={() => {
             apply(text);
             setUsed(true);
           }}
-        >
-          {used ? translate(lang, "common.used") : translate(lang, "common.use")}
-        </button>
+        />
       </div>
       <div style={{ fontSize: 15, lineHeight: 1.55 }}>
         <HonestText text={text} sources={sources} />
+        <SpellLine text={text} />
       </div>
       {note && <div className="small muted">{note}</div>}
       {flagged && <div className="small" style={{ color: "var(--warn-ink)" }}>{translate(lang, "honesty.note")}</div>}

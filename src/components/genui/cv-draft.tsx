@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { z } from "zod";
 
 import { hasFlags, HonestText, useHonestySources } from "@/components/honest-text";
+import { SpellLine, UseButton } from "@/components/use-button";
 import { splitSentences } from "@/lib/cv";
 import { type I18nKey, translate } from "@/lib/i18n";
 import { type DraftData, draftSentences, useApp, useDraft } from "@/lib/store";
@@ -130,7 +131,6 @@ function CvDraftView({ raw }: { raw: Obj }) {
       onToggle={() => toggleUsed(k)}
       sources={sources}
       disabled={streaming}
-      labels={{ use: t("common.use"), used: t("common.used") }}
     />
   );
 
@@ -252,23 +252,15 @@ function DraftSentence(props: {
   onToggle: () => void;
   sources: string[];
   disabled: boolean;
-  labels: { use: string; used: string };
 }) {
-  const { text, on, onToggle, sources, disabled, labels } = props;
+  const { text, on, onToggle, sources, disabled } = props;
   return (
     <div className={`sentence ${on ? "used" : ""}`}>
       <div className="sentence-text">
         <HonestText text={text} sources={sources} />
+        <SpellLine text={text} />
       </div>
-      <button
-        type="button"
-        className={`btn btn-sm ${on ? "btn-accent" : "btn-ghost"}`}
-        disabled={disabled}
-        aria-pressed={on}
-        onClick={onToggle}
-      >
-        {on ? labels.used : labels.use}
-      </button>
+      <UseButton text={text} on={on} disabled={disabled} onUse={onToggle} onUnuse={onToggle} />
     </div>
   );
 }

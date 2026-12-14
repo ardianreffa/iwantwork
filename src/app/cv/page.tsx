@@ -9,6 +9,8 @@ import { useEffect, useState } from "react";
 
 import { AppShell, Toast } from "@/components/app-shell";
 import { PreparingIndicator } from "@/components/preparing-indicator";
+import { SpellLine } from "@/components/use-button";
+import { findNumberConflicts } from "@/lib/consistency";
 import {
   type Cv,
   cvToPlainText,
@@ -113,6 +115,11 @@ function Editor() {
 
       <div className="split">
         <div className="stack gap-16">
+          {findNumberConflicts(cv).map((c, i) => (
+            <div key={i} className="notice notice-warn small" data-testid="number-conflict">
+              {t("consistency.warn", { a: c.summary, b: c.body })}
+            </div>
+          ))}
           {placeholders.length > 0 && (
             <div className="notice notice-warn" data-testid="placeholder-count">
               {t("edit.placeholdersLeft", { n: placeholders.length })}
@@ -519,6 +526,7 @@ function SentenceEditor({ cv, target, sentence, onDone }: { cv: Cv; target: Sent
         </div>
         <textarea className="textarea" style={{ minHeight: 110 }} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("edit.selected")} />
         {hasPlaceholder && <div className="small" style={{ color: "var(--danger)" }}>{t("honesty.placeholder")}</div>}
+        <SpellLine text={text} onFix={(fixed) => setText(fixed)} />
         <div className="row gap-8">
           <button type="button" className="btn btn-sm" disabled={!text.trim() || text.trim() === sentence} onClick={save}>
             {t("common.save")}

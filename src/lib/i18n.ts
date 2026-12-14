@@ -87,6 +87,11 @@ const id = {
   "honesty.flag": "Tidak ada di datamu, benar begitu?",
   "honesty.note": "Kata yang disorot kuning tidak ada di datamu. Pastikan benar sebelum memakai kalimat ini.",
   "honesty.placeholder": "Isi bagian [..] dengan data aslimu.",
+  "honesty.confirm": "Kata {words} tidak ada di ceritamu. Ini benar terjadi?",
+  "honesty.yes": "Ya, benar",
+  "spell.hint": "Ejaan: \"{wrong}\" mungkin maksudnya \"{right}\"?",
+  "spell.fix": "Perbaiki",
+  "consistency.warn": "Angka tidak cocok: Ringkasan menyebut {a}, bagian lain menyebut {b}. Mana yang benar?",
 
   // edit
   "edit.title": "Edit CV",
@@ -245,6 +250,11 @@ const en: Record<I18nKey, string> = {
   "honesty.flag": "Not in your data. Is this true?",
   "honesty.note": "Highlighted words are not in your data. Make sure they are true before using this sentence.",
   "honesty.placeholder": "Replace the [..] parts with your real details.",
+  "honesty.confirm": "The words {words} are not in your story. Did this really happen?",
+  "honesty.yes": "Yes, it's true",
+  "spell.hint": "Spelling: did you mean \"{right}\" instead of \"{wrong}\"?",
+  "spell.fix": "Fix",
+  "consistency.warn": "Numbers don't match: the summary says {a}, another section says {b}. Which is right?",
 
   "edit.title": "Edit CV",
   "edit.lead": "Click a sentence to change it yourself or ask the AI for options.",

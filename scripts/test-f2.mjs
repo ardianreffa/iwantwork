@@ -33,8 +33,22 @@ try {
   }));
   console.log(JSON.stringify(info));
   await page.screenshot({ path: `${out}/f2-draft.png`, fullPage: true });
-  // use first 3 sentences individually + tick 2 skills
-  await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="cv-draft"] .sentence button')]; b.slice(0, 3).forEach((x) => x.click()); });
+  // use first 3 sentences individually (confirming highlighted ones) + tick 2 skills
+  let confirms = 0;
+  for (let i = 0; i < 3; i++) {
+    await page.evaluate((i) => [...document.querySelectorAll('[data-testid="cv-draft"] .sentence')][i].querySelector("button").click(), i);
+    await sleep(150);
+    const asked = await page.evaluate((i) => {
+      const row = [...document.querySelectorAll('[data-testid="cv-draft"] .sentence')][i];
+      const pop = row.querySelector(".confirm-pop");
+      if (!pop) return null;
+      const q = pop.querySelector("p").textContent;
+      [...pop.querySelectorAll("button")].find((b) => /Ya, benar/.test(b.textContent)).click();
+      return q;
+    }, i);
+    if (asked) { confirms++; if (confirms === 1) console.log("confirm asked:", asked); }
+  }
+  console.log("confirmations needed:", confirms, "of 3");
   await page.evaluate(() => { const c = [...document.querySelectorAll('[data-testid="cv-draft"] .chip input')]; c.slice(0, 2).forEach((x) => x.click()); });
   await sleep(300);
   console.log("confirm summary:", await page.$eval('[data-testid="confirm-summary"]', (e) => e.textContent));

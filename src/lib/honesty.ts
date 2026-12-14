@@ -32,10 +32,105 @@ const NEUTRAL = new Set(
   analyzed analysed prepared designed implemented delivered maintained organized organised
   completed performed conducted responsible experience skills skill team work worked role
   company organization organisation daily tasks task including using use various
+  software hardware ekosistem ecosystem masa period periode platform sistem system systems data
+  aplikasi application applications digital teknologi technology proses process processes layanan
+  service services operasional operational operations umum general utama main berbagai various
+  bidang field area industri industry sektor sector tingkat level berbasis based terkait related
+  baru new kerja job jobs karier career profesional professional lingkungan environment
+  terbiasa accustomed sebanyak kebutuhan needs need langsung directly direct secara aktif active
+  berbagai seputar mengenai regarding terkait relevant setiap regularly rutin harian
+  dll etc serta along together dengan alongside menggunakan memanfaatkan utilizing utilising
 `
     .split(/\s+/)
     .filter(Boolean),
 );
+
+/**
+ * Translations and plain synonyms (ID ↔ EN) that are NOT new claims. One group per line;
+ * a word in the AI text counts as known when any word of its group is in the user's text.
+ */
+const GLOSSARY = `
+proyek project projects
+peserta participant participants attendee attendees attended attend hadir dihadiri audience
+magang intern interns internship internships trainee pemagang
+nasabah pelanggan customer customers client clients klien konsumen consumer consumers
+bulan month months
+tahun year years
+hari day days daily harian
+minggu week weeks weekly mingguan
+mahasiswa student students siswa pelajar
+universitas university kampus campus college
+lulusan graduate graduated lulus alumni alumnus
+jurusan major program prodi
+perusahaan company firm
+cabang branch branches
+bank banking perbankan
+penjualan sales jual menjual selling sold sell
+pemasaran marketing
+keuangan finance financial finansial
+akuntansi accounting
+manajemen management manage manager manajer
+administrasi administration administrative admin
+ketua head leader chair chairman chairperson lead leading pemimpin memimpin
+divisi division department departemen
+acara event events
+mengadakan menyelenggarakan mengatur mengorganisir organize organized organise organised held hold host hosted
+himpunan association society
+organisasi organization organisation organizations organisations
+seminar workshop webinar
+pelatihan training kursus course courses
+sertifikat certificate certification sertifikasi certified
+bahasa language languages
+inggris english
+tim team teams
+laporan report reports reporting melaporkan
+rekening account accounts
+tabungan savings
+transaksi transaction transactions
+pertanyaan question questions inquiry inquiries
+keluhan complaint complaints
+layanan service services pelayanan melayani serve served serving
+menangani handle handled handling
+membantu help helped helping assist assisted assisting
+membuat create created creating make made build built
+mengembangkan develop developed developing development pengembangan developer
+desain design designed designing merancang perancangan
+aplikasi application app apps
+situs website web laman
+pengguna user users
+analisis analysis analyze analyse analyzed analysed analyzing menganalisis analytics analitik
+sekitar around approximately about kira
+lebih more over
+hingga up until
+peran role roles
+posisi position
+pengalaman experience experienced
+meja desk counter
+`
+  .trim()
+  .split("\n")
+  .map((line) => line.trim().split(/\s+/));
+
+const GROUP_OF = new Map<string, number>();
+GLOSSARY.forEach((words, i) => words.forEach((w) => GROUP_OF.set(w, i)));
+
+/** Spelling key that matches ID/EN cognates: komunikasi ≈ communication, analisis ≈ analysis. */
+function cognate(w: string) {
+  return w
+    .replace(/tion$|sion$/, "si")
+    .replace(/ment$/, "men")
+    .replace(/ity$/, "itas")
+    .replace(/ics$/, "ika")
+    .replace(/ic$/, "ik")
+    .replace(/ch/g, "k")
+    .replace(/ph/g, "f")
+    .replace(/q/g, "k")
+    .replace(/x/g, "ks")
+    .replace(/c/g, "k")
+    .replace(/y/g, "i")
+    .replace(/g(?=e)/g, "j")
+    .replace(/(.)\1/g, "$1");
+}
 
 const WORD_RE = /(\[[^\]]*\]|[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*)/u;
 
@@ -59,6 +154,8 @@ function sourceIndex(sources: string[]) {
   const words = new Set<string>();
   const stems = new Set<string>();
   const prefixes = new Set<string>();
+  const groups = new Set<number>();
+  const cognates = new Set<string>();
   for (const src of sources) {
     for (const piece of src.split(WORD_RE)) {
       if (!WORD_RE.test(piece)) continue;
@@ -67,11 +164,15 @@ function sourceIndex(sources: string[]) {
       const st = stem(w);
       stems.add(st);
       if (st.length >= 6) prefixes.add(st.slice(0, 6));
+      const g = GROUP_OF.get(w) ?? GROUP_OF.get(st);
+      if (g !== undefined) groups.add(g);
+      const cg = cognate(w);
+      if (cg.length >= 5) cognates.add(cg.slice(0, 6));
       // "40" in "40-an" or "3 bulan" → keep bare numbers too
       for (const n of w.match(/\d+/g) ?? []) words.add(n);
     }
   }
-  return { words, stems, prefixes };
+  return { words, stems, prefixes, groups, cognates };
 }
 
 export function checkHonesty(suggestion: string, sources: string[]): { spans: HonestySpan[]; flagged: string[] } {
@@ -93,9 +194,13 @@ export function checkHonesty(suggestion: string, sources: string[]): { spans: Ho
       known = idx.words.has(w) || (w.match(/\d+/g) ?? []).every((n) => idx.words.has(n));
     } else {
       const st = stem(w);
+      const g = GROUP_OF.get(w) ?? GROUP_OF.get(st);
+      const cg = cognate(w);
       known =
         w.length <= 2 ||
         NEUTRAL.has(w) ||
+        (g !== undefined && idx.groups.has(g)) ||
+        (cg.length >= 5 && idx.cognates.has(cg.slice(0, 6))) ||
         idx.words.has(w) ||
         idx.stems.has(st) ||
         (st.length >= 6 && idx.prefixes.has(st.slice(0, 6)));
