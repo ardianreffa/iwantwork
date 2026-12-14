@@ -20,6 +20,9 @@ try {
   // apply the "shorter" option
   const chosen = options.find((o) => o.kind === "Persingkat") ?? options[0];
   await page.evaluate((txt) => { const card = [...document.querySelectorAll('[data-testid="rewrite-option"]')].find((e) => e.textContent.includes(txt)); [...card.querySelectorAll("button")].find((b) => b.textContent.trim() === "Pakai").click(); }, chosen.text);
+  await sleep(200);
+  const asked = await page.evaluate(() => { const pop = document.querySelector('[data-testid="rewrite-option"] .confirm-pop'); if (!pop) return null; const q = pop.textContent; [...pop.querySelectorAll("button")].find((b) => /Ya, benar/.test(b.textContent)).click(); return q; });
+  console.log("confirm before use:", asked ?? "not needed (no highlights)");
   await sleep(400);
   const cv1 = await page.evaluate(() => JSON.parse(localStorage.getItem("iwantwork-data")).state.cv);
   console.log("bullet now:", JSON.stringify(cv1.experiences[0].bullets[0]), "| matches chosen:", cv1.experiences[0].bullets[0] === chosen.text.trim());
