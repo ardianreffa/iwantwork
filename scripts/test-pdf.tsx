@@ -6,6 +6,7 @@ import path from "node:path";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 import { CvDocument, type CvLabels } from "../src/components/pdf/cv-document";
+import type { Cv } from "../src/lib/cv";
 import { seedState } from "./seed.mjs";
 
 const out = process.argv[2] || "pdf-test-output";
@@ -14,10 +15,10 @@ const { cv, profile } = seedState().state;
 // a tiny 1x1 JPEG as the photo
 const photo =
   "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=";
-const filled = {
+const filled: Cv = {
   ...cv,
   experiences: cv.experiences.map((e) => ({ ...e, period: "Jan - Mar 2023", bullets: ["Menangani sekitar 40 nasabah per hari di meja customer service."] })),
-};
+} as Cv;
 const labels: CvLabels = {
   summary: "Ringkasan", experience: "Pengalaman Kerja", education: "Pendidikan", skills: "Keahlian",
   extras: "Lainnya", contact: "Kontak", birthDate: "Tanggal lahir",

@@ -2,10 +2,11 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 import { AppShell } from "@/components/app-shell";
 import type { CvLabels } from "@/components/pdf/cv-document";
+import { findPlaceholders, refKey } from "@/lib/cv";
 import { type I18nKey, useT } from "@/lib/i18n";
 import { type CvFormat, type TemplateId, useApp } from "@/lib/store";
 
@@ -132,9 +133,82 @@ function Design() {
   );
 }
 
-/** Feature 5 (export) plugs in here. */
+/** Download as a real-text PDF — only when no [placeholder] is left. */
 function ExportSlot() {
-  return null;
+  const t = useT();
+  const cv = useApp((s) => s.cv)!;
+  const profile = useApp((s) => s.profile);
+  const template = useApp((s) => s.template);
+  const format = useApp((s) => s.format);
+  const labels = useCvLabels();
+  const [busy, setBusy] = useState(false);
+
+  const todo = findPlaceholders(cv, {
+    headline: t("section.headline"),
+    summary: t("section.summary"),
+    experience: t("section.experience"),
+    education: t("section.education"),
+    skills: t("section.skills"),
+  });
+  const noName = !profile.fullName.trim();
+
+  async function download() {
+    setBusy(true);
+    try {
+      const { makeCvPdf } = await import("@/components/pdf/pdf-preview");
+      const blob = await makeCvPdf({ cv, profile, template, format, labels });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `CV-${profile.fullName.trim().replace(/[^\p{L}\p{N}]+/gu, "-") || "iwantwork"}.pdf`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (todo.length || noName) {
+    return (
+      <section className="card stack gap-12" data-testid="export-blocked">
+        <div className="notice notice-danger small">{t("export.blocked")}</div>
+        <ul className="stack gap-8" style={{ listStyle: "none" }}>
+          {noName && (
+            <li className="row gap-12">
+              <span className="grow small">{t("export.needName")}</span>
+              <Link className="link-btn" href="/buat">
+                {t("export.fix")}
+              </Link>
+            </li>
+          )}
+          {todo.map((h, i) => (
+            <li key={i} className="row gap-12" style={{ alignItems: "flex-start" }}>
+              <span className="grow small">
+                <strong>{h.where}</strong>
+                <br />
+                <span className="muted">{h.placeholders.join(", ")}</span>
+              </span>
+              <Link className="link-btn" href={h.ref ? `/cv?focus=${encodeURIComponent(refKey(h.ref))}` : "/cv"}>
+                {t("export.fix")}
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <button type="button" className="btn" disabled>
+          {t("export.download")}
+        </button>
+      </section>
+    );
+  }
+
+  return (
+    <section className="card stack gap-12" data-testid="export-ready">
+      <p className="small muted">{t("export.ready")}</p>
+      <button type="button" className="btn btn-accent" disabled={busy} onClick={download}>
+        {t("export.download")}
+      </button>
+    </section>
+  );
 }
 
 function PhotoPicker() {

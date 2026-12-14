@@ -12,7 +12,8 @@
     "deploy": "openui deploy",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test:pdf": "esbuild scripts/test-pdf.tsx --bundle --platform=node --format=esm --jsx=automatic --packages=external --alias:@=./src --outfile=.test-build/test-pdf.mjs && node .test-build/test-pdf.mjs"
+    "test:pdf": "esbuild scripts/test-pdf.tsx --bundle --platform=node --format=esm --jsx=automatic --packages=external --alias:@=./src --outfile=.test-build/test-pdf.mjs && node .test-build/test-pdf.mjs",
+    "test:e2e": "node scripts/test-f1.mjs .test-build && node scripts/test-f2.mjs .test-build && node scripts/test-f3.mjs .test-build && node scripts/test-f4.mjs .test-build && node scripts/test-f5.mjs .test-build"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.72",
