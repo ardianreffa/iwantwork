@@ -5,7 +5,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
-import { type Cv, EMPTY_PROFILE, type Profile, type SentenceRef, setSentence } from "./cv";
+import { type Cv, EMPTY_PROFILE, normalizeCv, type Profile, type SentenceRef, setSentence } from "./cv";
 
 export type Lang = "id" | "en";
 export type TemplateId = "classic" | "modern" | "compact" | "creative";
@@ -70,7 +70,7 @@ export const useApp = create<State & Actions>()(
       addUserText: (text) =>
         set((s) => (text.trim() && !s.userTexts.includes(text) ? { userTexts: [...s.userTexts, text].slice(-50) } : s)),
       setDraftProgram: (draftProgram) => set({ draftProgram }),
-      setCv: (cv) => set({ cv }),
+      setCv: (cv) => set({ cv: normalizeCv(cv) }),
       updateCv: (fn) => set((s) => (s.cv ? { cv: fn(s.cv) } : s)),
       replaceSentence: (ref, text) => set((s) => (s.cv ? { cv: setSentence(s.cv, ref, text) } : s)),
       setTemplate: (template) => set({ template }),
@@ -79,7 +79,12 @@ export const useApp = create<State & Actions>()(
     }),
     {
       name: STORE_KEY,
-      version: 1,
+      version: 2,
+      // v1 → v2: sections "projects" and "activities" were added.
+      migrate: (persisted) => {
+        const s = persisted as State;
+        return { ...s, cv: s.cv ? normalizeCv(s.cv) : null } as State & Actions;
+      },
       // On the server (and in `openui generate`) there is no localStorage: keep state in memory.
       storage: createJSONStorage(() =>
         typeof window !== "undefined"

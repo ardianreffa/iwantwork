@@ -51,7 +51,7 @@ export function buildPrompt(input: TaskInput): string {
       "- If a job or study period is not given, write [periode] instead of guessing.",
       "- skills: skills the user names or that a described task directly shows, at most 15, each 1-3 words. The user will tick the ones to keep.",
       "- missingInfo: 2-6 short items a recruiter expects that the text lacks (e.g. graduation year, job dates, results).",
-      "- extras: only for certifications, projects, languages, organisations or volunteering the user mentioned.",
+      "- extras: only for projects, activities (organisations, committees, volunteering), certifications or languages the user mentioned. Use the CvExtra title 'Proyek'/'Projects' for projects and 'Kegiatan'/'Activities' for organisations and activities.",
       "USER TEXT:",
       fence(input.text),
     ].join("\n");

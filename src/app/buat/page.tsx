@@ -9,7 +9,7 @@ import { useMemo, useState } from "react";
 
 import { AppShell } from "@/components/app-shell";
 import { PreparingIndicator } from "@/components/preparing-indicator";
-import { type Cv, emptyCv, newId, type Profile } from "@/lib/cv";
+import { classifyExtra, type Cv, emptyCv, newId, type Profile } from "@/lib/cv";
 import { useT } from "@/lib/i18n";
 import { library } from "@/lib/library";
 import { redact, restore } from "@/lib/pii";
@@ -203,7 +203,12 @@ function buildCvFromDraft(
   }));
   cv.skills = data.skills.filter((s) => skills[s]).map(r);
   cv.extras = data.extras
-    .map((x, i) => ({ id: newId(), title: r(x.title), items: x.items.filter((_, k) => used[`ext.${i}.${k}`]).map(r) }))
+    .map((x, i) => ({
+      id: newId(),
+      title: r(x.title),
+      kind: classifyExtra(x.title),
+      items: x.items.filter((_, k) => used[`ext.${i}.${k}`]).map(r),
+    }))
     .filter((x) => x.items.length);
   return cv;
 }

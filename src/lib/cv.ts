@@ -3,9 +3,33 @@
  * All of this lives only in the browser (see src/lib/store.ts).
  */
 
-export type SectionKey = "summary" | "experience" | "education" | "skills" | "extras";
+export type SectionKey = "summary" | "experience" | "education" | "skills" | "projects" | "activities" | "extras";
 
-export const DEFAULT_ORDER: SectionKey[] = ["summary", "experience", "education", "skills", "extras"];
+/** Default reading order; the user can change it in the editor. */
+export const DEFAULT_ORDER: SectionKey[] = ["summary", "experience", "education", "skills", "projects", "activities", "extras"];
+
+export type ExtraKind = "projects" | "activities" | "other";
+
+/** Which section a list belongs to, from its title (ID or EN). */
+export function classifyExtra(title: string): ExtraKind {
+  const t = title.toLowerCase();
+  if (/proyek|project|portofolio|portfolio/.test(t)) return "projects";
+  if (/kegiatan|organisasi|organi[sz]ation|activit|volunt|relawan|kepanitiaan|komunitas|community|leadership|kepemimpinan|ekstrakurikuler/.test(t)) return "activities";
+  return "other";
+}
+
+/** Older saved data: add missing sections to the order and a kind to each list. */
+export function normalizeCv(cv: Cv): Cv {
+  const order = cv.order.filter((k) => DEFAULT_ORDER.includes(k));
+  for (const k of DEFAULT_ORDER) {
+    if (!order.includes(k)) {
+      // put new sections where they sit in the default order
+      const before = DEFAULT_ORDER.slice(0, DEFAULT_ORDER.indexOf(k)).filter((x) => order.includes(x)).pop();
+      order.splice(before ? order.indexOf(before) + 1 : order.length, 0, k);
+    }
+  }
+  return { ...cv, order, extras: cv.extras.map((x) => ({ ...x, kind: x.kind ?? classifyExtra(x.title) })) };
+}
 
 export type Experience = {
   id: string;
@@ -25,7 +49,7 @@ export type Education = {
 };
 
 /** Any other list section: certifications, projects, languages, volunteering… */
-export type Extra = { id: string; title: string; items: string[] };
+export type Extra = { id: string; title: string; items: string[]; kind?: ExtraKind };
 
 export type Cv = {
   headline: string;

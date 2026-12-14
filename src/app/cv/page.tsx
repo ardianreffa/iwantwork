@@ -18,6 +18,7 @@ import {
   parseRefKey,
   PLACEHOLDER_RE,
   refKey,
+  type ExtraKind,
   type SectionKey,
   type SentenceRef,
   splitSentences,
@@ -33,6 +34,8 @@ const SECTION_LABEL: Record<SectionKey, I18nKey> = {
   experience: "section.experience",
   education: "section.education",
   skills: "section.skills",
+  projects: "section.projects",
+  activities: "section.activities",
   extras: "section.extras",
 };
 
@@ -284,23 +287,9 @@ function CvDocument(props: {
       </>
     ),
     skills: <SkillsEditor skills={cv.skills} onChange={(skills) => updateCv((c) => ({ ...c, skills }))} />,
-    extras: (
-      <>
-        {cv.extras.map((x) => (
-          <div key={x.id} className="entry">
-            <div className="entry-fields" style={{ gridTemplateColumns: "1fr" }}>
-              <EntryInput
-                label={t("section.extras")}
-                value={x.title}
-                onChange={(v) => updateCv((c) => ({ ...c, extras: c.extras.map((y) => (y.id === x.id ? { ...y, title: v } : y)) }))}
-              />
-            </div>
-            {x.items.map((it, i) => row({ kind: "extra", id: x.id, i }, it))}
-          </div>
-        ))}
-        {cv.extras.length === 0 && <p className="small muted" style={{ padding: "0 12px" }}>—</p>}
-      </>
-    ),
+    projects: <ExtraLists cv={cv} kind="projects" row={row} onAdd={addAndSelect} />,
+    activities: <ExtraLists cv={cv} kind="activities" row={row} onAdd={addAndSelect} />,
+    extras: <ExtraLists cv={cv} kind="other" row={row} onAdd={addAndSelect} />,
   };
 
   return (
@@ -341,6 +330,64 @@ function CvDocument(props: {
         </section>
       ))}
     </div>
+  );
+}
+
+/** Lists of one kind (projects, activities, other): editable title and items. */
+function ExtraLists(props: {
+  cv: Cv;
+  kind: ExtraKind;
+  row: (ref: SentenceRef, text: string) => React.ReactNode;
+  onAdd: (fn: (c: Cv) => Cv, ref: SentenceRef) => void;
+}) {
+  const { cv, kind, row, onAdd } = props;
+  const t = useT();
+  const updateCv = useApp((s) => s.updateCv);
+  const lists = cv.extras.filter((x) => (x.kind ?? "other") === kind);
+  const defaultTitle = kind === "projects" ? t("section.projects") : kind === "activities" ? t("section.activities") : t("section.extras");
+
+  const addItem = (listId: string | null) => {
+    if (listId) {
+      const list = cv.extras.find((x) => x.id === listId)!;
+      onAdd(
+        (c) => ({ ...c, extras: c.extras.map((x) => (x.id === listId ? { ...x, items: [...x.items, t("edit.newSentence")] } : x)) }),
+        { kind: "extra", id: listId, i: list.items.length },
+      );
+    } else {
+      const id = newId();
+      onAdd((c) => ({ ...c, extras: [...c.extras, { id, title: defaultTitle, kind, items: [t("edit.newSentence")] }] }), {
+        kind: "extra",
+        id,
+        i: 0,
+      });
+    }
+  };
+
+  return (
+    <>
+      {lists.map((x) => (
+        <div key={x.id} className="entry">
+          {(lists.length > 1 || kind === "other") && (
+            <div className="entry-fields" style={{ gridTemplateColumns: "1fr" }}>
+              <EntryInput
+                label={defaultTitle}
+                value={x.title}
+                onChange={(v) => updateCv((c) => ({ ...c, extras: c.extras.map((y) => (y.id === x.id ? { ...y, title: v } : y)) }))}
+              />
+            </div>
+          )}
+          {x.items.map((it, i) => row({ kind: "extra", id: x.id, i }, it))}
+          <button type="button" className="link-btn" style={{ margin: "4px 12px" }} onClick={() => addItem(x.id)}>
+            {t("edit.addItem")}
+          </button>
+        </div>
+      ))}
+      {lists.length === 0 && (
+        <button type="button" className="link-btn" style={{ margin: "4px 12px" }} onClick={() => addItem(null)}>
+          {t("edit.addItem")}
+        </button>
+      )}
+    </>
   );
 }
 

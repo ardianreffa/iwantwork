@@ -129,6 +129,9 @@ const id = {
   "section.education": "Pendidikan",
   "section.skills": "Keahlian",
   "section.extras": "Lainnya",
+  "section.projects": "Proyek",
+  "section.activities": "Kegiatan",
+  "edit.addItem": "+ Tambah item",
   "section.contact": "Kontak",
   "section.birthDate": "Tanggal lahir",
 
@@ -281,6 +284,9 @@ const en: Record<I18nKey, string> = {
   "section.education": "Education",
   "section.skills": "Skills",
   "section.extras": "Other",
+  "section.projects": "Projects",
+  "section.activities": "Activities",
+  "edit.addItem": "+ Add item",
   "section.contact": "Contact",
   "section.birthDate": "Date of birth",
 

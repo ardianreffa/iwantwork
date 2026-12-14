@@ -36,6 +36,8 @@ function useCvLabels(): CvLabels {
     education: t("section.education"),
     skills: t("section.skills"),
     extras: t("section.extras"),
+    projects: t("section.projects"),
+    activities: t("section.activities"),
     contact: t("section.contact"),
     birthDate: t("section.birthDate"),
   };

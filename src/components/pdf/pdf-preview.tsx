@@ -4,9 +4,11 @@ import { pdf } from "@react-pdf/renderer";
 import { useEffect, useState } from "react";
 
 import { CvDocument, type CvDocumentProps } from "./cv-document";
+import { registerCvFonts } from "./fonts";
 
 /** Builds the PDF in the browser. Nothing is uploaded. */
 export async function makeCvPdf(props: CvDocumentProps): Promise<Blob> {
+  registerCvFonts(`${window.location.origin}/fonts`);
   return pdf(<CvDocument {...props} />).toBlob();
 }
 
