@@ -8,7 +8,7 @@ import { Document, Image, Page, Text, View } from "@react-pdf/renderer";
 import type { Cv, Extra, Profile, SectionKey } from "@/lib/cv";
 import type { CvFormat, TemplateId } from "@/lib/store";
 
-import { SANS } from "./fonts";
+import { SANS, SERIF } from "./fonts";
 
 export type CvLabels = Record<SectionKey | "contact" | "birthDate", string>;
 
@@ -320,6 +320,227 @@ function SidebarPage(props: CvDocumentProps) {
   );
 }
 
+
+/* ------------------------- creative: more designs ------------------------- */
+
+/** Mixes a hex colour with white: amount 0 = colour, 1 = white. */
+export function tint(hex: string, amount: number) {
+  const n = parseInt(hex.replace("#", ""), 16);
+  const ch = (shift: number) => Math.round(((n >> shift) & 255) + (255 - ((n >> shift) & 255)) * amount);
+  return `#${[16, 8, 0].map((sh) => ch(sh).toString(16).padStart(2, "0")).join("")}`;
+}
+
+const DEFAULT_ACCENT = "#1f5fbf";
+
+/** Coloured header band with a round photo. */
+function HeaderPage(props: CvDocumentProps) {
+  const { cv, profile, labels, format } = props;
+  const accent = props.accent ?? DEFAULT_ACCENT;
+  const contact = contactParts(profile, format);
+  const birth = birthLine(props);
+  const heading = (text: string) => (
+    <View style={{ flexDirection: "row", alignItems: "center", marginTop: 14, marginBottom: 5 }} wrap={false}>
+      <View style={{ width: 14, height: 3, backgroundColor: accent, marginRight: 7, borderRadius: 2 }} />
+      <Text style={{ fontWeight: 700, fontSize: 11.5, color: accent, letterSpacing: 0.6 }}>{text}</Text>
+    </View>
+  );
+  return (
+    <Page size="A4" style={{ fontFamily: SANS, fontSize: 10, color: INK, paddingBottom: 36 }}>
+      <View style={{ backgroundColor: accent, paddingVertical: 28, paddingHorizontal: 40, flexDirection: "row", alignItems: "center" }}>
+        {wantsPhoto(props) ? (
+          // eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image has no alt prop
+          <Image
+            src={profile.photo}
+            style={{ width: 76, height: 76, borderRadius: 38, objectFit: "cover", marginRight: 20, borderWidth: 3, borderColor: "#ffffff" }}
+          />
+        ) : null}
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontWeight: 700, fontSize: 25, color: "#ffffff" }}>{profile.fullName}</Text>
+          {cv.headline ? <Text style={{ fontSize: 12, color: "#ffffff", marginTop: 3 }}>{cv.headline}</Text> : null}
+          {contact.length ? <Text style={{ fontSize: 9, color: tint(accent, 0.8), marginTop: 7 }}>{contact.join("   ·   ")}</Text> : null}
+          {birth ? <Text style={{ fontSize: 9, color: tint(accent, 0.8), marginTop: 2 }}>{birth}</Text> : null}
+        </View>
+      </View>
+      <View style={{ paddingHorizontal: 40, paddingTop: 8 }}>
+        {cv.order.map((k) => (
+          <SectionBody key={k} cv={cv} k={k} size={10} heading={heading} labels={labels} gap={12} />
+        ))}
+      </View>
+    </Page>
+  );
+}
+
+/** Experience and education on a vertical timeline. */
+function TimelinePage(props: CvDocumentProps) {
+  const { cv, profile, labels, format } = props;
+  const accent = props.accent ?? DEFAULT_ACCENT;
+  const contact = contactParts(profile, format);
+  const birth = birthLine(props);
+  const heading = (text: string) => (
+    <Text style={{ fontWeight: 700, fontSize: 12, color: INK, marginTop: 16, marginBottom: 7 }}>
+      <Text style={{ color: accent }}>{"/ "}</Text>
+      {text}
+    </Text>
+  );
+  const entry = (e: { title: string; sub: string; period: string; items: string[]; id: string }) => (
+    <View key={e.id} style={{ flexDirection: "row" }}>
+      <Text style={{ width: 82, fontSize: 8.5, color: MUTED, textAlign: "right", paddingRight: 10, paddingTop: 1 }}>{e.period}</Text>
+      <View style={{ flex: 1, borderLeftWidth: 1.5, borderLeftColor: tint(accent, 0.65), paddingLeft: 12, paddingBottom: 10 }}>
+        <View style={{ position: "absolute", left: -4.5, top: 3, width: 7.5, height: 7.5, borderRadius: 4, backgroundColor: accent }} />
+        <Text style={{ fontSize: 10.5 }}>
+          <Text style={{ fontWeight: 700 }}>{e.title}</Text>
+          {e.sub ? <Text style={{ color: MUTED }}>{`  ${e.sub}`}</Text> : null}
+        </Text>
+        <Bullets items={e.items} size={9.5} />
+      </View>
+    </View>
+  );
+  return (
+    <Page size="A4" style={{ padding: 40, fontFamily: SANS, fontSize: 10, color: INK }}>
+      <View style={{ flexDirection: "row", alignItems: "center" }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontWeight: 700, fontSize: 24 }}>{profile.fullName}</Text>
+          {cv.headline ? <Text style={{ fontSize: 12, color: accent, marginTop: 3 }}>{cv.headline}</Text> : null}
+          {contact.length ? <Text style={{ fontSize: 9, color: MUTED, marginTop: 6 }}>{contact.join("  ·  ")}</Text> : null}
+          {birth ? <Text style={{ fontSize: 9, color: MUTED, marginTop: 2 }}>{birth}</Text> : null}
+        </View>
+        {wantsPhoto(props) ? (
+          // eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image has no alt prop
+          <Image src={profile.photo} style={{ width: 66, height: 66, borderRadius: 33, objectFit: "cover" }} />
+        ) : null}
+      </View>
+      {cv.order.map((k) => (
+        <SectionBody key={k} cv={cv} k={k} size={10} heading={heading} labels={labels} gap={12} entry={entry} />
+      ))}
+    </Page>
+  );
+}
+
+/** Serif, centred name, lots of white space. */
+function ElegantPage(props: CvDocumentProps) {
+  const { cv, profile, labels, format } = props;
+  const accent = props.accent ?? DEFAULT_ACCENT;
+  const contact = contactParts(profile, format);
+  const birth = birthLine(props);
+  const heading = (text: string) => (
+    <View style={{ marginTop: 20, marginBottom: 7 }} wrap={false}>
+      <Text style={{ fontFamily: SERIF, fontSize: 9.5, color: accent, letterSpacing: 2.2 }}>{text.toUpperCase()}</Text>
+    </View>
+  );
+  return (
+    <Page size="A4" style={{ paddingVertical: 60, paddingHorizontal: 66, fontFamily: SERIF, fontSize: 10, color: INK }}>
+      {wantsPhoto(props) ? (
+        // eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image has no alt prop
+        <Image src={profile.photo} style={{ width: 62, height: 62, borderRadius: 31, objectFit: "cover", alignSelf: "center", marginBottom: 12 }} />
+      ) : null}
+      <Text style={{ fontSize: 27, textAlign: "center", letterSpacing: 0.5 }}>{profile.fullName}</Text>
+      {cv.headline ? <Text style={{ fontSize: 11, textAlign: "center", color: MUTED, marginTop: 5, fontStyle: "normal" }}>{cv.headline}</Text> : null}
+      <View style={{ width: 36, height: 1, backgroundColor: accent, alignSelf: "center", marginVertical: 12 }} />
+      {contact.length ? <Text style={{ fontSize: 9, textAlign: "center", color: MUTED }}>{contact.join("   ·   ")}</Text> : null}
+      {birth ? <Text style={{ fontSize: 9, textAlign: "center", color: MUTED, marginTop: 2 }}>{birth}</Text> : null}
+      {cv.order.map((k) => (
+        <SectionBody key={k} cv={cv} k={k} size={10} font={SERIF} heading={heading} labels={labels} gap={16} />
+      ))}
+    </Page>
+  );
+}
+
+/** Two columns of white cards on a light tinted page. */
+function CardsPage(props: CvDocumentProps) {
+  const { cv, profile, labels, format } = props;
+  const accent = props.accent ?? DEFAULT_ACCENT;
+  const contact = contactParts(profile, format);
+  const birth = birthLine(props);
+  const card = { backgroundColor: "#ffffff", borderRadius: 8, padding: 14, marginBottom: 10 } as const;
+  const heading = (text: string) => (
+    <Text style={{ fontWeight: 700, fontSize: 10.5, color: accent, marginBottom: 6, marginTop: 2 }} wrap={false}>
+      {text}
+    </Text>
+  );
+  const left = cv.order.filter((k) => ["summary", "experience", "projects", "extras"].includes(k) && hasSection(cv, k));
+  const right = cv.order.filter((k) => ["education", "skills", "activities"].includes(k) && hasSection(cv, k));
+  const block = (k: SectionKey, size: number) =>
+    k === "skills" ? (
+      <View key={k} style={card}>
+        {heading(labels.skills)}
+        <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+          {cv.skills.map((s) => (
+            <Text key={s} style={{ fontSize: 9, backgroundColor: tint(accent, 0.88), color: INK, paddingVertical: 3, paddingHorizontal: 7, borderRadius: 9, marginRight: 4, marginBottom: 4 }}>
+              {s}
+            </Text>
+          ))}
+        </View>
+      </View>
+    ) : (
+      <View key={k} style={card}>
+        <SectionBody cv={cv} k={k} size={size} heading={heading} labels={labels} gap={8} />
+      </View>
+    );
+  return (
+    <Page size="A4" style={{ padding: 24, fontFamily: SANS, fontSize: 10, color: INK, backgroundColor: tint(accent, 0.93) }}>
+      <View style={{ ...card, flexDirection: "row", alignItems: "center", padding: 18 }}>
+        {wantsPhoto(props) ? (
+          // eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image has no alt prop
+          <Image src={profile.photo} style={{ width: 60, height: 60, borderRadius: 30, objectFit: "cover", marginRight: 14 }} />
+        ) : null}
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontWeight: 700, fontSize: 22 }}>{profile.fullName}</Text>
+          {cv.headline ? <Text style={{ fontSize: 11, color: accent, marginTop: 2 }}>{cv.headline}</Text> : null}
+        </View>
+        <View style={{ width: 170 }}>
+          {contact.map((c) => (
+            <Text key={c} style={{ fontSize: 8.5, color: MUTED, textAlign: "right" }}>
+              {c}
+            </Text>
+          ))}
+          {birth ? <Text style={{ fontSize: 8.5, color: MUTED, textAlign: "right" }}>{birth}</Text> : null}
+        </View>
+      </View>
+      <View style={{ flexDirection: "row" }}>
+        <View style={{ width: "62%", paddingRight: 5 }}>{left.map((k) => block(k, 9.5))}</View>
+        <View style={{ width: "38%", paddingLeft: 5 }}>{right.map((k) => block(k, 9))}</View>
+      </View>
+    </Page>
+  );
+}
+
+/** Big name, big headings with a colour accent. */
+function BoldPage(props: CvDocumentProps) {
+  const { cv, profile, labels, format } = props;
+  const accent = props.accent ?? DEFAULT_ACCENT;
+  const contact = contactParts(profile, format);
+  const birth = birthLine(props);
+  const heading = (text: string) => (
+    <View style={{ flexDirection: "row", alignItems: "flex-end", marginTop: 16, marginBottom: 6 }} wrap={false}>
+      <Text style={{ fontWeight: 700, fontSize: 17, color: INK }}>{text}</Text>
+      <View style={{ width: 6, height: 6, backgroundColor: accent, marginLeft: 3, marginBottom: 5 }} />
+    </View>
+  );
+  return (
+    <Page size="A4" style={{ padding: 42, paddingTop: 0, fontFamily: SANS, fontSize: 10, color: INK }}>
+      <View style={{ height: 10, backgroundColor: accent, marginHorizontal: -42, marginBottom: 30 }} />
+      <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontWeight: 700, fontSize: 34, lineHeight: 1.05 }}>{profile.fullName}</Text>
+          {cv.headline ? <Text style={{ fontWeight: 700, fontSize: 13, color: accent, marginTop: 6 }}>{cv.headline}</Text> : null}
+        </View>
+        {wantsPhoto(props) ? (
+          // eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image has no alt prop
+          <Image src={profile.photo} style={{ width: 70, height: 84, objectFit: "cover", borderRadius: 6 }} />
+        ) : null}
+      </View>
+      {contact.length || birth ? (
+        <View style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: "#dddddd", paddingVertical: 6, marginTop: 14 }}>
+          <Text style={{ fontSize: 9, color: MUTED }}>{[...contact, birth].filter(Boolean).join("   /   ")}</Text>
+        </View>
+      ) : null}
+      {cv.order.map((k) => (
+        <SectionBody key={k} cv={cv} k={k} size={10} heading={heading} labels={labels} gap={12} />
+      ))}
+    </Page>
+  );
+}
+
 /* ------------------------------ registry ------------------------------ */
 
 export const TEMPLATE_RENDERERS: Record<string, (p: CvDocumentProps) => React.ReactNode> = {
@@ -327,6 +548,11 @@ export const TEMPLATE_RENDERERS: Record<string, (p: CvDocumentProps) => React.Re
   modern: (p) => <SingleColumnPage {...p} theme={THEMES.modern} />,
   compact: (p) => <SingleColumnPage {...p} theme={THEMES.compact} />,
   creative: (p) => <SidebarPage {...p} />,
+  header: (p) => <HeaderPage {...p} />,
+  timeline: (p) => <TimelinePage {...p} />,
+  elegant: (p) => <ElegantPage {...p} />,
+  cards: (p) => <CardsPage {...p} />,
+  bold: (p) => <BoldPage {...p} />,
 };
 
 export type { TemplateId };

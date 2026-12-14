@@ -8,7 +8,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { type Cv, EMPTY_PROFILE, normalizeCv, type Profile, type SentenceRef, setSentence } from "./cv";
 
 export type Lang = "id" | "en";
-export type TemplateId = "classic" | "modern" | "compact" | "creative";
+export type TemplateId = "classic" | "modern" | "compact" | "creative" | "header" | "timeline" | "elegant" | "cards" | "bold";
 export type CvFormat = "id" | "intl";
 
 type State = {
@@ -28,6 +28,10 @@ type State = {
   cv: Cv | null;
   template: TemplateId;
   format: CvFormat;
+  /** Accent colour for creative templates (hex). */
+  accent: string;
+  /** Photo on/off; null = follow the country format. */
+  showPhoto: boolean | null;
 };
 
 type Actions = {
@@ -42,6 +46,8 @@ type Actions = {
   replaceSentence: (ref: SentenceRef, text: string | null) => void;
   setTemplate: (t: TemplateId) => void;
   setFormat: (f: CvFormat) => void;
+  setAccent: (hex: string) => void;
+  setShowPhoto: (on: boolean) => void;
   wipeAll: () => void;
 };
 
@@ -55,6 +61,8 @@ const initial: State = {
   cv: null,
   template: "classic",
   format: "id",
+  accent: "#1f5fbf",
+  showPhoto: null,
 };
 
 export const STORE_KEY = "iwantwork-data";
@@ -74,7 +82,9 @@ export const useApp = create<State & Actions>()(
       updateCv: (fn) => set((s) => (s.cv ? { cv: fn(s.cv) } : s)),
       replaceSentence: (ref, text) => set((s) => (s.cv ? { cv: setSentence(s.cv, ref, text) } : s)),
       setTemplate: (template) => set({ template }),
-      setFormat: (format) => set({ format }),
+      setFormat: (format) => set({ format, showPhoto: null }),
+      setAccent: (accent) => set({ accent }),
+      setShowPhoto: (showPhoto) => set({ showPhoto }),
       wipeAll: () => set({ ...initial }),
     }),
     {

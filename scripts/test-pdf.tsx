@@ -46,7 +46,7 @@ for (const template of templates) {
     for (const accent of accents) {
       runs++;
       const buf = await renderToBuffer(
-        <CvDocument cv={filled} profile={{ ...profile, photo }} template={template as never} format={format} labels={labels} accent={accent} />,
+        <CvDocument cv={filled} profile={{ ...profile, photo }} template={template as never} format={format} labels={labels} accent={accent} showPhoto={format === "id"} />,
       );
       const file = path.join(out, `cv-${template}-${format}${accents.length > 1 ? "-" + accent.slice(1) : ""}.pdf`);
       fs.writeFileSync(file, buf);

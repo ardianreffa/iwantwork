@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 
 import { AppShell } from "@/components/app-shell";
-import type { CvLabels } from "@/components/pdf/cv-document";
+import type { CvDocumentProps, CvLabels } from "@/components/pdf/cv-document";
+import { TemplateThumb } from "@/components/template-thumb";
+import { ACCENTS } from "@/lib/templates";
 import { findPlaceholders, refKey } from "@/lib/cv";
 import { type I18nKey, useT } from "@/lib/i18n";
 import { type CvFormat, type TemplateId, useApp } from "@/lib/store";
@@ -13,12 +15,31 @@ import { type CvFormat, type TemplateId, useApp } from "@/lib/store";
 // react-pdf only runs in the browser.
 const PdfPreview = dynamic(() => import("@/components/pdf/pdf-preview"), { ssr: false });
 
-const TEMPLATES: { id: TemplateId; name: I18nKey; desc: I18nKey; ats: boolean }[] = [
+type Tpl = { id: TemplateId; name: I18nKey; desc: I18nKey; ats: boolean };
+const TEMPLATES: Tpl[] = [
   { id: "classic", name: "design.classic", desc: "design.classicDesc", ats: true },
   { id: "modern", name: "design.modern", desc: "design.modernDesc", ats: true },
   { id: "compact", name: "design.compact", desc: "design.compactDesc", ats: true },
   { id: "creative", name: "design.creative", desc: "design.creativeDesc", ats: false },
+  { id: "header", name: "design.header", desc: "design.headerDesc", ats: false },
+  { id: "timeline", name: "design.timeline", desc: "design.timelineDesc", ats: false },
+  { id: "elegant", name: "design.elegant", desc: "design.elegantDesc", ats: false },
+  { id: "cards", name: "design.cards", desc: "design.cardsDesc", ats: false },
+  { id: "bold", name: "design.bold", desc: "design.boldDesc", ats: false },
 ];
+
+/** Everything the PDF needs, from the saved choices. */
+function useDocProps(): CvDocumentProps | null {
+  const cv = useApp((s) => s.cv);
+  const profile = useApp((s) => s.profile);
+  const template = useApp((s) => s.template);
+  const format = useApp((s) => s.format);
+  const accent = useApp((s) => s.accent);
+  const showPhoto = useApp((s) => s.showPhoto);
+  const labels = useCvLabels();
+  if (!cv) return null;
+  return { cv, profile, template, format, labels, accent, showPhoto: showPhoto ?? format === "id" };
+}
 
 export default function DesignPage() {
   return (
@@ -45,61 +66,100 @@ function useCvLabels(): CvLabels {
 
 function Design() {
   const t = useT();
-  const cv = useApp((s) => s.cv);
-  const profile = useApp((s) => s.profile);
+  const doc = useDocProps();
   const template = useApp((s) => s.template);
   const format = useApp((s) => s.format);
+  const accent = useApp((s) => s.accent);
+  const showPhoto = useApp((s) => s.showPhoto);
   const setTemplate = useApp((s) => s.setTemplate);
   const setFormat = useApp((s) => s.setFormat);
-  const labels = useCvLabels();
+  const setAccent = useApp((s) => s.setAccent);
+  const setShowPhoto = useApp((s) => s.setShowPhoto);
 
-  if (!cv) {
+  if (!doc) {
     return (
       <main className="page page-narrow stack gap-16">
         <h1 className="h2">{t("design.title")}</h1>
         <p className="muted">{t("edit.empty")}</p>
-        <Link href="/buat" className="btn btn-accent" style={{ alignSelf: "flex-start" }}>
+        <Link href="/buat" className="btn btn-primary" style={{ alignSelf: "flex-start" }}>
           {t("edit.toCreate")}
         </Link>
       </main>
     );
   }
 
+  const current = TEMPLATES.find((x) => x.id === template) ?? TEMPLATES[0];
+  const photoOn = showPhoto ?? format === "id";
+  const group = (ats: boolean) => (
+    <div className="tpl-grid">
+      {TEMPLATES.filter((x) => x.ats === ats).map((tpl) => (
+        <button
+          key={tpl.id}
+          type="button"
+          className={`option-card tpl-card ${template === tpl.id ? "on" : ""}`}
+          aria-pressed={template === tpl.id}
+          onClick={() => setTemplate(tpl.id)}
+          data-template={tpl.id}
+          title={t(tpl.desc)}
+        >
+          <TemplateThumb id={tpl.id} accent={ats ? undefined : accent} />
+          <span className="small" style={{ fontWeight: 500 }}>
+            {t(tpl.name)}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <main className="page" style={{ maxWidth: 1320 }}>
       <div className="split-design">
         <div className="stack gap-24">
           <div>
-            <h1 className="h1" style={{ fontSize: 36, margin: "0 0 8px" }}>
+            <div className="mono-label">{t("step.design").toLowerCase()}</div>
+            <h1 className="h1" style={{ fontSize: 40, margin: "14px 0 8px" }}>
               {t("design.title")}
             </h1>
             <p className="muted">{t("design.lead")}</p>
           </div>
 
-          <section className="stack gap-8">
-            <h2 className="h3">{t("design.templates")}</h2>
-            {TEMPLATES.map((tpl) => (
-              <button
-                key={tpl.id}
-                type="button"
-                className={`option-card ${template === tpl.id ? "on" : ""}`}
-                aria-pressed={template === tpl.id}
-                onClick={() => setTemplate(tpl.id)}
-                data-template={tpl.id}
-              >
-                <div className="row gap-8" style={{ justifyContent: "space-between" }}>
-                  <span className="h3">{t(tpl.name)}</span>
-                  <span className={`badge ${tpl.ats ? "" : "badge-warn"}`}>{tpl.ats ? t("design.ats") : "!"}</span>
+          <section className="stack gap-12">
+            <div className="row gap-8">
+              <h2 className="h3">{t("design.groupAts")}</h2>
+              <span className="badge">ATS</span>
+            </div>
+            {group(true)}
+            <div className="row gap-8" style={{ marginTop: 8 }}>
+              <h2 className="h3">{t("design.groupCreative")}</h2>
+            </div>
+            {group(false)}
+            <div className="small muted">
+              <strong style={{ color: "var(--ink)", fontWeight: 500 }}>{t(current.name)}</strong> — {t(current.desc)}
+            </div>
+            {!current.ats && (
+              <>
+                <div className="row gap-8 wrap" role="radiogroup" aria-label={t("design.accent")}>
+                  <span className="small" style={{ fontWeight: 500, marginRight: 4 }}>
+                    {t("design.accent")}
+                  </span>
+                  {ACCENTS.map((a) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={accent === a.hex}
+                      aria-label={a.id}
+                      data-accent={a.hex}
+                      className={`swatch ${accent === a.hex ? "on" : ""}`}
+                      style={{ background: a.hex }}
+                      onClick={() => setAccent(a.hex)}
+                    />
+                  ))}
                 </div>
-                <div className="small muted" style={{ marginTop: 4 }}>
-                  {t(tpl.desc)}
+                <div className="notice notice-warn small" data-testid="creative-warning">
+                  {t("design.creativeWarn")}
                 </div>
-              </button>
-            ))}
-            {template === "creative" && (
-              <div className="notice notice-warn small" data-testid="creative-warning">
-                {t("design.creativeWarn")}
-              </div>
+              </>
             )}
           </section>
 
@@ -121,14 +181,23 @@ function Design() {
                 </span>
               </label>
             ))}
-            {format === "id" && <PhotoPicker />}
+            <label className="check small" style={{ marginTop: 4 }}>
+              <input type="checkbox" checked={photoOn} onChange={(e) => setShowPhoto(e.target.checked)} data-testid="photo-toggle" />
+              <span>
+                {t("design.photoShow")}
+                <span className="muted" style={{ display: "block" }}>
+                  {t("design.photoNote")}
+                </span>
+              </span>
+            </label>
+            {photoOn && <PhotoPicker />}
           </section>
 
-          <ExportSlot />
+          <ExportSlot doc={doc} />
         </div>
 
         <div className="sticky">
-          <PdfPreview doc={{ cv, profile, template, format, labels }} loadingLabel={t("design.previewLoading")} />
+          <PdfPreview doc={doc} loadingLabel={t("design.previewLoading")} />
         </div>
       </div>
     </main>
@@ -136,13 +205,9 @@ function Design() {
 }
 
 /** Download as a real-text PDF — only when no [placeholder] is left. */
-function ExportSlot() {
+function ExportSlot({ doc }: { doc: CvDocumentProps }) {
   const t = useT();
-  const cv = useApp((s) => s.cv)!;
-  const profile = useApp((s) => s.profile);
-  const template = useApp((s) => s.template);
-  const format = useApp((s) => s.format);
-  const labels = useCvLabels();
+  const { cv, profile } = doc;
   const [busy, setBusy] = useState(false);
 
   const todo = findPlaceholders(cv, {
@@ -158,7 +223,7 @@ function ExportSlot() {
     setBusy(true);
     try {
       const { makeCvPdf } = await import("@/components/pdf/pdf-preview");
-      const blob = await makeCvPdf({ cv, profile, template, format, labels });
+      const blob = await makeCvPdf(doc);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;

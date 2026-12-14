@@ -854,3 +854,39 @@ mark.honesty {
 .app-root:has(.landing) {
   background: var(--black);
 }
+
+/* ---------- Template picker ---------- */
+.tpl-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.tpl-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 8px 10px;
+}
+.tpl-thumb {
+  aspect-ratio: 210 / 297;
+  width: 100%;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: 99px;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px var(--line-2);
+  cursor: pointer;
+  transition: box-shadow 0.15s, transform 0.15s var(--ease);
+}
+.swatch:hover {
+  transform: scale(1.08);
+}
+.swatch.on {
+  box-shadow: 0 0 0 2px var(--ink);
+}
