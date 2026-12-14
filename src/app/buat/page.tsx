@@ -2,11 +2,11 @@
 
 import "@openuidev/react-ui/styles/index.css";
 
-import { ThemeProvider } from "@openuidev/intelligent-ui-library";
 import { Renderer } from "@openuidev/react-lang";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
+import { IwwTheme } from "@/components/genui/theme";
 import { AppShell } from "@/components/app-shell";
 import { PreparingIndicator } from "@/components/preparing-indicator";
 import { classifyExtra, type Cv, emptyCv, newId, type Profile } from "@/lib/cv";
@@ -51,7 +51,7 @@ function Create() {
   const shown = restore(ai.program, profile, true);
 
   return (
-    <main className="page page-narrow">
+    <main className="page page-narrow has-bottom-bar">
       <h1 className="h1" style={{ fontSize: 36 }}>
         {t("create.title")}
       </h1>
@@ -122,9 +122,9 @@ function Create() {
         <section className="ai-area" style={{ marginTop: 24 }}>
           {ai.error && <div className="notice notice-danger">{readableError(ai.error)}</div>}
           {ai.streaming && !ai.error && !hasRoot(ai.program) && <PreparingIndicator />}
-          <ThemeProvider mode="light">
+          <IwwTheme>
             <Renderer response={shown} library={library} isStreaming={ai.streaming} />
-          </ThemeProvider>
+          </IwwTheme>
         </section>
       )}
 
@@ -239,10 +239,7 @@ function ConfirmBar(props: {
   }
 
   return (
-    <div
-      className="card row gap-16"
-      style={{ position: "sticky", bottom: 16, marginTop: 16, boxShadow: "0 8px 30px rgba(11,18,32,.08)" }}
-    >
+    <div className="bottom-bar row gap-16">
       <div className="grow">
         <div className="h3">{props.labels.title}</div>
         <div className="small muted" data-testid="confirm-summary">

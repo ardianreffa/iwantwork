@@ -12,12 +12,13 @@ try {
   console.log("visit /buat without consent ->", new URL(page.url()).pathname);
   await page.goto(BASE + "/", { waitUntil: "networkidle0" });
   // language switch
-  await clickText(page, "English"); await sleep(200);
-  console.log("EN title:", await page.$eval("h1", (e) => e.textContent));
-  await clickText(page, "Bahasa Indonesia"); await sleep(200);
+  await clickText(page, "EN"); await sleep(200);
+  console.log("EN title:", await page.$eval(".hero-title", (e) => e.textContent));
+  await clickText(page, "ID"); await sleep(200);
   // consent
+  console.log("checkbox pre-ticked:", await page.$eval('input[type="checkbox"]', (e) => e.checked), "| Mulai disabled:", await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Mulai").disabled));
   await page.click('input[type="checkbox"]');
-  await clickText(page, "Mulai"); await sleep(800);
+  await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Mulai").click()); await sleep(800);
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("iwantwork-data")).state.consentAt);
   console.log("after consent ->", new URL(page.url()).pathname, "| consent stored:", !!stored);
   // wipe

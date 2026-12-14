@@ -53,7 +53,7 @@ function InterviewReportCardView(props: {
 
       {props.betterAnswer && (
         <div style={{ marginTop: 16, padding: 14, borderRadius: 10, background: "#f5f7ff", border: "1px solid #dfe4ff" }}>
-          <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6, color: "#3730a3" }}>Contoh jawaban yang lebih baik</div>
+          <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6, color: "#0b4f9c" }}>Contoh jawaban yang lebih baik</div>
           <div style={{ fontSize: 14, lineHeight: 1.6 }}>{props.betterAnswer}</div>
         </div>
       )}
@@ -70,7 +70,7 @@ function ScoreBar({ label, value }: { label: string; value: number }) {
       <div style={{ height: 10, background: "#eef0f3", borderRadius: 99 }}>
         <div style={{ width: `${v}%`, height: "100%", background: color, borderRadius: 99, transition: "width .4s" }} />
       </div>
-      <span style={{ fontSize: 13, fontWeight: 700, color, textAlign: "right" }}>{v}</span>
+      <span style={{ fontSize: 13, fontWeight: 600, color, textAlign: "right" }}>{v}</span>
     </div>
   );
 }
@@ -79,7 +79,7 @@ function SentenceList({ title, items, color, bg }: { title: string; items: strin
   const list = Array.isArray(items) ? items : [];
   return (
     <div style={{ background: bg, borderRadius: 10, padding: 12 }}>
-      <div style={{ fontWeight: 700, fontSize: 13, color, marginBottom: 6 }}>{title}</div>
+      <div style={{ fontWeight: 600, fontSize: 13, color, marginBottom: 6 }}>{title}</div>
       {list.length === 0 ? (
         <div style={muted}>—</div>
       ) : (

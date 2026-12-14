@@ -2,11 +2,11 @@
 
 import "@openuidev/react-ui/styles/index.css";
 
-import { ThemeProvider } from "@openuidev/intelligent-ui-library";
 import { Renderer } from "@openuidev/react-lang";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { IwwTheme } from "@/components/genui/theme";
 import { AppShell, Toast } from "@/components/app-shell";
 import { PreparingIndicator } from "@/components/preparing-indicator";
 import { SpellLine } from "@/components/use-button";
@@ -306,7 +306,7 @@ function CvDocument(props: {
           {props.name || "—"}
         </div>
       </div>
-      <div className="small" style={{ fontWeight: 700, color: "var(--faint)", padding: "0 12px", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+      <div className="small mono" style={{ color: "var(--faint)", padding: "0 12px", textTransform: "lowercase" }}>
         {t("section.headline")}
       </div>
       {row({ kind: "headline" }, cv.headline)}
@@ -521,7 +521,7 @@ function SentenceEditor({ cv, target, sentence, onDone }: { cv: Cv; target: Sent
   return (
     <div className="stack gap-16" data-testid="sentence-editor">
       <div className="card stack gap-12">
-        <div className="small" style={{ fontWeight: 700, color: "var(--faint)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+        <div className="small mono" style={{ color: "var(--faint)", textTransform: "lowercase" }}>
           {t("edit.manual")}
         </div>
         <textarea className="textarea" style={{ minHeight: 110 }} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("edit.selected")} />
@@ -546,7 +546,7 @@ function SentenceEditor({ cv, target, sentence, onDone }: { cv: Cv; target: Sent
 
       <div className="card stack gap-12">
         <div className="row gap-8" style={{ justifyContent: "space-between" }}>
-          <div className="small" style={{ fontWeight: 700, color: "var(--faint)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+          <div className="small mono" style={{ color: "var(--faint)", textTransform: "lowercase" }}>
             {t("edit.askAi")}
           </div>
           <button
@@ -569,9 +569,9 @@ function SentenceEditor({ cv, target, sentence, onDone }: { cv: Cv; target: Sent
         {ai.error && <div className="notice notice-danger small">{readableError(ai.error)}</div>}
         {ai.streaming && !ai.error && !hasRoot(ai.program) && <PreparingIndicator />}
         {ai.program && (
-          <ThemeProvider mode="light">
+          <IwwTheme>
             <Renderer response={restore(ai.program, profile, true)} library={library} isStreaming={ai.streaming} />
-          </ThemeProvider>
+          </IwwTheme>
         )}
       </div>
     </div>

@@ -61,7 +61,7 @@ function JobMatchCardView(props: {
           </div>
         </div>
         <div style={{ textAlign: "center", minWidth: 72 }}>
-          <div style={{ fontSize: 28, fontWeight: 700, color: scoreColor(score), lineHeight: 1 }}>{score}</div>
+          <div style={{ fontSize: 32, fontWeight: 500, letterSpacing: "-0.04em", fontFamily: "var(--font-mono, monospace)", color: scoreColor(score), lineHeight: 1 }}>{score}</div>
           <div style={{ ...muted, fontSize: 11 }}>skor cocok</div>
         </div>
       </div>

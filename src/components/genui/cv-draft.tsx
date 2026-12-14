@@ -268,7 +268,7 @@ function DraftSentence(props: {
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="stack gap-4">
-      <div className="small" style={{ fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", color: "var(--faint)", padding: "0 12px" }}>
+      <div className="small mono" style={{ textTransform: "lowercase", color: "var(--faint)", padding: "0 12px" }}>
         {title}
       </div>
       {children}

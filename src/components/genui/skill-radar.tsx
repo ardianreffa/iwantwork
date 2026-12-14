@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { card, muted, titleText } from "./styles";
 
-const USER_COLOR = "#4f46e5";
+const USER_COLOR = "#298dff";
 const JOB_COLOR = "#f97316";
 
 export const SkillPoint = defineComponent({

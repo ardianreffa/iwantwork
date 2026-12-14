@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { AppShell, Toast } from "@/components/app-shell";
 import { BackupPanel } from "@/components/backup-panel";
+import { Reveal } from "@/components/reveal";
 import { useT } from "@/lib/i18n";
 import { useApp, wipeAllData } from "@/lib/store";
 
@@ -13,6 +14,18 @@ export default function LandingPage() {
     <AppShell requireConsent={false}>
       <Landing />
     </AppShell>
+  );
+}
+
+/** Renders "<em>…</em>" in a translated title as the lighter part. */
+function Emph({ text }: { text: string }) {
+  const [a, b = "", c = ""] = text.split(/<em>|<\/em>/);
+  return (
+    <>
+      {a}
+      {b && <em>{b}</em>}
+      {c}
+    </>
   );
 }
 
@@ -32,6 +45,11 @@ function Landing() {
     router.push(hasCv ? "/cv" : "/buat");
   }
 
+  function goToConsent() {
+    if (consentAt) start();
+    else document.getElementById("privasi")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   function wipe() {
     if (!window.confirm(t("privacy.wipeConfirm"))) return;
     wipeAllData();
@@ -41,75 +59,223 @@ function Landing() {
   }
 
   return (
-    <main className="page">
+    <main className="landing">
       <section className="hero">
-        <div className="kicker">{t("landing.kicker")}</div>
-        <h1 className="h1" style={{ maxWidth: 760 }}>
-          {t("landing.title")}
+        <div className="mono-label">{t("landing.kicker")}</div>
+        <h1 className="hero-title">
+          {t("landing.titleA")} <em>{t("landing.titleB")}</em>
         </h1>
-        <p className="lead">{t("landing.lead")}</p>
+        <p className="hero-sub">{t("landing.sub")}</p>
+        <div className="hero-actions">
+          <button type="button" className="btn btn-primary btn-lg" onClick={goToConsent}>
+            {t("landing.cta")}
+          </button>
+          <button
+            type="button"
+            className="btn btn-white btn-lg"
+            onClick={() => document.getElementById("cara")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+          >
+            {t("landing.how")}
+          </button>
+        </div>
       </section>
 
-      <div className="steps">
-        {[t("landing.step1"), t("landing.step2"), t("landing.step3")].map((s, i) => (
-          <div key={s} className="card-soft row gap-12">
-            <span className="step-num">{i + 1}</span>
-            <span className="h3">{s}</span>
+      <div className="landing-light">
+        <div className="landing-inner">
+          <Reveal>
+            <div id="cara" className="mono-label" style={{ scrollMarginTop: 96 }}>
+              {t("landing.featKicker")}
+            </div>
+            <h2 className="big-h" style={{ marginTop: 18, maxWidth: 760 }}>
+              <Emph text={t("landing.featTitle")} />
+            </h2>
+          </Reveal>
+
+          <div className="features">
+            <Reveal delay={0}>
+              <div className="feature-shot">
+                <MiniDraft />
+              </div>
+              <div className="feature-title">
+                {t("landing.f1a")}
+                <span>{t("landing.f1b")}</span>
+              </div>
+            </Reveal>
+            <Reveal delay={90}>
+              <div className="feature-shot">
+                <MiniTemplates />
+              </div>
+              <div className="feature-title">
+                {t("landing.f2a")}
+                <span>{t("landing.f2b")}</span>
+              </div>
+            </Reveal>
+            <Reveal delay={180}>
+              <div className="feature-shot">
+                <MiniJob />
+              </div>
+              <div className="feature-title">
+                {t("landing.f3a")}
+                <span>{t("landing.f3b")}</span>
+              </div>
+            </Reveal>
           </div>
-        ))}
+
+          <div className="privacy-grid" id="privasi" style={{ scrollMarginTop: 96 }}>
+            <Reveal>
+              <div className="mono-label">{t("landing.privKicker")}</div>
+              <h2 className="big-h" style={{ marginTop: 18 }}>
+                <Emph text={t("landing.privTitle")} />
+              </h2>
+            </Reveal>
+            <Reveal delay={90}>
+              <section className="card" style={{ padding: 32 }} aria-labelledby="privacy-title">
+                <h3 id="privacy-title" className="h3" style={{ marginBottom: 16 }}>
+                  {t("privacy.title")}
+                </h3>
+                <ul className="privacy-list">
+                  <li>{t("privacy.p1")}</li>
+                  <li>{t("privacy.p2")}</li>
+                  <li>{t("privacy.p3")}</li>
+                  <li>{t("privacy.p4")}</li>
+                </ul>
+
+                {consentAt ? (
+                  <div className="stack gap-16">
+                    <p className="small muted">
+                      {t("privacy.given")}{" "}
+                      {new Date(consentAt).toLocaleString(lang === "id" ? "id-ID" : "en-GB", {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      })}
+                      .
+                    </p>
+                    <div className="row gap-12">
+                      <button type="button" className="btn btn-primary" onClick={start}>
+                        {t("privacy.continue")}
+                      </button>
+                      <button type="button" className="btn btn-danger" onClick={wipe}>
+                        {t("privacy.wipe")}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="stack gap-24">
+                    <label className="check">
+                      <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+                      <span>{t("privacy.consent")}</span>
+                    </label>
+                    <div className="row gap-12">
+                      <button type="button" className="btn btn-primary" disabled={!agreed} onClick={start}>
+                        {t("privacy.start")}
+                      </button>
+                      <button type="button" className="btn btn-danger" onClick={wipe}>
+                        {t("privacy.wipe")}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                <div style={{ borderTop: "1px solid var(--line)", marginTop: 28, paddingTop: 24 }}>
+                  <BackupPanel />
+                </div>
+              </section>
+            </Reveal>
+          </div>
+        </div>
       </div>
-
-      <section className="card" style={{ maxWidth: 760, padding: 32 }} aria-labelledby="privacy-title">
-        <h2 id="privacy-title" className="h2">
-          {t("privacy.title")}
-        </h2>
-        <ul className="privacy-list">
-          <li>{t("privacy.p1")}</li>
-          <li>{t("privacy.p2")}</li>
-          <li>{t("privacy.p3")}</li>
-          <li>{t("privacy.p4")}</li>
-        </ul>
-
-        {consentAt ? (
-          <div className="stack gap-16">
-            <p className="small muted">
-              {t("privacy.given")}{" "}
-              {new Date(consentAt).toLocaleString(lang === "id" ? "id-ID" : "en-GB", {
-                dateStyle: "medium",
-                timeStyle: "short",
-              })}
-              .
-            </p>
-            <div className="row gap-12">
-              <button type="button" className="btn btn-accent" onClick={start}>
-                {t("privacy.continue")}
-              </button>
-              <button type="button" className="btn btn-danger" onClick={wipe}>
-                {t("privacy.wipe")}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="stack gap-24">
-            <label className="check">
-              <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
-              <span>{t("privacy.consent")}</span>
-            </label>
-            <div className="row gap-12">
-              <button type="button" className="btn btn-accent" disabled={!agreed} onClick={start}>
-                {t("privacy.start")}
-              </button>
-              <button type="button" className="btn btn-danger" onClick={wipe}>
-                {t("privacy.wipe")}
-              </button>
-            </div>
-          </div>
-        )}
-      </section>
-      <section className="card" style={{ maxWidth: 760, padding: 32, marginTop: 16 }}>
-        <BackupPanel />
-      </section>
       <Toast text={toast} />
     </main>
+  );
+}
+
+/* ---- Mini views of the real app (pure HTML, no images) ---- */
+
+function MiniDraft() {
+  return (
+    <div className="stack gap-8">
+      <div className="mini">
+        <div style={{ fontWeight: 600 }}>Customer Service Intern</div>
+        <div className="muted">Bank · 3 bulan</div>
+        <div className="row gap-8" style={{ marginTop: 10, alignItems: "flex-start" }}>
+          <span style={{ flex: 1 }}>Melayani sekitar 40 nasabah per hari.</span>
+          <span className="btn btn-primary btn-sm" style={{ height: 24, fontSize: 11, padding: "0 10px" }}>
+            ✓
+          </span>
+        </div>
+        <div className="row gap-8" style={{ marginTop: 8, alignItems: "flex-start" }}>
+          <span style={{ flex: 1 }}>
+            Meningkatkan kepuasan <mark className="honesty">25%</mark>.
+          </span>
+          <span className="btn btn-ghost btn-sm" style={{ height: 24, fontSize: 11, padding: "0 10px" }}>
+            +
+          </span>
+        </div>
+      </div>
+      <div className="mini" style={{ marginLeft: 28 }}>
+        <div className="mono small muted">ringkasan</div>
+        <div className="mini-line" style={{ width: "90%" }} />
+        <div className="mini-line" style={{ width: "70%" }} />
+      </div>
+    </div>
+  );
+}
+
+function MiniTemplates() {
+  const page = (accent: string | null, on = false) => (
+    <div
+      className="mini"
+      style={{ padding: 0, height: 150, overflow: "hidden", display: "flex", outline: on ? "2px solid var(--accent)" : undefined }}
+    >
+      {accent && <div style={{ width: "34%", background: accent }} />}
+      <div style={{ flex: 1, padding: 10 }}>
+        <div style={{ height: 8, width: "60%", borderRadius: 4, background: "var(--ink)" }} />
+        {[90, 75, 85, 60, 80, 70].map((w, i) => (
+          <div key={i} className="mini-line" style={{ width: `${w}%`, height: 5 }} />
+        ))}
+      </div>
+    </div>
+  );
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, alignItems: "end", paddingTop: 50 }}>
+      {page(null)}
+      {page("#1f5fbf", true)}
+      {page("#0b6e69")}
+      <span className="badge" style={{ width: "fit-content" }}>
+        ATS
+      </span>
+      <span className="badge badge-gray" style={{ width: "fit-content" }}>
+        Kreatif
+      </span>
+    </div>
+  );
+}
+
+function MiniJob() {
+  return (
+    <div className="stack gap-8">
+      <div className="mini">
+        <div className="row" style={{ justifyContent: "space-between" }}>
+          <div>
+            <div style={{ fontWeight: 600 }}>Customer Service Officer</div>
+            <div className="muted">Bandung · 2 hari lalu</div>
+          </div>
+          <div className="mono" style={{ fontSize: 20, fontWeight: 500, color: "var(--accent)" }}>
+            82%
+          </div>
+        </div>
+        <div className="row gap-4 wrap" style={{ marginTop: 10 }}>
+          <span className="chip on" style={{ minHeight: 22, fontSize: 11 }}>
+            Excel
+          </span>
+          <span className="chip" style={{ minHeight: 22, fontSize: 11 }}>
+            + CRM
+          </span>
+        </div>
+      </div>
+      <div className="mini" style={{ marginLeft: 28 }}>
+        <div style={{ fontWeight: 600 }}>Teller</div>
+        <div className="muted">Jakarta · Gaji tidak disebutkan</div>
+      </div>
+    </div>
   );
 }

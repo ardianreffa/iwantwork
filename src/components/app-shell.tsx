@@ -47,37 +47,49 @@ export function AppShell({ children, requireConsent = true }: { children: React.
     document.documentElement.lang = lang;
   }, [lang]);
 
-  const links = [
-    { href: "/buat", label: t("nav.create"), enabled: !!consentAt },
-    { href: "/cv", label: t("nav.edit"), enabled: !!consentAt && hasCv },
-    { href: "/desain", label: t("nav.design"), enabled: !!consentAt && hasCv },
+  const steps = [
+    { n: 1, href: "/buat", label: t("step.story"), enabled: !!consentAt },
+    { n: 2, href: "/cv", label: t("step.edit"), enabled: !!consentAt && hasCv },
+    { n: 3, href: "/desain", label: t("step.design"), enabled: !!consentAt && hasCv },
+    { n: 4, href: "/lowongan", label: t("step.jobs"), enabled: !!consentAt && hasCv },
+    { n: 5, href: "", label: t("step.interview"), enabled: false },
   ];
+  const dark = pathname === "/";
 
   return (
     <>
-      <header className="shell-header">
+      <header className={`shell-header ${dark ? "dark" : ""}`}>
         <div className="shell-header-inner">
           <Link href="/" className="brand">
             i<span>want</span>work
           </Link>
           {hydrated && (
-            <nav className="nav">
-              {links.map((l) => (
-                <Link
-                  key={l.href}
-                  href={l.href}
-                  className={[pathname === l.href ? "active" : "", l.enabled ? "" : "disabled"].join(" ")}
-                  aria-disabled={!l.enabled}
-                >
-                  {l.label}
-                </Link>
-              ))}
+            <nav className="stepper" aria-label="Langkah / Steps">
+              {steps.map((s) =>
+                s.href ? (
+                  <Link
+                    key={s.n}
+                    href={s.href}
+                    className={[pathname.startsWith(s.href) ? "active" : "", s.enabled ? "" : "disabled"].join(" ")}
+                    aria-disabled={!s.enabled}
+                    aria-current={pathname.startsWith(s.href) ? "step" : undefined}
+                  >
+                    <b>{s.n}</b>
+                    {s.label}
+                  </Link>
+                ) : (
+                  <span key={s.n} className="disabled" title={t("step.soon")}>
+                    <b>{s.n}</b>
+                    {s.label}
+                  </span>
+                ),
+              )}
             </nav>
           )}
           <div className="shell-spacer" />
           {hydrated && (
             <>
-              <Link href="/" className="small muted">
+              <Link href="/#privasi" className="nav-link">
                 {t("nav.privacy")}
               </Link>
               <button
@@ -86,8 +98,13 @@ export function AppShell({ children, requireConsent = true }: { children: React.
                 onClick={() => setLang(lang === "id" ? "en" : "id")}
                 aria-label="Ganti bahasa / Switch language"
               >
-                {lang === "id" ? "EN" : "ID"} · {t("lang.switch")}
+                {lang === "id" ? "EN" : "ID"}
               </button>
+              {!dark && consentAt && (
+                <Link href={hasCv ? "/desain" : "/buat"} className="btn btn-primary btn-sm">
+                  {hasCv ? t("nav.download") : t("nav.create")}
+                </Link>
+              )}
             </>
           )}
         </div>
