@@ -57,15 +57,17 @@ export const useJobs = create<JobsState>()(
 
 /* ---------------- job detail: the CV being tailored (memory only) ---------------- */
 
+export type AddKind = "bullet" | "activity" | "summary" | "skill";
+
 type TailorState = {
   jobId: string | null;
   cv: Cv | null;
   /** Sentences/skills the user added for this job (for the change list). */
-  added: { id: string; kind: "bullet" | "summary" | "skill"; text: string; where?: number }[];
+  added: { id: string; kind: AddKind; text: string; where?: number; title?: string }[];
   /** Set by the job page: what a click on a keyword chip does. */
   onKeyword: ((keyword: string) => void) | null;
   start: (jobId: string, cv: Cv) => void;
-  add: (kind: "bullet" | "summary" | "skill", text: string, where?: number) => void;
+  add: (kind: AddKind, text: string, where?: number, title?: string) => void;
   remove: (id: string) => void;
   setOnKeyword: (fn: ((keyword: string) => void) | null) => void;
 };
@@ -75,6 +77,14 @@ const rebuild = (base: Cv, added: TailorState["added"]): Cv => {
   for (const a of added) {
     if (a.kind === "skill") {
       if (!cv.skills.some((k) => k.toLowerCase() === a.text.toLowerCase())) cv.skills.push(a.text);
+    } else if (a.kind === "activity") {
+      // Organisation/event experience goes to Activities, never to work experience.
+      let list = cv.extras.find((x) => x.kind === "activities");
+      if (!list) {
+        list = { id: `act-${a.id}`, title: a.title || "Kegiatan", kind: "activities", items: [] };
+        cv.extras.push(list);
+      }
+      list.items.push(a.text);
     } else if (a.kind === "summary") {
       cv.summary = `${cv.summary.trim()} ${a.text}`.trim();
     } else {
@@ -98,9 +108,9 @@ export const useTailor = create<TailorState>()((set, get) => ({
     baseCv = cv;
     set({ jobId, cv: structuredClone(cv), added: [] });
   },
-  add: (kind, text, where) => {
+  add: (kind, text, where, title) => {
     if (!baseCv) return;
-    const added = [...get().added, { id: Math.random().toString(36).slice(2, 9), kind, text, where }];
+    const added = [...get().added, { id: Math.random().toString(36).slice(2, 9), kind, text, where, title }];
     set({ added, cv: rebuild(baseCv, added) });
   },
   remove: (id) => {

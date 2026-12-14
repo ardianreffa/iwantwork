@@ -246,8 +246,8 @@
       "description": "One rewrite choice for a CV sentence. kind: 'stronger' (clearer impact, same facts), 'shorter' (max ~15 words), 'numbers' (adds measurable detail only as [placeholders]). text: the full new sentence. note: one short line on what changed."
     },
     "KeywordSuggestion": {
-      "signature": "KeywordSuggestion(keyword: string, kind: \"bullet\" | \"summary\" | \"skill\", text: string, evidence?: string, experienceIndex?: number)",
-      "description": "One suggested CV addition that uses a job keyword, based ONLY on facts in the user's CV. kind: 'bullet' (add to the experience number experienceIndex, 0-based), 'summary' (add to the summary) or 'skill' (add the keyword to the skills list; text = the keyword). text: the full sentence (or the keyword for 'skill'). evidence: the few words of the CV it rests on."
+      "signature": "KeywordSuggestion(keyword: string, kind: \"bullet\" | \"activity\" | \"summary\" | \"skill\", text: string, evidence?: string, experienceIndex?: number)",
+      "description": "One suggested CV addition that uses a job keyword, based ONLY on facts in the user's CV. kind: 'bullet' (evidence is a job: add to the experience number experienceIndex, 0-based), 'activity' (evidence is an organisation, committee, event, volunteering or project: add to the Activities section), 'summary' (add to the summary) or 'skill' (add the keyword to the skills list; text = the keyword). text: the full sentence (or the keyword for 'skill'). evidence: the few words of the CV it rests on."
     },
     "SkillGapAdvice": {
       "signature": "SkillGapAdvice(keyword: string, advice: string, steps?: string[])",
@@ -2819,6 +2819,7 @@
             "type": "string",
             "enum": [
               "bullet",
+              "activity",
               "summary",
               "skill"
             ]
@@ -2839,7 +2840,7 @@
           "text"
         ],
         "additionalProperties": false,
-        "description": "One suggested CV addition that uses a job keyword, based ONLY on facts in the user's CV. kind: 'bullet' (add to the experience number experienceIndex, 0-based), 'summary' (add to the summary) or 'skill' (add the keyword to the skills list; text = the keyword). text: the full sentence (or the keyword for 'skill'). evidence: the few words of the CV it rests on."
+        "description": "One suggested CV addition that uses a job keyword, based ONLY on facts in the user's CV. kind: 'bullet' (evidence is a job: add to the experience number experienceIndex, 0-based), 'activity' (evidence is an organisation, committee, event, volunteering or project: add to the Activities section), 'summary' (add to the summary) or 'skill' (add the keyword to the skills list; text = the keyword). text: the full sentence (or the keyword for 'skill'). evidence: the few words of the CV it rests on."
       },
       "SkillGapAdvice": {
         "type": "object",

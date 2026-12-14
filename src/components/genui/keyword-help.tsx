@@ -14,11 +14,11 @@ export const KeywordSuggestion = defineComponent({
   name: "KeywordSuggestion",
   description:
     "One suggested CV addition that uses a job keyword, based ONLY on facts in the user's CV. " +
-    "kind: 'bullet' (add to the experience number experienceIndex, 0-based), 'summary' (add to the summary) or 'skill' (add the keyword to the skills list; text = the keyword). " +
+    "kind: 'bullet' (evidence is a job: add to the experience number experienceIndex, 0-based), 'activity' (evidence is an organisation, committee, event, volunteering or project: add to the Activities section), 'summary' (add to the summary) or 'skill' (add the keyword to the skills list; text = the keyword). " +
     "text: the full sentence (or the keyword for 'skill'). evidence: the few words of the CV it rests on.",
   props: z.object({
     keyword: z.string(),
-    kind: z.enum(["bullet", "summary", "skill"]),
+    kind: z.enum(["bullet", "activity", "summary", "skill"]),
     text: z.string(),
     evidence: z.string().optional(),
     experienceIndex: z.number().optional(),
@@ -54,7 +54,7 @@ export const SkillGapAdvice = defineComponent({
   ),
 });
 
-function SuggestionView(props: { keyword: string; kind: "bullet" | "summary" | "skill"; text: string; evidence?: string; experienceIndex?: number }) {
+function SuggestionView(props: { keyword: string; kind: "bullet" | "activity" | "summary" | "skill"; text: string; evidence?: string; experienceIndex?: number }) {
   const lang = useApp((s) => s.lang);
   const sources = useHonestySources();
   const streaming = useIsStreaming();
@@ -67,6 +67,8 @@ function SuggestionView(props: { keyword: string; kind: "bullet" | "summary" | "
       ? translate(lang, "section.skills")
       : props.kind === "summary"
         ? translate(lang, "section.summary")
+        : props.kind === "activity"
+          ? translate(lang, "section.activities")
         : exp
           ? `${translate(lang, "section.experience")}: ${exp.role}`
           : translate(lang, "section.experience");
@@ -80,7 +82,7 @@ function SuggestionView(props: { keyword: string; kind: "bullet" | "summary" | "
           on={used}
           disabled={streaming || !props.text.trim() || used}
           onUse={() => {
-            add(props.kind, props.text.trim(), props.experienceIndex);
+            add(props.kind, props.text.trim(), props.experienceIndex, translate(lang, "section.activities"));
             setUsed(true);
           }}
         />

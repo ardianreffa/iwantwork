@@ -24,7 +24,7 @@ export type TaskInput =
       missing: string[];
       context: string;
     }
-  | { task: "keyword-help"; lang: AiLang; keyword: string; jobTitle: string; context: string; experiences: string[] };
+  | { task: "keyword-help"; lang: AiLang; keyword: string; jobTitle: string; context: string; experiences: string[]; activities: string[] };
 
 /** Validates the request body; returns an error message or the parsed input. */
 export function parseTaskInput(body: unknown): TaskInput | string {
@@ -73,6 +73,7 @@ export function parseTaskInput(body: unknown): TaskInput | string {
       jobTitle: typeof b.jobTitle === "string" ? b.jobTitle.slice(0, 200) : "",
       context: typeof b.context === "string" ? b.context.slice(0, MAX.context) : "",
       experiences: list(b.experiences, 8),
+      activities: list(b.activities, 12),
     };
   }
   return "task tidak dikenal";
@@ -127,12 +128,14 @@ export function buildPrompt(input: TaskInput): string {
       `TASK: The user wants the keyword ${JSON.stringify(input.keyword)} in their CV for the job ${JSON.stringify(input.jobTitle)}. Help ONLY with what their CV truly shows.`,
       "Read the CV below. Decide: does it show real evidence of this skill (a duty, tool, project or activity that uses it)?",
       "- If YES: answer exactly root = Col([KeywordSuggestion(...), KeywordSuggestion(...)]) with 2-3 suggestions. Each is ONE CV sentence that uses the keyword (or its usual wording) and rests only on facts in the CV.",
-      "  kind 'bullet' adds the sentence to an experience: set experienceIndex to the number of that experience in the EXPERIENCES list (0-based). kind 'summary' adds it to the summary. kind 'skill' adds just the keyword to the skills list (text = the keyword).",
+      "  Put each suggestion where its evidence comes from. kind 'bullet' = the evidence is a JOB in the EXPERIENCES list: set experienceIndex (0-based). kind 'activity' = the evidence is an organisation, committee, volunteering, event or project in the ACTIVITIES list: it is added to the Activities section (never call this work experience). kind 'summary' adds it to the summary. kind 'skill' adds just the keyword to the skills list (text = the keyword).",
       "  evidence: quote the few words of the CV the suggestion rests on.",
       "- If NO real evidence: answer exactly root = Col([SkillGapAdvice(...)]) with honest advice: say it is not in the CV yet, suggest how to learn or practise it (free courses, a small project), and that it can be added once true. Never write a sentence that claims the skill.",
       "- Never invent numbers, tools, results or duties. Use [placeholders] for unknown numbers.",
       "EXPERIENCES (0-based):",
       fence(input.experiences.map((e, i) => `${i}: ${e}`).join("\n") || "-"),
+      "ACTIVITIES (organisations, events, projects):",
+      fence(input.activities.join("\n") || "-"),
       "USER CV (personal data removed):",
       fence(input.context || "-"),
     ].join("\n");

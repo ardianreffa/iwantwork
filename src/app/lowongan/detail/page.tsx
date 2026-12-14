@@ -113,6 +113,7 @@ function JobDetail({ job }: { job: Job }) {
       jobTitle: job.title,
       context,
       experiences: baseCv.experiences.map((e) => redact([e.role, e.organization].filter(Boolean).join(" — "), profile)),
+      activities: baseCv.extras.filter((x) => x.kind !== "other").flatMap((x) => x.items).map((i) => redact(i, profile)),
     });
   }
   // Keep the chip handler current (the store does not re-render this page).
@@ -205,7 +206,7 @@ function JobDetail({ job }: { job: Job }) {
             {!added.length && <p className="small muted">{t("jobs.noChanges")}</p>}
             {added.map((a) => (
               <div key={a.id} className="row gap-8 small" style={{ alignItems: "flex-start" }}>
-                <span className="badge badge-gray">{t(a.kind === "skill" ? "section.skills" : a.kind === "summary" ? "section.summary" : "section.experience")}</span>
+                <span className="badge badge-gray">{t(a.kind === "skill" ? "section.skills" : a.kind === "summary" ? "section.summary" : a.kind === "activity" ? "section.activities" : "section.experience")}</span>
                 <span className="grow">{a.text}</span>
                 <button type="button" className="icon-btn" aria-label={t("jobs.delete")} onClick={() => removeAdded(a.id)}>
                   ×
