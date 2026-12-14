@@ -4,8 +4,12 @@
  */
 import { Font } from "@react-pdf/renderer";
 
+import { DISPLAY } from "@/lib/display-font";
+
 export const SANS = ["NotoSans", "NotoSansThai"];
 export const SERIF = ["NotoSerif", "NotoSansThai"];
+/** Display font (logo/heading font, see src/lib/display-font.ts) with Noto as fallback for Vietnamese/Thai. */
+export const DISPLAY_PDF = ["Display", "NotoSans", "NotoSansThai"];
 
 let registeredFor: string | null = null;
 
@@ -19,6 +23,15 @@ export function registerCvFonts(base: string) {
     fonts: [
       { src: f("NotoSans-Regular.ttf"), fontWeight: 400 },
       { src: f("NotoSans-Bold.ttf"), fontWeight: 700 },
+    ],
+  });
+  const d = (w: string) => `${base}/display/${DISPLAY.file}_${w}.ttf`;
+  Font.register({
+    family: "Display",
+    fonts: [
+      { src: d("400Regular"), fontWeight: 400 },
+      { src: d("500Medium"), fontWeight: 500 },
+      { src: d("700Bold"), fontWeight: 700 },
     ],
   });
   Font.register({
