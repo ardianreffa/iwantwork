@@ -11,6 +11,7 @@ import {
 } from "@openuidev/intelligent-ui-library";
 
 import { CvDraft, CvEducation, CvExperience, CvExtra } from "@/components/genui/cv-draft";
+import { RewriteOption } from "@/components/genui/rewrite-option";
 import { InterviewReportCard } from "@/components/genui/interview-report-card";
 import { JobMatchCard } from "@/components/genui/job-match-card";
 import { SkillPoint, SkillRadar } from "@/components/genui/skill-radar";
@@ -28,6 +29,7 @@ export const library = baseLibrary.extend!({
       CvExperience,
       CvEducation,
       CvExtra,
+      RewriteOption,
     ],
   },
 });

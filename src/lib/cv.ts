@@ -181,3 +181,15 @@ export function cvToPlainText(cv: Cv): string {
   for (const x of cv.extras) lines.push(`${x.title}: ${x.items.join("; ")}`);
   return lines.join("\n");
 }
+
+/** Inverse of refKey, for links like /cv?focus=bullet.ab12cd.0 */
+export function parseRefKey(key: string | null): SentenceRef | null {
+  if (!key) return null;
+  if (key === "headline") return { kind: "headline" };
+  const parts = key.split(".");
+  if (parts[0] === "summary" && parts.length === 2) return { kind: "summary", i: Number(parts[1]) };
+  if (["bullet", "edu", "extra"].includes(parts[0]) && parts.length === 3) {
+    return { kind: parts[0] as "bullet" | "edu" | "extra", id: parts[1], i: Number(parts[2]) };
+  }
+  return null;
+}

@@ -240,6 +240,10 @@
     "CvExtra": {
       "signature": "CvExtra(title: string, items: string[])",
       "description": "Another CV list section inside CvDraft, e.g. title 'Sertifikasi' / 'Certifications', 'Proyek', 'Bahasa', 'Organisasi'."
+    },
+    "RewriteOption": {
+      "signature": "RewriteOption(kind: \"stronger\" | \"shorter\" | \"numbers\", text: string, note?: string)",
+      "description": "One rewrite choice for a CV sentence. kind: 'stronger' (clearer impact, same facts), 'shorter' (max ~15 words), 'numbers' (adds measurable detail only as [placeholders]). text: the full new sentence. note: one short line on what changed."
     }
   },
   "componentGroups": [
@@ -756,6 +760,9 @@
       },
       "CvExtra": {
         "$ref": "#/$defs/CvExtra"
+      },
+      "RewriteOption": {
+        "$ref": "#/$defs/RewriteOption"
       }
     },
     "required": [
@@ -818,7 +825,8 @@
       "CvDraft",
       "CvExperience",
       "CvEducation",
-      "CvExtra"
+      "CvExtra",
+      "RewriteOption"
     ],
     "additionalProperties": false,
     "$defs": {
@@ -2759,6 +2767,31 @@
         ],
         "additionalProperties": false,
         "description": "Another CV list section inside CvDraft, e.g. title 'Sertifikasi' / 'Certifications', 'Proyek', 'Bahasa', 'Organisasi'."
+      },
+      "RewriteOption": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "stronger",
+              "shorter",
+              "numbers"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text"
+        ],
+        "additionalProperties": false,
+        "description": "One rewrite choice for a CV sentence. kind: 'stronger' (clearer impact, same facts), 'shorter' (max ~15 words), 'numbers' (adds measurable detail only as [placeholders]). text: the full new sentence. note: one short line on what changed."
       }
     },
     "functions": {

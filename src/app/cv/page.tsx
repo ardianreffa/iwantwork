@@ -1,0 +1,524 @@
+"use client";
+
+import "@openuidev/react-ui/styles/index.css";
+
+import { ThemeProvider } from "@openuidev/intelligent-ui-library";
+import { Renderer } from "@openuidev/react-lang";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+
+import { AppShell, Toast } from "@/components/app-shell";
+import { PreparingIndicator } from "@/components/preparing-indicator";
+import {
+  type Cv,
+  cvToPlainText,
+  findPlaceholders,
+  getSentence,
+  newId,
+  parseRefKey,
+  PLACEHOLDER_RE,
+  refKey,
+  type SectionKey,
+  type SentenceRef,
+  splitSentences,
+} from "@/lib/cv";
+import { type I18nKey, useT } from "@/lib/i18n";
+import { library } from "@/lib/library";
+import { redact, restore } from "@/lib/pii";
+import { useApp, useEditor } from "@/lib/store";
+import { hasRoot, readableError, useAiScreen } from "@/lib/use-ai-screen";
+
+const SECTION_LABEL: Record<SectionKey, I18nKey> = {
+  summary: "section.summary",
+  experience: "section.experience",
+  education: "section.education",
+  skills: "section.skills",
+  extras: "section.extras",
+};
+
+export default function EditPage() {
+  return (
+    <AppShell>
+      <Editor />
+    </AppShell>
+  );
+}
+
+function Editor() {
+  const t = useT();
+  const cv = useApp((s) => s.cv);
+  const profile = useApp((s) => s.profile);
+  const target = useEditor((s) => s.target);
+  const setTarget = useEditor((s) => s.setTarget);
+  const appliedAt = useEditor((s) => s.appliedAt);
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Link from the PDF page: /cv?focus=<sentence key>
+  useEffect(() => {
+    const focus = parseRefKey(new URLSearchParams(window.location.search).get("focus"));
+    setTarget(focus);
+    if (focus) setTimeout(() => document.querySelector(".sentence.selected")?.scrollIntoView({ block: "center" }), 100);
+    return () => setTarget(null);
+  }, [setTarget]);
+
+  useEffect(() => {
+    if (!appliedAt) return;
+    const show = setTimeout(() => setToast(t("edit.replaced")), 0);
+    const hide = setTimeout(() => setToast(null), 2200);
+    return () => {
+      clearTimeout(show);
+      clearTimeout(hide);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a rewrite is applied
+  }, [appliedAt]);
+
+  if (!cv) {
+    return (
+      <main className="page page-narrow stack gap-16">
+        <h1 className="h2">{t("edit.title")}</h1>
+        <p className="muted">{t("edit.empty")}</p>
+        <Link href="/buat" className="btn btn-accent" style={{ alignSelf: "flex-start" }}>
+          {t("edit.toCreate")}
+        </Link>
+      </main>
+    );
+  }
+
+  const placeholders = findPlaceholders(cv, {
+    headline: t("section.headline"),
+    summary: t("section.summary"),
+    experience: t("section.experience"),
+    education: t("section.education"),
+    skills: t("section.skills"),
+  });
+
+  return (
+    <main className="page">
+      <div className="row gap-16" style={{ justifyContent: "space-between", alignItems: "flex-end", marginBottom: 32 }}>
+        <div>
+          <h1 className="h1" style={{ fontSize: 36, margin: "0 0 8px" }}>
+            {t("edit.title")}
+          </h1>
+          <p className="lead" style={{ fontSize: 16 }}>
+            {t("edit.lead")}
+          </p>
+        </div>
+        <Link href="/desain" className="btn">
+          {t("edit.toDesign")} →
+        </Link>
+      </div>
+
+      <div className="split">
+        <div className="stack gap-16">
+          {placeholders.length > 0 && (
+            <div className="notice notice-warn" data-testid="placeholder-count">
+              {t("edit.placeholdersLeft", { n: placeholders.length })}
+            </div>
+          )}
+          <CvDocument cv={cv} name={profile.fullName} target={target} onSelect={setTarget} />
+        </div>
+        <aside className="sticky" style={{ maxHeight: "calc(100vh - 104px)", overflowY: "auto", paddingBottom: 16 }}>
+          <SidePanel cv={cv} target={target} onDone={() => setTarget(null)} />
+        </aside>
+      </div>
+      <Toast text={toast} />
+    </main>
+  );
+}
+
+/* ------------------------------ left: the CV ------------------------------ */
+
+function CvDocument(props: {
+  cv: Cv;
+  name: string;
+  target: SentenceRef | null;
+  onSelect: (r: SentenceRef) => void;
+}) {
+  const { cv, target, onSelect } = props;
+  const t = useT();
+  const updateCv = useApp((s) => s.updateCv);
+  const selectedKey = target ? refKey(target) : null;
+
+  const move = (key: SectionKey, dir: -1 | 1) =>
+    updateCv((c) => {
+      const order = [...c.order];
+      const i = order.indexOf(key);
+      const j = i + dir;
+      if (j < 0 || j >= order.length) return c;
+      [order[i], order[j]] = [order[j], order[i]];
+      return { ...c, order };
+    });
+
+  const row = (ref: SentenceRef, text: string) => (
+    <SentenceRow key={refKey(ref)} text={text} selected={selectedKey === refKey(ref)} onClick={() => onSelect(ref)} />
+  );
+
+  const addAndSelect = (fn: (c: Cv) => Cv, ref: SentenceRef) => {
+    updateCv(fn);
+    onSelect(ref);
+  };
+
+  const sections: Record<SectionKey, React.ReactNode> = {
+    summary: (
+      <>
+        {splitSentences(cv.summary).map((s, i) => row({ kind: "summary", i }, s))}
+        <button
+          type="button"
+          className="link-btn"
+          style={{ margin: "4px 12px" }}
+          onClick={() =>
+            addAndSelect((c) => ({ ...c, summary: [c.summary.trim(), `${t("edit.newSentence")}.`].filter(Boolean).join(" ") }), {
+              kind: "summary",
+              i: splitSentences(cv.summary).length,
+            })
+          }
+        >
+          {t("edit.addBullet")}
+        </button>
+      </>
+    ),
+    experience: (
+      <>
+        {cv.experiences.map((e) => (
+          <div key={e.id} className="entry">
+            <div className="entry-fields">
+              <EntryInput label={t("edit.role")} value={e.role} onChange={(v) => updateCv((c) => patchExp(c, e.id, { role: v }))} />
+              <EntryInput
+                label={t("edit.organization")}
+                value={e.organization}
+                onChange={(v) => updateCv((c) => patchExp(c, e.id, { organization: v }))}
+              />
+              <EntryInput label={t("edit.period")} value={e.period} onChange={(v) => updateCv((c) => patchExp(c, e.id, { period: v }))} />
+              <EntryInput
+                label={t("edit.location")}
+                value={e.location}
+                onChange={(v) => updateCv((c) => patchExp(c, e.id, { location: v }))}
+              />
+            </div>
+            {e.bullets.map((b, i) => row({ kind: "bullet", id: e.id, i }, b))}
+            <div className="row gap-16" style={{ margin: "4px 12px" }}>
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() =>
+                  addAndSelect((c) => patchExp(c, e.id, { bullets: [...e.bullets, t("edit.newSentence")] }), {
+                    kind: "bullet",
+                    id: e.id,
+                    i: e.bullets.length,
+                  })
+                }
+              >
+                {t("edit.addBullet")}
+              </button>
+              <button
+                type="button"
+                className="link-btn"
+                style={{ color: "var(--danger)" }}
+                onClick={() => updateCv((c) => ({ ...c, experiences: c.experiences.filter((x) => x.id !== e.id) }))}
+              >
+                {t("edit.removeEntry")}
+              </button>
+            </div>
+          </div>
+        ))}
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          style={{ marginTop: 12 }}
+          onClick={() =>
+            updateCv((c) => ({
+              ...c,
+              experiences: [...c.experiences, { id: newId(), role: "", organization: "", period: "", location: "", bullets: [] }],
+            }))
+          }
+        >
+          {t("edit.addExperience")}
+        </button>
+      </>
+    ),
+    education: (
+      <>
+        {cv.education.map((e) => (
+          <div key={e.id} className="entry">
+            <div className="entry-fields">
+              <EntryInput label={t("edit.degree")} value={e.degree} onChange={(v) => updateCv((c) => patchEdu(c, e.id, { degree: v }))} />
+              <EntryInput label={t("edit.school")} value={e.school} onChange={(v) => updateCv((c) => patchEdu(c, e.id, { school: v }))} />
+              <EntryInput label={t("edit.period")} value={e.period} onChange={(v) => updateCv((c) => patchEdu(c, e.id, { period: v }))} />
+            </div>
+            {e.details.map((d, i) => row({ kind: "edu", id: e.id, i }, d))}
+            <div className="row gap-16" style={{ margin: "4px 12px" }}>
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() =>
+                  addAndSelect((c) => patchEdu(c, e.id, { details: [...e.details, t("edit.newSentence")] }), {
+                    kind: "edu",
+                    id: e.id,
+                    i: e.details.length,
+                  })
+                }
+              >
+                {t("edit.addBullet")}
+              </button>
+              <button
+                type="button"
+                className="link-btn"
+                style={{ color: "var(--danger)" }}
+                onClick={() => updateCv((c) => ({ ...c, education: c.education.filter((x) => x.id !== e.id) }))}
+              >
+                {t("edit.removeEntry")}
+              </button>
+            </div>
+          </div>
+        ))}
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          style={{ marginTop: 12 }}
+          onClick={() =>
+            updateCv((c) => ({ ...c, education: [...c.education, { id: newId(), degree: "", school: "", period: "", details: [] }] }))
+          }
+        >
+          {t("edit.addEducation")}
+        </button>
+      </>
+    ),
+    skills: <SkillsEditor skills={cv.skills} onChange={(skills) => updateCv((c) => ({ ...c, skills }))} />,
+    extras: (
+      <>
+        {cv.extras.map((x) => (
+          <div key={x.id} className="entry">
+            <div className="entry-fields" style={{ gridTemplateColumns: "1fr" }}>
+              <EntryInput
+                label={t("section.extras")}
+                value={x.title}
+                onChange={(v) => updateCv((c) => ({ ...c, extras: c.extras.map((y) => (y.id === x.id ? { ...y, title: v } : y)) }))}
+              />
+            </div>
+            {x.items.map((it, i) => row({ kind: "extra", id: x.id, i }, it))}
+          </div>
+        ))}
+        {cv.extras.length === 0 && <p className="small muted" style={{ padding: "0 12px" }}>—</p>}
+      </>
+    ),
+  };
+
+  return (
+    <div className="card" style={{ padding: 32 }}>
+      <div style={{ marginBottom: 24, padding: "0 12px" }}>
+        <div className="h2" style={{ marginBottom: 0 }}>
+          {props.name || "—"}
+        </div>
+      </div>
+      <div className="small" style={{ fontWeight: 700, color: "var(--faint)", padding: "0 12px", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+        {t("section.headline")}
+      </div>
+      {row({ kind: "headline" }, cv.headline)}
+
+      {cv.order.map((key, idx) => (
+        <section key={key} style={{ marginTop: 28 }} data-section={key}>
+          <div className="section-head" style={{ padding: "0 0 0 12px" }}>
+            <h2 className="h3" style={{ textTransform: "uppercase", letterSpacing: "0.04em", fontSize: 13 }}>
+              {t(SECTION_LABEL[key])}
+            </h2>
+            <div className="row gap-4">
+              <button type="button" className="icon-btn" aria-label={t("edit.moveUp")} title={t("edit.moveUp")} disabled={idx === 0} onClick={() => move(key, -1)}>
+                ↑
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={t("edit.moveDown")}
+                title={t("edit.moveDown")}
+                disabled={idx === cv.order.length - 1}
+                onClick={() => move(key, 1)}
+              >
+                ↓
+              </button>
+            </div>
+          </div>
+          {sections[key]}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+const patchExp = (c: Cv, id: string, patch: Partial<Cv["experiences"][number]>): Cv => ({
+  ...c,
+  experiences: c.experiences.map((e) => (e.id === id ? { ...e, ...patch } : e)),
+});
+const patchEdu = (c: Cv, id: string, patch: Partial<Cv["education"][number]>): Cv => ({
+  ...c,
+  education: c.education.map((e) => (e.id === id ? { ...e, ...patch } : e)),
+});
+
+/** A sentence; [placeholders] are marked so they are easy to spot. */
+function SentenceRow({ text, selected, onClick }: { text: string; selected: boolean; onClick: () => void }) {
+  const parts = (text || "").split(/(\[[^\]\n]{1,60}\])/);
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      className={`sentence clickable ${selected ? "selected" : ""}`}
+      onClick={onClick}
+      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onClick())}
+    >
+      <span className="sentence-text">
+        {text ? (
+          parts.map((p, i) =>
+            /^\[.*\]$/.test(p) ? (
+              <mark key={i} className="honesty" style={{ background: "#fde8e8", borderColor: "#f3a29a" }}>
+                {p}
+              </mark>
+            ) : (
+              <span key={i}>{p}</span>
+            ),
+          )
+        ) : (
+          <span className="muted">—</span>
+        )}
+      </span>
+    </div>
+  );
+}
+
+function EntryInput({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return <input className="input" aria-label={label} placeholder={label} value={value} onChange={(e) => onChange(e.target.value)} />;
+}
+
+function SkillsEditor({ skills, onChange }: { skills: string[]; onChange: (s: string[]) => void }) {
+  const t = useT();
+  const [draft, setDraft] = useState("");
+  const add = () => {
+    const v = draft.trim();
+    if (v && !skills.includes(v)) onChange([...skills, v]);
+    setDraft("");
+  };
+  return (
+    <div className="stack gap-12" style={{ padding: "0 12px" }}>
+      <div className="row gap-8 wrap">
+        {skills.map((s) => (
+          <span key={s} className="chip on">
+            {s}
+            <button type="button" aria-label={`${t("common.delete")} ${s}`} onClick={() => onChange(skills.filter((x) => x !== s))} style={{ border: 0, background: "none", cursor: "pointer" }}>
+              ×
+            </button>
+          </span>
+        ))}
+      </div>
+      <div className="row gap-8">
+        <input
+          className="input"
+          style={{ maxWidth: 260 }}
+          value={draft}
+          placeholder={t("edit.addSkill")}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && add()}
+        />
+        <button type="button" className="btn btn-ghost btn-sm" onClick={add} disabled={!draft.trim()}>
+          {t("common.add")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ----------------------- right: edit one sentence ----------------------- */
+
+function SidePanel({ cv, target, onDone }: { cv: Cv; target: SentenceRef | null; onDone: () => void }) {
+  const t = useT();
+  if (!target) {
+    return (
+      <div className="card-soft">
+        <p className="muted">{t("edit.selectHint")}</p>
+      </div>
+    );
+  }
+  const sentence = getSentence(cv, target);
+  if (sentence === undefined) {
+    return (
+      <div className="card-soft">
+        <p className="muted">{t("edit.selectHint")}</p>
+      </div>
+    );
+  }
+  // Re-mount per sentence so the text box and AI options start fresh.
+  return <SentenceEditor key={refKey(target)} cv={cv} target={target} sentence={sentence} onDone={onDone} />;
+}
+
+function SentenceEditor({ cv, target, sentence, onDone }: { cv: Cv; target: SentenceRef; sentence: string; onDone: () => void }) {
+  const t = useT();
+  const lang = useApp((s) => s.lang);
+  const profile = useApp((s) => s.profile);
+  const replaceSentence = useApp((s) => s.replaceSentence);
+  const addUserText = useApp((s) => s.addUserText);
+  const [text, setText] = useState(sentence);
+  const ai = useAiScreen();
+  const hasPlaceholder = new RegExp(PLACEHOLDER_RE.source).test(text);
+
+  function save() {
+    if (text.trim() === sentence) return;
+    // Text the user typed is their own data: it becomes a source for the honesty check.
+    addUserText(text.trim());
+    replaceSentence(target, text.trim());
+  }
+
+  return (
+    <div className="stack gap-16" data-testid="sentence-editor">
+      <div className="card stack gap-12">
+        <div className="small" style={{ fontWeight: 700, color: "var(--faint)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+          {t("edit.manual")}
+        </div>
+        <textarea className="textarea" style={{ minHeight: 110 }} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("edit.selected")} />
+        {hasPlaceholder && <div className="small" style={{ color: "var(--danger)" }}>{t("honesty.placeholder")}</div>}
+        <div className="row gap-8">
+          <button type="button" className="btn btn-sm" disabled={!text.trim() || text.trim() === sentence} onClick={save}>
+            {t("common.save")}
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm btn-danger"
+            onClick={() => {
+              replaceSentence(target, null);
+              onDone();
+            }}
+          >
+            {t("edit.removeSentence")}
+          </button>
+        </div>
+      </div>
+
+      <div className="card stack gap-12">
+        <div className="row gap-8" style={{ justifyContent: "space-between" }}>
+          <div className="small" style={{ fontWeight: 700, color: "var(--faint)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+            {t("edit.askAi")}
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm btn-accent"
+            disabled={ai.streaming || !sentence.trim()}
+            onClick={() =>
+              ai.run({
+                task: "cv-rewrite",
+                lang,
+                sentence: redact(sentence, profile),
+                context: redact(cvToPlainText(cv), profile),
+              })
+            }
+          >
+            {t("edit.askAi")}
+          </button>
+        </div>
+        <p className="small muted">{t("edit.aiHint")}</p>
+        {ai.error && <div className="notice notice-danger small">{readableError(ai.error)}</div>}
+        {ai.streaming && !ai.error && !hasRoot(ai.program) && <PreparingIndicator />}
+        {ai.program && (
+          <ThemeProvider mode="light">
+            <Renderer response={restore(ai.program, profile, true)} library={library} isStreaming={ai.streaming} />
+          </ThemeProvider>
+        )}
+      </div>
+    </div>
+  );
+}

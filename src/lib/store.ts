@@ -161,3 +161,27 @@ export function draftSentences(d: DraftData): { key: string; text: string }[] {
   d.extras.forEach((x, i) => x.items.forEach((t, k) => out.push({ key: `ext.${i}.${k}`, text: t })));
   return out;
 }
+
+/* ------------------------------------------------------------------ */
+/* CV editor: which sentence the AI rewrite cards apply to (in memory). */
+/* ------------------------------------------------------------------ */
+
+type EditorState = {
+  target: SentenceRef | null;
+  /** Bumped after a rewrite is applied, so the page can show a short confirmation. */
+  appliedAt: number;
+  setTarget: (ref: SentenceRef | null) => void;
+  applyRewrite: (text: string) => void;
+};
+
+export const useEditor = create<EditorState>()((set, get) => ({
+  target: null,
+  appliedAt: 0,
+  setTarget: (target) => set({ target }),
+  applyRewrite: (text) => {
+    const target = get().target;
+    if (!target || !text.trim()) return;
+    useApp.getState().replaceSentence(target, text.trim());
+    set({ appliedAt: Date.now() });
+  },
+}));
