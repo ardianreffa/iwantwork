@@ -2,7 +2,8 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useRef, useState } from "react";
 
 import { AppShell } from "@/components/app-shell";
 import type { CvDocumentProps, CvLabels } from "@/components/pdf/cv-document";
@@ -29,8 +30,10 @@ const TEMPLATES: Tpl[] = [
 ];
 
 /** Everything the PDF needs, from the saved choices. */
-function useDocProps(): CvDocumentProps | null {
-  const cv = useApp((s) => s.cv);
+function useDocProps(versionId: string | null): CvDocumentProps | null {
+  const baseCv = useApp((s) => s.cv);
+  const version = useApp((s) => (versionId ? s.tailored.find((x) => x.id === versionId) : undefined));
+  const cv = version?.cv ?? baseCv;
   const profile = useApp((s) => s.profile);
   const template = useApp((s) => s.template);
   const format = useApp((s) => s.format);
@@ -44,7 +47,9 @@ function useDocProps(): CvDocumentProps | null {
 export default function DesignPage() {
   return (
     <AppShell>
-      <Design />
+      <Suspense>
+        <Design />
+      </Suspense>
     </AppShell>
   );
 }
@@ -66,7 +71,9 @@ function useCvLabels(): CvLabels {
 
 function Design() {
   const t = useT();
-  const doc = useDocProps();
+  const versionId = useSearchParams().get("versi");
+  const version = useApp((s) => (versionId ? s.tailored.find((x) => x.id === versionId) : undefined));
+  const doc = useDocProps(version ? versionId : null);
   const template = useApp((s) => s.template);
   const format = useApp((s) => s.format);
   const accent = useApp((s) => s.accent);
@@ -122,6 +129,14 @@ function Design() {
             </h1>
             <p className="muted">{t("design.lead")}</p>
           </div>
+          {version && (
+            <div className="notice notice-ok small stack gap-4" data-testid="tailored-banner">
+              <span>{t("jobs.tailoredBanner", { t: version.jobTitle, c: version.company || "-" })}</span>
+              <Link href="/desain" className="link-btn small">
+                {t("jobs.backToBase")}
+              </Link>
+            </div>
+          )}
 
           <section className="stack gap-12">
             <div className="row gap-8">

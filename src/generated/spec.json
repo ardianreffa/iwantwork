@@ -244,6 +244,14 @@
     "RewriteOption": {
       "signature": "RewriteOption(kind: \"stronger\" | \"shorter\" | \"numbers\", text: string, note?: string)",
       "description": "One rewrite choice for a CV sentence. kind: 'stronger' (clearer impact, same facts), 'shorter' (max ~15 words), 'numbers' (adds measurable detail only as [placeholders]). text: the full new sentence. note: one short line on what changed."
+    },
+    "KeywordSuggestion": {
+      "signature": "KeywordSuggestion(keyword: string, kind: \"bullet\" | \"summary\" | \"skill\", text: string, evidence?: string, experienceIndex?: number)",
+      "description": "One suggested CV addition that uses a job keyword, based ONLY on facts in the user's CV. kind: 'bullet' (add to the experience number experienceIndex, 0-based), 'summary' (add to the summary) or 'skill' (add the keyword to the skills list; text = the keyword). text: the full sentence (or the keyword for 'skill'). evidence: the few words of the CV it rests on."
+    },
+    "SkillGapAdvice": {
+      "signature": "SkillGapAdvice(keyword: string, advice: string, steps?: string[])",
+      "description": "Honest advice when the user's CV shows NO evidence of a keyword: says it is not in the CV yet and how to learn or practise it. Never claims the skill."
     }
   },
   "componentGroups": [
@@ -763,6 +771,12 @@
       },
       "RewriteOption": {
         "$ref": "#/$defs/RewriteOption"
+      },
+      "KeywordSuggestion": {
+        "$ref": "#/$defs/KeywordSuggestion"
+      },
+      "SkillGapAdvice": {
+        "$ref": "#/$defs/SkillGapAdvice"
       }
     },
     "required": [
@@ -826,7 +840,9 @@
       "CvExperience",
       "CvEducation",
       "CvExtra",
-      "RewriteOption"
+      "RewriteOption",
+      "KeywordSuggestion",
+      "SkillGapAdvice"
     ],
     "additionalProperties": false,
     "$defs": {
@@ -2792,6 +2808,61 @@
         ],
         "additionalProperties": false,
         "description": "One rewrite choice for a CV sentence. kind: 'stronger' (clearer impact, same facts), 'shorter' (max ~15 words), 'numbers' (adds measurable detail only as [placeholders]). text: the full new sentence. note: one short line on what changed."
+      },
+      "KeywordSuggestion": {
+        "type": "object",
+        "properties": {
+          "keyword": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "bullet",
+              "summary",
+              "skill"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "experienceIndex": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "keyword",
+          "kind",
+          "text"
+        ],
+        "additionalProperties": false,
+        "description": "One suggested CV addition that uses a job keyword, based ONLY on facts in the user's CV. kind: 'bullet' (add to the experience number experienceIndex, 0-based), 'summary' (add to the summary) or 'skill' (add the keyword to the skills list; text = the keyword). text: the full sentence (or the keyword for 'skill'). evidence: the few words of the CV it rests on."
+      },
+      "SkillGapAdvice": {
+        "type": "object",
+        "properties": {
+          "keyword": {
+            "type": "string"
+          },
+          "advice": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "keyword",
+          "advice"
+        ],
+        "additionalProperties": false,
+        "description": "Honest advice when the user's CV shows NO evidence of a keyword: says it is not in the CV yet and how to learn or practise it. Never claims the skill."
       }
     },
     "functions": {

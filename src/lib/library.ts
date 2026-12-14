@@ -14,6 +14,7 @@ import { CvDraft, CvEducation, CvExperience, CvExtra } from "@/components/genui/
 import { RewriteOption } from "@/components/genui/rewrite-option";
 import { InterviewReportCard } from "@/components/genui/interview-report-card";
 import { JobMatchCard } from "@/components/genui/job-match-card";
+import { KeywordSuggestion, SkillGapAdvice } from "@/components/genui/keyword-help";
 import { SkillPoint, SkillRadar } from "@/components/genui/skill-radar";
 
 export const library = baseLibrary.extend!({
@@ -30,6 +31,8 @@ export const library = baseLibrary.extend!({
       CvEducation,
       CvExtra,
       RewriteOption,
+      KeywordSuggestion,
+      SkillGapAdvice,
     ],
   },
 });
