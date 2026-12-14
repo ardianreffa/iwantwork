@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { AppShell, Toast } from "@/components/app-shell";
+import { BackupPanel } from "@/components/backup-panel";
 import { useT } from "@/lib/i18n";
 import { useApp, wipeAllData } from "@/lib/store";
 
@@ -104,6 +105,9 @@ function Landing() {
             </div>
           </div>
         )}
+      </section>
+      <section className="card" style={{ maxWidth: 760, padding: 32, marginTop: 16 }}>
+        <BackupPanel />
       </section>
       <Toast text={toast} />
     </main>

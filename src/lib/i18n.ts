@@ -45,6 +45,15 @@ const id = {
   "privacy.wipeConfirm": "Hapus semua data iwantwork di browser ini? CV, profil, dan pengaturan akan hilang dan tidak bisa dikembalikan.",
   "privacy.wiped": "Semua data sudah dihapus dari browser ini.",
 
+  // backup
+  "backup.title": "Cadangan data",
+  "backup.note": "Datamu hanya tersimpan di browser ini. Kalau data browser dibersihkan, atau kamu pindah laptop/browser, CV-mu ikut hilang. Simpan file cadangan di laptopmu supaya bisa dipulihkan.",
+  "backup.download": "Unduh cadangan data",
+  "backup.restore": "Pulihkan dari cadangan",
+  "backup.restoreConfirm": "Memulihkan akan mengganti data yang sekarang ada di browser ini. Lanjutkan?",
+  "backup.restored": "Data dipulihkan. Memuat ulang…",
+  "backup.invalid": "File ini bukan cadangan iwantwork.",
+
   // create
   "create.title": "Buat CV dari ceritamu",
   "create.lead": "Isi data diri, lalu ceritakan pengalamanmu atau tempel CV lama. AI menyusun draf, kamu yang memilih.",
@@ -210,6 +219,14 @@ const en: Record<I18nKey, string> = {
   "privacy.wipe": "Delete all my data",
   "privacy.wipeConfirm": "Delete all iwantwork data in this browser? Your CV, profile and settings will be gone for good.",
   "privacy.wiped": "All data has been deleted from this browser.",
+
+  "backup.title": "Data backup",
+  "backup.note": "Your data is only stored in this browser. If the browser data is cleared, or you switch laptop/browser, your CV is gone too. Keep a backup file on your laptop so you can restore it.",
+  "backup.download": "Download data backup",
+  "backup.restore": "Restore from backup",
+  "backup.restoreConfirm": "Restoring replaces the data currently in this browser. Continue?",
+  "backup.restored": "Data restored. Reloading…",
+  "backup.invalid": "This file is not an iwantwork backup.",
 
   "create.title": "Create a CV from your story",
   "create.lead": "Fill in your details, then tell your experience or paste an old CV. The AI drafts, you choose.",
