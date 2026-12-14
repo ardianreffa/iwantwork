@@ -98,22 +98,17 @@ function Editor() {
   });
 
   return (
-    <main className="page">
-      <div className="row gap-16" style={{ justifyContent: "space-between", alignItems: "flex-end", marginBottom: 32 }}>
-        <div>
-          <h1 className="h1" style={{ fontSize: 36, margin: "0 0 8px" }}>
+    <main className="page has-bottom-bar">
+      <div className="cv-stage">
+        <div style={{ marginBottom: 28 }}>
+          <div className="mono-label">{t("step.edit").toLowerCase()}</div>
+          <h1 className="h1" style={{ fontSize: 40, margin: "14px 0 8px" }}>
             {t("edit.title")}
           </h1>
           <p className="lead" style={{ fontSize: 16 }}>
             {t("edit.lead")}
           </p>
         </div>
-        <Link href="/desain" className="btn">
-          {t("edit.toDesign")} →
-        </Link>
-      </div>
-
-      <div className="split">
         <div className="stack gap-16">
           {findNumberConflicts(cv).map((c, i) => (
             <div key={i} className="notice notice-warn small" data-testid="number-conflict">
@@ -127,10 +122,23 @@ function Editor() {
           )}
           <CvDocument cv={cv} name={profile.fullName} target={target} onSelect={setTarget} />
         </div>
-        <aside className="sticky" style={{ maxHeight: "calc(100vh - 104px)", overflowY: "auto", paddingBottom: 16 }}>
-          <SidePanel cv={cv} target={target} onDone={() => setTarget(null)} />
-        </aside>
       </div>
+
+      {/* Side drawer: only there while a sentence is selected. */}
+      <aside className={`drawer ${target ? "open" : ""}`} aria-hidden={!target} data-testid="side-drawer">
+        {target && (
+          <>
+            <button type="button" className="icon-btn drawer-close" aria-label={t("common.close")} onClick={() => setTarget(null)}>
+              ×
+            </button>
+            <SidePanel cv={cv} target={target} onDone={() => setTarget(null)} />
+          </>
+        )}
+      </aside>
+
+      <Link href="/desain" className="btn btn-primary btn-lg floating-cta" data-testid="to-design">
+        {t("edit.toDesign")} →
+      </Link>
       <Toast text={toast} />
     </main>
   );
