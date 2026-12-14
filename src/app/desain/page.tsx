@@ -1,0 +1,196 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useRef } from "react";
+
+import { AppShell } from "@/components/app-shell";
+import type { CvLabels } from "@/components/pdf/cv-document";
+import { type I18nKey, useT } from "@/lib/i18n";
+import { type CvFormat, type TemplateId, useApp } from "@/lib/store";
+
+// react-pdf only runs in the browser.
+const PdfPreview = dynamic(() => import("@/components/pdf/pdf-preview"), { ssr: false });
+
+const TEMPLATES: { id: TemplateId; name: I18nKey; desc: I18nKey; ats: boolean }[] = [
+  { id: "classic", name: "design.classic", desc: "design.classicDesc", ats: true },
+  { id: "modern", name: "design.modern", desc: "design.modernDesc", ats: true },
+  { id: "compact", name: "design.compact", desc: "design.compactDesc", ats: true },
+  { id: "creative", name: "design.creative", desc: "design.creativeDesc", ats: false },
+];
+
+export default function DesignPage() {
+  return (
+    <AppShell>
+      <Design />
+    </AppShell>
+  );
+}
+
+function useCvLabels(): CvLabels {
+  const t = useT();
+  return {
+    summary: t("section.summary"),
+    experience: t("section.experience"),
+    education: t("section.education"),
+    skills: t("section.skills"),
+    extras: t("section.extras"),
+    contact: t("section.contact"),
+    birthDate: t("section.birthDate"),
+  };
+}
+
+function Design() {
+  const t = useT();
+  const cv = useApp((s) => s.cv);
+  const profile = useApp((s) => s.profile);
+  const template = useApp((s) => s.template);
+  const format = useApp((s) => s.format);
+  const setTemplate = useApp((s) => s.setTemplate);
+  const setFormat = useApp((s) => s.setFormat);
+  const labels = useCvLabels();
+
+  if (!cv) {
+    return (
+      <main className="page page-narrow stack gap-16">
+        <h1 className="h2">{t("design.title")}</h1>
+        <p className="muted">{t("edit.empty")}</p>
+        <Link href="/buat" className="btn btn-accent" style={{ alignSelf: "flex-start" }}>
+          {t("edit.toCreate")}
+        </Link>
+      </main>
+    );
+  }
+
+  return (
+    <main className="page" style={{ maxWidth: 1320 }}>
+      <div className="split-design">
+        <div className="stack gap-24">
+          <div>
+            <h1 className="h1" style={{ fontSize: 36, margin: "0 0 8px" }}>
+              {t("design.title")}
+            </h1>
+            <p className="muted">{t("design.lead")}</p>
+          </div>
+
+          <section className="stack gap-8">
+            <h2 className="h3">{t("design.templates")}</h2>
+            {TEMPLATES.map((tpl) => (
+              <button
+                key={tpl.id}
+                type="button"
+                className={`option-card ${template === tpl.id ? "on" : ""}`}
+                aria-pressed={template === tpl.id}
+                onClick={() => setTemplate(tpl.id)}
+                data-template={tpl.id}
+              >
+                <div className="row gap-8" style={{ justifyContent: "space-between" }}>
+                  <span className="h3">{t(tpl.name)}</span>
+                  <span className={`badge ${tpl.ats ? "" : "badge-warn"}`}>{tpl.ats ? t("design.ats") : "!"}</span>
+                </div>
+                <div className="small muted" style={{ marginTop: 4 }}>
+                  {t(tpl.desc)}
+                </div>
+              </button>
+            ))}
+            {template === "creative" && (
+              <div className="notice notice-warn small" data-testid="creative-warning">
+                {t("design.creativeWarn")}
+              </div>
+            )}
+          </section>
+
+          <section className="stack gap-8">
+            <h2 className="h3">{t("design.format")}</h2>
+            {(
+              [
+                ["id", "design.formatId", "design.formatIdDesc"],
+                ["intl", "design.formatIntl", "design.formatIntlDesc"],
+              ] as [CvFormat, I18nKey, I18nKey][]
+            ).map(([id, name, desc]) => (
+              <label key={id} className={`option-card check ${format === id ? "on" : ""}`}>
+                <input type="radio" name="format" checked={format === id} onChange={() => setFormat(id)} />
+                <span>
+                  <span className="h3">{t(name)}</span>
+                  <span className="small muted" style={{ display: "block" }}>
+                    {t(desc)}
+                  </span>
+                </span>
+              </label>
+            ))}
+            {format === "id" && <PhotoPicker />}
+          </section>
+
+          <ExportSlot />
+        </div>
+
+        <div className="sticky">
+          <PdfPreview doc={{ cv, profile, template, format, labels }} loadingLabel={t("design.previewLoading")} />
+        </div>
+      </div>
+    </main>
+  );
+}
+
+/** Feature 5 (export) plugs in here. */
+function ExportSlot() {
+  return null;
+}
+
+function PhotoPicker() {
+  const t = useT();
+  const photo = useApp((s) => s.profile.photo);
+  const setProfile = useApp((s) => s.setProfile);
+  const input = useRef<HTMLInputElement>(null);
+
+  // Shrink to 300 px wide JPEG so it stays small in browser storage.
+  async function pick(file: File) {
+    const img = new Image();
+    img.src = URL.createObjectURL(file);
+    await img.decode();
+    const scale = Math.min(1, 300 / img.width);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.width * scale);
+    canvas.height = Math.round(img.height * scale);
+    canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    URL.revokeObjectURL(img.src);
+    setProfile({ photo: canvas.toDataURL("image/jpeg", 0.85) });
+  }
+
+  return (
+    <div className="card-soft row gap-16" style={{ padding: 16 }}>
+      {photo ? (
+        // eslint-disable-next-line @next/next/no-img-element -- local data URL
+        <img src={photo} alt="" style={{ width: 48, height: 60, objectFit: "cover", borderRadius: 6 }} />
+      ) : (
+        <div style={{ width: 48, height: 60, borderRadius: 6, background: "var(--line)" }} />
+      )}
+      <div className="stack gap-4 grow">
+        <span className="small" style={{ fontWeight: 600 }}>
+          {t("design.photo")}
+        </span>
+        <div className="row gap-8">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => input.current?.click()}>
+            {t("design.photoUpload")}
+          </button>
+          {photo && (
+            <button type="button" className="btn btn-danger btn-sm" onClick={() => setProfile({ photo: "" })}>
+              {t("design.photoRemove")}
+            </button>
+          )}
+        </div>
+      </div>
+      <input
+        ref={input}
+        type="file"
+        accept="image/jpeg,image/png"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void pick(f);
+          e.target.value = "";
+        }}
+      />
+    </div>
+  );
+}

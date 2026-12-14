@@ -11,7 +11,8 @@
     "start": "next start",
     "deploy": "openui deploy",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:pdf": "esbuild scripts/test-pdf.tsx --bundle --platform=node --format=esm --jsx=automatic --packages=external --alias:@=./src --outfile=.test-build/test-pdf.mjs && node .test-build/test-pdf.mjs"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.72",

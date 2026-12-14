@@ -51,3 +51,4 @@ next-env.d.ts
 
 # allow the template of variable names (no values) to be committed
 !.env.example
+/.test-build/
