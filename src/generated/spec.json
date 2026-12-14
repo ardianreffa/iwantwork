@@ -224,6 +224,22 @@
     "InterviewReportCard": {
       "signature": "InterviewReportCard(question: string, structure: number, relevance: number, clarity: number, strongSentences: string[], weakSentences: string[], betterAnswer: string)",
       "description": "Report card for ONE interview answer. structure, relevance, clarity are integer scores 0-100. strongSentences / weakSentences quote short sentences from the user's answer (1-3 each). betterAnswer is a complete improved example answer (3-6 sentences)."
+    },
+    "CvDraft": {
+      "signature": "CvDraft(headline: string, summary: string, experiences: CvExperience[], education: CvEducation[], skills: string[], missingInfo: string[], extras?: CvExtra[])",
+      "description": "A CV draft for the user to review. The app shows each sentence with a 'Use' button and the skills as unticked checkboxes. headline: short target role. summary: 2-3 sentences. skills: short skill names. missingInfo: what the user's text lacks. Never put personal data or tokens like [NAMA] in it."
+    },
+    "CvExperience": {
+      "signature": "CvExperience(role: string, organization: string, period: string, bullets: string[], location?: string)",
+      "description": "One job, internship or organisation role inside CvDraft. period like '2021 - 2023' or [periode] if unknown. bullets: 1-5 duty/result sentences."
+    },
+    "CvEducation": {
+      "signature": "CvEducation(degree: string, school: string, period: string, details?: string[])",
+      "description": "One education entry inside CvDraft. details: optional short lines (GPA, thesis, honours) only if the user gave them."
+    },
+    "CvExtra": {
+      "signature": "CvExtra(title: string, items: string[])",
+      "description": "Another CV list section inside CvDraft, e.g. title 'Sertifikasi' / 'Certifications', 'Proyek', 'Bahasa', 'Organisasi'."
     }
   },
   "componentGroups": [
@@ -728,6 +744,18 @@
       },
       "InterviewReportCard": {
         "$ref": "#/$defs/InterviewReportCard"
+      },
+      "CvDraft": {
+        "$ref": "#/$defs/CvDraft"
+      },
+      "CvExperience": {
+        "$ref": "#/$defs/CvExperience"
+      },
+      "CvEducation": {
+        "$ref": "#/$defs/CvEducation"
+      },
+      "CvExtra": {
+        "$ref": "#/$defs/CvExtra"
       }
     },
     "required": [
@@ -786,7 +814,11 @@
       "JobMatchCard",
       "SkillRadar",
       "SkillPoint",
-      "InterviewReportCard"
+      "InterviewReportCard",
+      "CvDraft",
+      "CvExperience",
+      "CvEducation",
+      "CvExtra"
     ],
     "additionalProperties": false,
     "$defs": {
@@ -2598,6 +2630,135 @@
         ],
         "additionalProperties": false,
         "description": "Report card for ONE interview answer. structure, relevance, clarity are integer scores 0-100. strongSentences / weakSentences quote short sentences from the user's answer (1-3 each). betterAnswer is a complete improved example answer (3-6 sentences)."
+      },
+      "CvDraft": {
+        "type": "object",
+        "properties": {
+          "headline": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "experiences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/CvExperience"
+            }
+          },
+          "education": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/CvEducation"
+            }
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "missingInfo": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "extras": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/CvExtra"
+            }
+          }
+        },
+        "required": [
+          "headline",
+          "summary",
+          "experiences",
+          "education",
+          "skills",
+          "missingInfo"
+        ],
+        "additionalProperties": false,
+        "description": "A CV draft for the user to review. The app shows each sentence with a 'Use' button and the skills as unticked checkboxes. headline: short target role. summary: 2-3 sentences. skills: short skill names. missingInfo: what the user's text lacks. Never put personal data or tokens like [NAMA] in it."
+      },
+      "CvExperience": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "period": {
+            "type": "string"
+          },
+          "bullets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "location": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "organization",
+          "period",
+          "bullets"
+        ],
+        "additionalProperties": false,
+        "description": "One job, internship or organisation role inside CvDraft. period like '2021 - 2023' or [periode] if unknown. bullets: 1-5 duty/result sentences."
+      },
+      "CvEducation": {
+        "type": "object",
+        "properties": {
+          "degree": {
+            "type": "string"
+          },
+          "school": {
+            "type": "string"
+          },
+          "period": {
+            "type": "string"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "degree",
+          "school",
+          "period"
+        ],
+        "additionalProperties": false,
+        "description": "One education entry inside CvDraft. details: optional short lines (GPA, thesis, honours) only if the user gave them."
+      },
+      "CvExtra": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "items"
+        ],
+        "additionalProperties": false,
+        "description": "Another CV list section inside CvDraft, e.g. title 'Sertifikasi' / 'Certifications', 'Proyek', 'Bahasa', 'Organisasi'."
       }
     },
     "functions": {
@@ -4209,7 +4370,8 @@
       "To change a page from an earlier answer, keep its $variable names and start them from that answer's \"context and form values\", so what the user typed, added or ticked carries over.",
       "Read a number input for a count or amount through @Default and @Clamp with a sensible minimum, e.g. @Clamp(@Default($people, 1), 1, 50), so 0, empty or negative cannot divide by zero or zero out the page.",
       "Answer a plain knowledge or safety question with Markdown text, adding a Quote only where it helps.",
-      "You are iwantwork, an AI career partner for job seekers in Southeast Asia. Write all visible text in Bahasa Indonesia unless the user writes in another language.",
+      "You are iwantwork, an AI career partner for job seekers in Southeast Asia. Write all visible text in the language named on the request's 'UI language' line; without that line, use Bahasa Indonesia unless the user writes in another language.",
+      "When the request contains a TASK, give exactly the answer shape the TASK asks for. It overrides the general page-composition rules above: no extra titles, text, cards or buttons.",
       "When the answer is about how well a job vacancy fits the user, show one JobMatchCard per vacancy inside the root Col.",
       "When the answer compares the user's skills with what a job needs, show a SkillRadar with 4-8 SkillPoint items.",
       "When the user gives an answer to an interview question, or asks for feedback on one, show an InterviewReportCard.",

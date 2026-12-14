@@ -93,9 +93,71 @@ export const useApp = create<State & Actions>()(
 /** Removes every iwantwork key from this browser and resets the app. */
 export function wipeAllData() {
   useApp.getState().wipeAll();
+  useDraft.getState().reset();
   if (typeof window === "undefined") return;
   for (const key of Object.keys(window.localStorage)) {
     if (key.startsWith("iwantwork")) window.localStorage.removeItem(key);
   }
   window.sessionStorage.clear();
+}
+
+/* ------------------------------------------------------------------ */
+/* CV draft review: what the AI proposed and what the user picked.     */
+/* ------------------------------------------------------------------ */
+
+export type DraftData = {
+  headline: string;
+  summary: string[];
+  experiences: { role: string; organization: string; period: string; location: string; bullets: string[] }[];
+  education: { degree: string; school: string; period: string; details: string[] }[];
+  skills: string[];
+  missing: string[];
+  extras: { title: string; items: string[] }[];
+};
+
+type DraftState = {
+  data: DraftData | null;
+  /** Sentence key → the user pressed "Pakai". Keys: headline, sum.i, exp.i.b.j, edu.i.d.j, ext.i.k */
+  used: Record<string, boolean>;
+  /** Skill → ticked by the user. Nothing is ticked by default. */
+  skills: Record<string, boolean>;
+  setData: (data: DraftData) => void;
+  toggleUsed: (key: string) => void;
+  markUsed: (keys: string[]) => void;
+  toggleSkill: (skill: string) => void;
+  reset: () => void;
+};
+
+export const useDraft = create<DraftState>()(
+  persist(
+    (set) => ({
+      data: null,
+      used: {},
+      skills: {},
+      setData: (data) => set({ data }),
+      toggleUsed: (key) => set((s) => ({ used: { ...s.used, [key]: !s.used[key] } })),
+      markUsed: (keys) => set((s) => ({ used: { ...s.used, ...Object.fromEntries(keys.map((k) => [k, true])) } })),
+      toggleSkill: (skill) => set((s) => ({ skills: { ...s.skills, [skill]: !s.skills[skill] } })),
+      reset: () => set({ data: null, used: {}, skills: {} }),
+    }),
+    {
+      name: "iwantwork-draft",
+      storage: createJSONStorage(() =>
+        typeof window !== "undefined"
+          ? window.localStorage
+          : { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+      ),
+    },
+  ),
+);
+
+/** Every sentence key of a draft, in reading order, with its text. */
+export function draftSentences(d: DraftData): { key: string; text: string }[] {
+  const out: { key: string; text: string }[] = [];
+  if (d.headline) out.push({ key: "headline", text: d.headline });
+  d.summary.forEach((t, i) => out.push({ key: `sum.${i}`, text: t }));
+  d.experiences.forEach((e, i) => e.bullets.forEach((t, j) => out.push({ key: `exp.${i}.b.${j}`, text: t })));
+  d.education.forEach((e, i) => e.details.forEach((t, j) => out.push({ key: `edu.${i}.d.${j}`, text: t })));
+  d.extras.forEach((x, i) => x.items.forEach((t, k) => out.push({ key: `ext.${i}.${k}`, text: t })));
+  return out;
 }

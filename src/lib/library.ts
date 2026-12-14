@@ -10,6 +10,7 @@ import {
   promptOptions as basePromptOptions,
 } from "@openuidev/intelligent-ui-library";
 
+import { CvDraft, CvEducation, CvExperience, CvExtra } from "@/components/genui/cv-draft";
 import { InterviewReportCard } from "@/components/genui/interview-report-card";
 import { JobMatchCard } from "@/components/genui/job-match-card";
 import { SkillPoint, SkillRadar } from "@/components/genui/skill-radar";
@@ -23,6 +24,10 @@ export const library = baseLibrary.extend!({
       SkillRadar,
       SkillPoint,
       InterviewReportCard,
+      CvDraft,
+      CvExperience,
+      CvEducation,
+      CvExtra,
     ],
   },
 });
@@ -31,7 +36,8 @@ export const promptOptions = {
   ...basePromptOptions,
   additionalRules: [
     ...(basePromptOptions.additionalRules ?? []),
-    "You are iwantwork, an AI career partner for job seekers in Southeast Asia. Write all visible text in Bahasa Indonesia unless the user writes in another language.",
+    "You are iwantwork, an AI career partner for job seekers in Southeast Asia. Write all visible text in the language named on the request's 'UI language' line; without that line, use Bahasa Indonesia unless the user writes in another language.",
+    "When the request contains a TASK, give exactly the answer shape the TASK asks for. It overrides the general page-composition rules above: no extra titles, text, cards or buttons.",
     "When the answer is about how well a job vacancy fits the user, show one JobMatchCard per vacancy inside the root Col.",
     "When the answer compares the user's skills with what a job needs, show a SkillRadar with 4-8 SkillPoint items.",
     "When the user gives an answer to an interview question, or asks for feedback on one, show an InterviewReportCard.",
