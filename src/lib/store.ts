@@ -8,7 +8,30 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { type Cv, EMPTY_PROFILE, normalizeCv, type Profile, type SentenceRef, setSentence } from "./cv";
 
 export type Lang = "id" | "en";
-export type TemplateId = "classic" | "modern" | "compact" | "creative" | "header" | "timeline" | "elegant" | "cards" | "bold";
+export type TemplateId =
+  | "classic"
+  | "swiss"
+  | "gutter"
+  | "compact"
+  | "editorial"
+  | "poster"
+  | "grid"
+  | "sidebar"
+  | "highlight"
+  | "soft"
+  | "threecol"
+  | "center";
+
+/** Templates that existed before R5, mapped to the closest new one. */
+const OLD_TEMPLATES: Record<string, TemplateId> = {
+  modern: "swiss",
+  creative: "sidebar",
+  header: "highlight",
+  timeline: "gutter",
+  elegant: "soft",
+  cards: "threecol",
+  bold: "poster",
+};
 export type CvFormat = "id" | "intl";
 
 type State = {
@@ -105,11 +128,12 @@ export const useApp = create<State & Actions>()(
     }),
     {
       name: STORE_KEY,
-      version: 2,
-      // v1 → v2: sections "projects" and "activities" were added.
+      version: 3,
+      // v1 → v2: sections "projects" and "activities" were added. v2 → v3: new template set.
       migrate: (persisted) => {
         const s = persisted as State;
-        return { ...s, cv: s.cv ? normalizeCv(s.cv) : null, tailored: s.tailored ?? [] } as State & Actions;
+        const template = (OLD_TEMPLATES[s.template as string] ?? s.template ?? "classic") as TemplateId;
+        return { ...s, template, cv: s.cv ? normalizeCv(s.cv) : null, tailored: s.tailored ?? [] } as State & Actions;
       },
       // On the server (and in `openui generate`) there is no localStorage: keep state in memory.
       storage: createJSONStorage(() =>

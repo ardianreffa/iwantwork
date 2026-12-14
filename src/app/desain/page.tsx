@@ -7,7 +7,6 @@ import { Suspense, useRef, useState } from "react";
 
 import { AppShell } from "@/components/app-shell";
 import type { CvDocumentProps, CvLabels } from "@/components/pdf/cv-document";
-import { TemplateThumb } from "@/components/template-thumb";
 import { ACCENTS } from "@/lib/templates";
 import { findPlaceholders, refKey } from "@/lib/cv";
 import { type I18nKey, useT } from "@/lib/i18n";
@@ -19,14 +18,17 @@ const PdfPreview = dynamic(() => import("@/components/pdf/pdf-preview"), { ssr: 
 type Tpl = { id: TemplateId; name: I18nKey; desc: I18nKey; ats: boolean };
 const TEMPLATES: Tpl[] = [
   { id: "classic", name: "design.classic", desc: "design.classicDesc", ats: true },
-  { id: "modern", name: "design.modern", desc: "design.modernDesc", ats: true },
+  { id: "swiss", name: "design.swiss", desc: "design.swissDesc", ats: true },
+  { id: "gutter", name: "design.gutter", desc: "design.gutterDesc", ats: true },
   { id: "compact", name: "design.compact", desc: "design.compactDesc", ats: true },
-  { id: "creative", name: "design.creative", desc: "design.creativeDesc", ats: false },
-  { id: "header", name: "design.header", desc: "design.headerDesc", ats: false },
-  { id: "timeline", name: "design.timeline", desc: "design.timelineDesc", ats: false },
-  { id: "elegant", name: "design.elegant", desc: "design.elegantDesc", ats: false },
-  { id: "cards", name: "design.cards", desc: "design.cardsDesc", ats: false },
-  { id: "bold", name: "design.bold", desc: "design.boldDesc", ats: false },
+  { id: "editorial", name: "design.editorial", desc: "design.editorialDesc", ats: false },
+  { id: "poster", name: "design.poster", desc: "design.posterDesc", ats: false },
+  { id: "grid", name: "design.grid", desc: "design.gridDesc", ats: false },
+  { id: "sidebar", name: "design.sidebar", desc: "design.sidebarDesc", ats: false },
+  { id: "highlight", name: "design.highlight", desc: "design.highlightDesc", ats: false },
+  { id: "soft", name: "design.soft", desc: "design.softDesc", ats: false },
+  { id: "threecol", name: "design.threecol", desc: "design.threecolDesc", ats: false },
+  { id: "center", name: "design.center", desc: "design.centerDesc", ats: false },
 ];
 
 /** Everything the PDF needs, from the saved choices. */
@@ -107,9 +109,12 @@ function Design() {
           aria-pressed={template === tpl.id}
           onClick={() => setTemplate(tpl.id)}
           data-template={tpl.id}
+          data-ats={tpl.ats}
           title={t(tpl.desc)}
         >
-          <TemplateThumb id={tpl.id} accent={ats ? undefined : accent} />
+          {/* Real thumbnail: page 1 of the template's PDF with sample data (scripts/make-thumbs). */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- small static PNG */}
+          <img className="tpl-thumb" src={`/thumbs/${tpl.id}.png`} alt="" loading="lazy" style={{ objectFit: "cover", objectPosition: "top" }} />
           <span className="small" style={{ fontWeight: 500 }}>
             {t(tpl.name)}
           </span>
@@ -144,8 +149,11 @@ function Design() {
               <span className="badge">ATS</span>
             </div>
             {group(true)}
-            <div className="row gap-8" style={{ marginTop: 8 }}>
+            <div className="stack gap-4" style={{ marginTop: 8 }}>
               <h2 className="h3">{t("design.groupCreative")}</h2>
+              <span className="badge badge-warn" style={{ width: "fit-content", whiteSpace: "normal" }}>
+                {t("design.creativeTag")}
+              </span>
             </div>
             {group(false)}
             <div className="small muted">

@@ -23,6 +23,7 @@ export function registerCvFonts(base: string) {
     fonts: [
       { src: f("NotoSans-Regular.ttf"), fontWeight: 400 },
       { src: f("NotoSans-Bold.ttf"), fontWeight: 700 },
+      { src: f("NotoSans-Italic.ttf"), fontWeight: 400, fontStyle: "italic" },
     ],
   });
   const d = (w: string) => `${base}/display/${DISPLAY.file}_${w}.ttf`;
@@ -46,6 +47,8 @@ export function registerCvFonts(base: string) {
     fonts: [
       { src: f("NotoSansThai-Regular.ttf"), fontWeight: 400 },
       { src: f("NotoSansThai-Bold.ttf"), fontWeight: 700 },
+      // Thai has no italic: upright letters are used for italic text too.
+      { src: f("NotoSansThai-Regular.ttf"), fontWeight: 400, fontStyle: "italic" },
     ],
   });
   // Never break words with a hyphen ("De-veloper", "mag-ang").
