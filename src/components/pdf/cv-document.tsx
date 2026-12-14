@@ -25,6 +25,12 @@ export type CvDocumentProps = {
 };
 
 export const INK = "#1a1a1a";
+
+/**
+ * No ligatures: with "fi"/"ffl" drawn as one glyph, some readers (and ATS parsers) copy
+ * "fitur" as "ftur". Inherited by every Text on the page.
+ */
+export const NO_LIGATURES = { fontFeatureSettings: { liga: false, clig: false, dlig: false, rlig: false } } as const;
 export const MUTED = "#555555";
 
 export function CvDocument(props: CvDocumentProps) {
@@ -213,7 +219,7 @@ function SingleColumnPage(props: CvDocumentProps & { theme: Theme }) {
   );
 
   return (
-    <Page size="A4" style={{ padding: th.margin, fontFamily: SANS, fontSize: th.base, color: INK }}>
+    <Page size="A4" style={{ ...NO_LIGATURES, padding: th.margin, fontFamily: SANS, fontSize: th.base, color: INK }}>
       <View style={{ flexDirection: "row", alignItems: "flex-start", marginBottom: 4 }}>
         <View style={{ flex: 1 }}>
           <Text style={{ fontWeight: 700, fontSize: th.nameSize, textAlign: align }}>{profile.fullName}</Text>
@@ -251,7 +257,7 @@ function SidebarPage(props: CvDocumentProps) {
   const mainKeys = cv.order.filter((k) => k !== "skills" && k !== "education");
 
   return (
-    <Page size="A4" style={{ flexDirection: "row", fontFamily: SANS, fontSize: 10, color: INK }}>
+    <Page size="A4" style={{ ...NO_LIGATURES, flexDirection: "row", fontFamily: SANS, fontSize: 10, color: INK }}>
       {/* `fixed` repeats the coloured panel on every page */}
       <View fixed style={{ position: "absolute", top: 0, left: 0, bottom: 0, width: "34%", backgroundColor: side }} />
       <View style={{ width: "34%", padding: 24 }}>
@@ -345,7 +351,7 @@ function HeaderPage(props: CvDocumentProps) {
     </View>
   );
   return (
-    <Page size="A4" style={{ fontFamily: SANS, fontSize: 10, color: INK, paddingBottom: 36 }}>
+    <Page size="A4" style={{ ...NO_LIGATURES, fontFamily: SANS, fontSize: 10, color: INK, paddingBottom: 36 }}>
       <View style={{ backgroundColor: accent, paddingVertical: 28, paddingHorizontal: 40, flexDirection: "row", alignItems: "center" }}>
         {wantsPhoto(props) ? (
           // eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image has no alt prop
@@ -396,7 +402,7 @@ function TimelinePage(props: CvDocumentProps) {
     </View>
   );
   return (
-    <Page size="A4" style={{ padding: 40, fontFamily: SANS, fontSize: 10, color: INK }}>
+    <Page size="A4" style={{ ...NO_LIGATURES, padding: 40, fontFamily: SANS, fontSize: 10, color: INK }}>
       <View style={{ flexDirection: "row", alignItems: "center" }}>
         <View style={{ flex: 1 }}>
           <Text style={{ fontWeight: 700, fontSize: 24 }}>{profile.fullName}</Text>
@@ -428,7 +434,7 @@ function ElegantPage(props: CvDocumentProps) {
     </View>
   );
   return (
-    <Page size="A4" style={{ paddingVertical: 60, paddingHorizontal: 66, fontFamily: SERIF, fontSize: 10, color: INK }}>
+    <Page size="A4" style={{ ...NO_LIGATURES, paddingVertical: 60, paddingHorizontal: 66, fontFamily: SERIF, fontSize: 10, color: INK }}>
       {wantsPhoto(props) ? (
         // eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image has no alt prop
         <Image src={profile.photo} style={{ width: 62, height: 62, borderRadius: 31, objectFit: "cover", alignSelf: "center", marginBottom: 12 }} />
@@ -477,7 +483,7 @@ function CardsPage(props: CvDocumentProps) {
       </View>
     );
   return (
-    <Page size="A4" style={{ padding: 24, fontFamily: SANS, fontSize: 10, color: INK, backgroundColor: tint(accent, 0.93) }}>
+    <Page size="A4" style={{ ...NO_LIGATURES, padding: 24, fontFamily: SANS, fontSize: 10, color: INK, backgroundColor: tint(accent, 0.93) }}>
       <View style={{ ...card, flexDirection: "row", alignItems: "center", padding: 18 }}>
         {wantsPhoto(props) ? (
           // eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image has no alt prop
@@ -517,7 +523,7 @@ function BoldPage(props: CvDocumentProps) {
     </View>
   );
   return (
-    <Page size="A4" style={{ padding: 42, paddingTop: 0, fontFamily: SANS, fontSize: 10, color: INK }}>
+    <Page size="A4" style={{ ...NO_LIGATURES, padding: 42, paddingTop: 0, fontFamily: SANS, fontSize: 10, color: INK }}>
       <View style={{ height: 10, backgroundColor: accent, marginHorizontal: -42, marginBottom: 30 }} />
       <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
         <View style={{ flex: 1 }}>

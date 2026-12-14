@@ -21,7 +21,7 @@ const photo =
   "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=";
 const filled = normalizeCv({
   ...cv,
-  summary: cv.summary + " Software Developer di ekosistem fintech, Breakpoint responsive.",
+  summary: cv.summary + " Software Developer di ekosistem fintech, Breakpoint responsive. Membangun fitur profil yang efisien, offline, dan official; staff affiliate.",
   experiences: cv.experiences.map((e) => ({
     ...e,
     period: "Jan - Mar 2023",
@@ -53,24 +53,30 @@ for (const template of templates) {
       const pdf = await getDocument({ data: new Uint8Array(buf), useSystemFonts: true }).promise;
       let text = "";
       let images = 0;
+      const ligatures = new Set<string>();
       for (let p = 1; p <= pdf.numPages; p++) {
         const page = await pdf.getPage(p);
-        text += (await page.getTextContent()).items.map((i) => ("str" in i ? i.str : "")).join(" ") + "\n";
+        text += (await page.getTextContent({ disableNormalization: true })).items.map((i) => ("str" in i ? i.str : "")).join(" ") + "\n";
         const ops = await page.getOperatorList();
         images += ops.fnArray.filter((f) => f === 85 /* paintImageXObject */).length;
+        // A ligature is one glyph standing for several letters (unicode "fi", "ffl"…).
+        ops.fnArray.forEach((f, i) => {
+          if (f !== 44 /* showText */) return;
+          for (const g of ops.argsArray[i][0] as { unicode?: string }[]) if (g?.unicode && [...g.unicode].length > 1 && /f/.test(g.unicode)) ligatures.add(g.unicode);
+        });
       }
       const flat = text.replace(/\s+/g, " ");
-      const must = ["Rina Wijaya", "Customer Service Intern", "40 nasabah per hari", "Universitas Padjadjaran", "Microsoft Excel", "Hà Nội", "ภาษาไทย", "Dashboard penjualan", "seminar karier"];
+      const must = ["Rina Wijaya", "Customer Service Intern", "40 nasabah per hari", "Universitas Padjadjaran", "Microsoft Excel", "Hà Nội", "ภาษาไทย", "Dashboard penjualan", "seminar karier", "fitur", "profil", "efisien", "offline", "official", "staff", "affiliate"];
       const missing = must.filter((m) => !flat.includes(m));
       const hyphenated = (flat.match(/\b\p{L}{2,}- \p{L}{2,}/gu) ?? []).filter((h) => !/^(Jan|Mar)/.test(h));
       const personal = ["12 Maret 1999", "Jl. Merdeka"].filter((m) => flat.includes(m));
       const okPersonal = format === "id" ? personal.length === 2 : personal.length === 0;
       const okPhoto = format === "id" ? images >= 1 : images === 0;
-      const ok = missing.length === 0 && okPersonal && okPhoto && hyphenated.length === 0;
+      const ok = missing.length === 0 && okPersonal && okPhoto && hyphenated.length === 0 && ligatures.size === 0;
       if (!ok) failures++;
       if (!ok || accents.length === 1)
         console.log(
-          `${ok ? "OK  " : "FAIL"} ${template}/${format}${accents.length > 1 ? "/" + accent : ""}: pages=${pdf.numPages} photo=${images} personal=[${personal}] missing=[${missing}] hyphens=[${hyphenated}]`,
+          `${ok ? "OK  " : "FAIL"} ${template}/${format}${accents.length > 1 ? "/" + accent : ""}: pages=${pdf.numPages} photo=${images} personal=[${personal}] missing=[${missing}] hyphens=[${hyphenated}] ligatures=[${[...ligatures]}]`,
         );
     }
   }
