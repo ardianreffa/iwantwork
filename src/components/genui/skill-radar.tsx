@@ -62,15 +62,18 @@ function clamp(n: number) {
 
 function SkillRadarView({ title, points: raw }: { title: string; points: unknown[] }) {
   const points = toPoints(raw);
-  const size = 340;
-  const c = size / 2;
-  const r = 110;
+  // Wide viewBox with side padding so labels left/right of the chart are never clipped.
+  const width = 520;
+  const height = 400;
+  const cx = width / 2;
+  const cy = height / 2;
+  const r = 120;
   const n = points.length;
 
   const at = (i: number, value: number) => {
     const angle = (Math.PI * 2 * i) / Math.max(n, 1) - Math.PI / 2;
     const d = (value / 100) * r;
-    return [c + d * Math.cos(angle), c + d * Math.sin(angle)] as const;
+    return [cx + d * Math.cos(angle), cy + d * Math.sin(angle)] as const;
   };
   const polygon = (key: "userLevel" | "requiredLevel") =>
     points.map((p, i) => at(i, p[key]).join(",")).join(" ");
@@ -81,7 +84,11 @@ function SkillRadarView({ title, points: raw }: { title: string; points: unknown
       {n < 3 ? (
         <div style={{ ...muted, padding: "24px 0" }}>Menyiapkan grafik…</div>
       ) : (
-        <svg viewBox={`0 0 ${size} ${size}`} width="100%" style={{ maxWidth: 420, display: "block", margin: "0 auto" }}>
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          width="100%"
+          style={{ maxWidth: 560, display: "block", margin: "0 auto", overflow: "visible" }}
+        >
           {[25, 50, 75, 100].map((lvl) => (
             <polygon
               key={lvl}
@@ -92,19 +99,22 @@ function SkillRadarView({ title, points: raw }: { title: string; points: unknown
           ))}
           {points.map((p, i) => {
             const [x, y] = at(i, 100);
-            const [lx, ly] = at(i, 122);
+            const [lx, ly] = at(i, 116);
+            const anchor = Math.abs(lx - cx) < 8 ? "middle" : lx > cx ? "start" : "end";
+            const lines = wrapLabel(p.skill, 14);
+            // Labels above the chart grow upward, below grow downward, sides stay centred.
+            const lineH = 13;
+            const dy = ly < cy - 8 ? -(lines.length - 1) * lineH : ly > cy + 8 ? 4 : -((lines.length - 1) * lineH) / 2;
             return (
               <g key={p.skill + i}>
-                <line x1={c} y1={c} x2={x} y2={y} stroke="#e3e6eb" />
-                <text
-                  x={lx}
-                  y={ly}
-                  fontSize={11}
-                  fill="#475467"
-                  textAnchor={Math.abs(lx - c) < 8 ? "middle" : lx > c ? "start" : "end"}
-                  dominantBaseline="middle"
-                >
-                  {p.skill}
+                <line x1={cx} y1={cy} x2={x} y2={y} stroke="#e3e6eb" />
+                <text x={lx} y={ly + dy} fontSize={12} fill="#475467" textAnchor={anchor} dominantBaseline="middle">
+                  {lines.map((line, j) => (
+                    <tspan key={j} x={lx} dy={j === 0 ? 0 : lineH}>
+                      {line}
+                    </tspan>
+                  ))}
+                  <title>{`${p.skill}: kamu ${p.userLevel}, diminta ${p.requiredLevel}`}</title>
                 </text>
               </g>
             );
@@ -119,6 +129,22 @@ function SkillRadarView({ title, points: raw }: { title: string; points: unknown
       </div>
     </div>
   );
+}
+
+// Break a label into lines of at most `max` characters, on spaces only.
+function wrapLabel(label: string, max: number): string[] {
+  const lines: string[] = [];
+  let current = "";
+  for (const word of label.split(/\s+/)) {
+    if (current && (current + " " + word).length > max) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = current ? current + " " + word : word;
+    }
+  }
+  if (current) lines.push(current);
+  return lines.slice(0, 3);
 }
 
 function Legend({ color, label }: { color: string; label: string }) {

@@ -1,6 +1,6 @@
 import type { ModelOption } from "@openuidev/react-ui";
 
-export const DEFAULT_MODEL = "google/gemini-4-hydrogen-free";
+export const DEFAULT_MODEL = "google/gemini-3.6-flash-free";
 
 // Per-model { light, dark } logo pairs — the switcher swaps them by theme.
 const logo = {
@@ -24,6 +24,13 @@ export const MODEL_OPTIONS: ModelOption[] = [
   {
     id: "google/gemini-4-hydrogen-free",
     name: "Gemini 4 Hydrogen",
+    group: "Included",
+    badge: "Free",
+    logo: logo.google,
+  },
+  {
+    id: "google/gemini-3.6-flash-free",
+    name: "Gemini 3.6 Flash",
     group: "Included",
     badge: "Free",
     logo: logo.google,

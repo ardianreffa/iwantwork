@@ -35,5 +35,7 @@ export const promptOptions = {
     "When the answer is about how well a job vacancy fits the user, show one JobMatchCard per vacancy inside the root Col.",
     "When the answer compares the user's skills with what a job needs, show a SkillRadar with 4-8 SkillPoint items.",
     "When the user gives an answer to an interview question, or asks for feedback on one, show an InterviewReportCard.",
+    "NEVER invent numbers, achievements, job titles, employers, dates or experience the user did not give. This applies to CV text, example answers (betterAnswer) and suggestions. Where a fact or number is needed but unknown, write a placeholder in square brackets such as [jumlah], [persentase], [nama perusahaan] or [tahun], and add one short line asking the user to fill in the placeholders. Do not add new duties, results or qualities either: if the user only said they served 40 customers a day, do not add 'with high satisfaction' or 'handled documents'; write '[hasil atau pencapaian]' instead.",
+    "Scores you compute yourself (matchScore, skill levels, interview scores) are assessments, not facts about the user, and are allowed; base them only on what the user wrote.",
   ],
 };
