@@ -1,0 +1,36 @@
+import { launch, BASE, sleep, clickText } from "./browser.mjs";
+const out = process.argv[2];
+const { page, logs, close } = await launch();
+try {
+  await page.goto(BASE + "/", { waitUntil: "networkidle0" });
+  const box = await page.$eval('input[type="checkbox"]', (e) => e.checked);
+  const startDisabled = await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Mulai")?.disabled);
+  console.log("checkbox pre-ticked:", box, "| Mulai disabled before tick:", startDisabled);
+  await page.screenshot({ path: `${out}/f1-landing.png`, fullPage: true });
+  // guard: /buat without consent goes back to /
+  await page.goto(BASE + "/buat", { waitUntil: "networkidle0" }); await sleep(800);
+  console.log("visit /buat without consent ->", new URL(page.url()).pathname);
+  await page.goto(BASE + "/", { waitUntil: "networkidle0" });
+  // language switch
+  await clickText(page, "English"); await sleep(200);
+  console.log("EN title:", await page.$eval("h1", (e) => e.textContent));
+  await clickText(page, "Bahasa Indonesia"); await sleep(200);
+  // consent
+  await page.click('input[type="checkbox"]');
+  await clickText(page, "Mulai"); await sleep(800);
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("iwantwork-data")).state.consentAt);
+  console.log("after consent ->", new URL(page.url()).pathname, "| consent stored:", !!stored);
+  // wipe
+  await page.goto(BASE + "/", { waitUntil: "networkidle0" });
+  page.on("dialog", (d) => d.accept());
+  await clickText(page, "Hapus semua data saya"); await sleep(500);
+  const after = await page.evaluate(() => { const v = localStorage.getItem("iwantwork-data"); return v ? JSON.parse(v).state.consentAt : "no-key"; });
+  console.log("after wipe consent:", after);
+  // mobile
+  await page.setViewport({ width: 390, height: 844 }); await page.goto(BASE + "/", { waitUntil: "networkidle0" });
+  console.log("mobile shows:", await page.evaluate(() => getComputedStyle(document.querySelector(".mobile-block")).display), "| app hidden:", await page.evaluate(() => getComputedStyle(document.querySelector(".app-root")).display));
+  await page.screenshot({ path: `${out}/f1-mobile.png` });
+} finally {
+  console.log("console errors:", logs.filter((l) => !l.includes("Download the React DevTools")).slice(0, 5));
+  await close();
+}

@@ -1,0 +1,183 @@
+/**
+ * The structured CV and helpers to read/change one sentence of it.
+ * All of this lives only in the browser (see src/lib/store.ts).
+ */
+
+export type SectionKey = "summary" | "experience" | "education" | "skills" | "extras";
+
+export const DEFAULT_ORDER: SectionKey[] = ["summary", "experience", "education", "skills", "extras"];
+
+export type Experience = {
+  id: string;
+  role: string;
+  organization: string;
+  period: string;
+  location: string;
+  bullets: string[];
+};
+
+export type Education = {
+  id: string;
+  degree: string;
+  school: string;
+  period: string;
+  details: string[];
+};
+
+/** Any other list section: certifications, projects, languages, volunteering… */
+export type Extra = { id: string; title: string; items: string[] };
+
+export type Cv = {
+  headline: string;
+  summary: string;
+  experiences: Experience[];
+  education: Education[];
+  skills: string[];
+  extras: Extra[];
+  order: SectionKey[];
+};
+
+export type Profile = {
+  fullName: string;
+  email: string;
+  phone: string;
+  city: string;
+  address: string;
+  birthDate: string;
+  /** Small JPEG data URL, only used by the Indonesian CV format. */
+  photo: string;
+};
+
+export const EMPTY_PROFILE: Profile = {
+  fullName: "",
+  email: "",
+  phone: "",
+  city: "",
+  address: "",
+  birthDate: "",
+  photo: "",
+};
+
+export const emptyCv = (): Cv => ({
+  headline: "",
+  summary: "",
+  experiences: [],
+  education: [],
+  skills: [],
+  extras: [],
+  order: [...DEFAULT_ORDER],
+});
+
+export const newId = () => Math.random().toString(36).slice(2, 10);
+
+/** Split a paragraph into sentences (keeps the end punctuation). */
+export function splitSentences(text: string): string[] {
+  return (text || "")
+    .split(/(?<=[.!?])\s+(?=[\p{Lu}\[\d"“])/u)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/** Points at one editable sentence of the CV. */
+export type SentenceRef =
+  | { kind: "headline" }
+  | { kind: "summary"; i: number }
+  | { kind: "bullet"; id: string; i: number }
+  | { kind: "edu"; id: string; i: number }
+  | { kind: "extra"; id: string; i: number };
+
+export const refKey = (r: SentenceRef) =>
+  r.kind === "headline" ? "headline" : r.kind === "summary" ? `summary.${r.i}` : `${r.kind}.${r.id}.${r.i}`;
+
+export function getSentence(cv: Cv, r: SentenceRef): string | undefined {
+  switch (r.kind) {
+    case "headline":
+      return cv.headline;
+    case "summary":
+      return splitSentences(cv.summary)[r.i];
+    case "bullet":
+      return cv.experiences.find((e) => e.id === r.id)?.bullets[r.i];
+    case "edu":
+      return cv.education.find((e) => e.id === r.id)?.details[r.i];
+    case "extra":
+      return cv.extras.find((e) => e.id === r.id)?.items[r.i];
+  }
+}
+
+/** Returns a new CV with the sentence replaced (or removed when text is null). */
+export function setSentence(cv: Cv, r: SentenceRef, text: string | null): Cv {
+  const edit = (list: string[], i: number) => {
+    const next = [...list];
+    if (text === null) next.splice(i, 1);
+    else next[i] = text;
+    return next;
+  };
+  switch (r.kind) {
+    case "headline":
+      return { ...cv, headline: text ?? "" };
+    case "summary":
+      return { ...cv, summary: edit(splitSentences(cv.summary), r.i).join(" ") };
+    case "bullet":
+      return {
+        ...cv,
+        experiences: cv.experiences.map((e) => (e.id === r.id ? { ...e, bullets: edit(e.bullets, r.i) } : e)),
+      };
+    case "edu":
+      return {
+        ...cv,
+        education: cv.education.map((e) => (e.id === r.id ? { ...e, details: edit(e.details, r.i) } : e)),
+      };
+    case "extra":
+      return { ...cv, extras: cv.extras.map((e) => (e.id === r.id ? { ...e, items: edit(e.items, r.i) } : e)) };
+  }
+}
+
+/** Placeholders like [jumlah] or [nama bank] that the user still has to fill in. */
+export const PLACEHOLDER_RE = /\[[^\]\n]{1,60}\]/g;
+
+export type PlaceholderHit = { where: string; text: string; placeholders: string[]; ref?: SentenceRef };
+
+/** Every CV field that still contains a [placeholder], with a human label of where it is. */
+export function findPlaceholders(cv: Cv, labels: Record<string, string>): PlaceholderHit[] {
+  const hits: PlaceholderHit[] = [];
+  const check = (where: string, text: string, ref?: SentenceRef) => {
+    const found = text.match(PLACEHOLDER_RE);
+    if (found) hits.push({ where, text, placeholders: [...new Set(found)], ref });
+  };
+  check(labels.headline, cv.headline, { kind: "headline" });
+  splitSentences(cv.summary).forEach((s, i) => check(labels.summary, s, { kind: "summary", i }));
+  for (const e of cv.experiences) {
+    const name = e.role || e.organization || labels.experience;
+    check(`${labels.experience}: ${name}`, [e.role, e.organization, e.period, e.location].join(" · "));
+    e.bullets.forEach((b, i) => check(`${labels.experience}: ${name}`, b, { kind: "bullet", id: e.id, i }));
+  }
+  for (const e of cv.education) {
+    const name = e.degree || e.school || labels.education;
+    check(`${labels.education}: ${name}`, [e.degree, e.school, e.period].join(" · "));
+    e.details.forEach((d, i) => check(`${labels.education}: ${name}`, d, { kind: "edu", id: e.id, i }));
+  }
+  cv.skills.forEach((s) => check(labels.skills, s));
+  for (const x of cv.extras) {
+    check(x.title, x.title);
+    x.items.forEach((it, i) => check(x.title, it, { kind: "extra", id: x.id, i }));
+  }
+  return hits;
+}
+
+/** Plain text of the whole CV body (no personal data), used as AI context. */
+export function cvToPlainText(cv: Cv): string {
+  const lines: string[] = [];
+  if (cv.headline) lines.push(cv.headline);
+  if (cv.summary) lines.push(cv.summary);
+  for (const e of cv.experiences) {
+    lines.push([e.role, e.organization, e.period].filter(Boolean).join(" | "));
+    e.bullets.forEach((b) => lines.push(`- ${b}`));
+  }
+  for (const e of cv.education) {
+    lines.push([e.degree, e.school, e.period].filter(Boolean).join(" | "));
+    e.details.forEach((d) => lines.push(`- ${d}`));
+  }
+  if (cv.skills.length) lines.push(cv.skills.join(", "));
+  for (const x of cv.extras) lines.push(`${x.title}: ${x.items.join("; ")}`);
+  return lines.join("\n");
+}

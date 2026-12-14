@@ -63,14 +63,9 @@ body {
   height: 100%;
 }
 
-/* Default text takes the theme's Regular weight ("wght" 440 light / 420 dark,
-   font-weight 400 as the fallback) and -1% tracking, like the react-ui
-   typography tokens. Grayscale smoothing (Tailwind's `antialiased`,
-   as shadcn uses) keeps macOS from rendering text a shade heavier. */
+/* The template set an OpenUI font axis on <body>; that overrides font-weight
+   on our own headings, so it is left to the OpenUI components themselves. */
 body {
-  font-weight: var(--openui-font-weight-regular);
-  font-variation-settings: var(--openui-font-variation-regular);
-  letter-spacing: var(--openui-letter-spacing-normal);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
