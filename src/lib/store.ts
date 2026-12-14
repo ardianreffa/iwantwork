@@ -32,6 +32,17 @@ type State = {
   accent: string;
   /** Photo on/off; null = follow the country format. */
   showPhoto: boolean | null;
+  /** CV versions made for one job. The base `cv` never changes when these are made. */
+  tailored: TailoredCv[];
+};
+
+export type TailoredCv = {
+  id: string;
+  createdAt: string;
+  jobTitle: string;
+  company: string;
+  jobLink: string;
+  cv: Cv;
 };
 
 type Actions = {
@@ -48,6 +59,8 @@ type Actions = {
   setFormat: (f: CvFormat) => void;
   setAccent: (hex: string) => void;
   setShowPhoto: (on: boolean) => void;
+  saveTailored: (t: TailoredCv) => void;
+  deleteTailored: (id: string) => void;
   wipeAll: () => void;
 };
 
@@ -63,6 +76,7 @@ const initial: State = {
   format: "id",
   accent: "#1f5fbf",
   showPhoto: null,
+  tailored: [],
 };
 
 export const STORE_KEY = "iwantwork-data";
@@ -85,6 +99,8 @@ export const useApp = create<State & Actions>()(
       setFormat: (format) => set({ format, showPhoto: null }),
       setAccent: (accent) => set({ accent }),
       setShowPhoto: (showPhoto) => set({ showPhoto }),
+      saveTailored: (t) => set((s) => ({ tailored: [t, ...s.tailored.filter((x) => x.id !== t.id)].slice(0, 30) })),
+      deleteTailored: (id) => set((s) => ({ tailored: s.tailored.filter((x) => x.id !== id) })),
       wipeAll: () => set({ ...initial }),
     }),
     {
@@ -93,7 +109,7 @@ export const useApp = create<State & Actions>()(
       // v1 → v2: sections "projects" and "activities" were added.
       migrate: (persisted) => {
         const s = persisted as State;
-        return { ...s, cv: s.cv ? normalizeCv(s.cv) : null } as State & Actions;
+        return { ...s, cv: s.cv ? normalizeCv(s.cv) : null, tailored: s.tailored ?? [] } as State & Actions;
       },
       // On the server (and in `openui generate`) there is no localStorage: keep state in memory.
       storage: createJSONStorage(() =>
