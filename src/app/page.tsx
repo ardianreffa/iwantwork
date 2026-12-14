@@ -63,7 +63,9 @@ function Landing() {
       <section className="hero">
         <div className="mono-label">{t("landing.kicker")}</div>
         <h1 className="hero-title">
-          {t("landing.titleA")} <em>{t("landing.titleB")}</em>
+          <span>{t("landing.titleA")}</span>
+          <br />
+          <em>{t("landing.titleB")}</em>
         </h1>
         <p className="hero-sub">{t("landing.sub")}</p>
         <div className="hero-actions">
@@ -80,47 +82,30 @@ function Landing() {
         </div>
       </section>
 
-      <div className="landing-light">
+      <section className="steps-intro" id="cara">
+        <Reveal>
+          <div className="mono-label">{t("landing.featKicker")}</div>
+          <h2 className="big-h" style={{ marginTop: 18, maxWidth: 900 }}>
+            <Emph text={t("landing.featTitle")} />
+          </h2>
+        </Reveal>
+      </section>
+
+      <StepScreen n={1} title={t("landing.f1a")} sub={t("landing.f1b")} text={t("landing.f1c")}>
+        <MiniDraft />
+      </StepScreen>
+      <StepScreen n={2} title={t("landing.f2a")} sub={t("landing.f2b")} text={t("landing.f2c")} flip>
+        <MiniTemplates />
+      </StepScreen>
+      <StepScreen n={3} title={t("landing.f3a")} sub={t("landing.f3b")} text={t("landing.f3c")}>
+        <MiniJob />
+      </StepScreen>
+      <StepScreen n={4} title={t("landing.f4a")} sub={t("landing.f4b")} text={t("landing.f4c")} soon={t("landing.soon")} flip>
+        <MiniInterview />
+      </StepScreen>
+
+      <div className="landing-dark">
         <div className="landing-inner">
-          <Reveal>
-            <div id="cara" className="mono-label" style={{ scrollMarginTop: 96 }}>
-              {t("landing.featKicker")}
-            </div>
-            <h2 className="big-h" style={{ marginTop: 18, maxWidth: 760 }}>
-              <Emph text={t("landing.featTitle")} />
-            </h2>
-          </Reveal>
-
-          <div className="features">
-            <Reveal delay={0}>
-              <div className="feature-shot">
-                <MiniDraft />
-              </div>
-              <div className="feature-title">
-                {t("landing.f1a")}
-                <span>{t("landing.f1b")}</span>
-              </div>
-            </Reveal>
-            <Reveal delay={90}>
-              <div className="feature-shot">
-                <MiniTemplates />
-              </div>
-              <div className="feature-title">
-                {t("landing.f2a")}
-                <span>{t("landing.f2b")}</span>
-              </div>
-            </Reveal>
-            <Reveal delay={180}>
-              <div className="feature-shot">
-                <MiniJob />
-              </div>
-              <div className="feature-title">
-                {t("landing.f3a")}
-                <span>{t("landing.f3b")}</span>
-              </div>
-            </Reveal>
-          </div>
-
           <div className="privacy-grid" id="privasi" style={{ scrollMarginTop: 96 }}>
             <Reveal>
               <div className="mono-label">{t("landing.privKicker")}</div>
@@ -188,7 +173,54 @@ function Landing() {
   );
 }
 
+/** One full-screen step: big mono number, title, text and a mini view of the app. */
+function StepScreen(props: { n: number; title: string; sub: string; text: string; soon?: string; flip?: boolean; children: React.ReactNode }) {
+  return (
+    <section className={`step-screen ${props.flip ? "flip" : ""}`} data-step={props.n}>
+      <div className="step-copy">
+        <Reveal>
+          <div className="step-num-big">{String(props.n).padStart(2, "0")}</div>
+          <h3 className="step-title">
+            {props.title}
+            <span>{props.sub}</span>
+          </h3>
+          <p className="step-text">{props.text}</p>
+          {props.soon && <span className="mono-label soon">{props.soon}</span>}
+        </Reveal>
+      </div>
+      <div className="step-visual">
+        <Reveal delay={120}>
+          <div className="step-stage">{props.children}</div>
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
 /* ---- Mini views of the real app (pure HTML, no images) ---- */
+
+function MiniInterview() {
+  return (
+    <div className="stack gap-8">
+      <div className="mini">
+        <div className="mono small muted">pertanyaan 2 / 5</div>
+        <div style={{ fontWeight: 600, fontSize: 14, marginTop: 6 }}>Ceritakan saat kamu menangani nasabah yang kesal.</div>
+        <div className="row gap-8" style={{ marginTop: 12 }}>
+          <span className="mono" style={{ color: "var(--accent)", fontSize: 18 }}>01:24</span>
+          <div className="mini-line" style={{ flex: 1, marginTop: 0, background: "var(--accent-soft)" }} />
+        </div>
+      </div>
+      <div className="mini" style={{ marginLeft: 28 }}>
+        <div className="row" style={{ justifyContent: "space-between" }}>
+          <span style={{ fontWeight: 600 }}>Struktur jawaban</span>
+          <span className="mono" style={{ color: "var(--accent)" }}>7 / 10</span>
+        </div>
+        <div className="mini-line" style={{ width: "85%" }} />
+        <div className="mini-line" style={{ width: "60%" }} />
+      </div>
+    </div>
+  );
+}
 
 function MiniDraft() {
   return (

@@ -54,14 +54,14 @@ export function AppShell({ children, requireConsent = true }: { children: React.
     { n: 4, href: "/lowongan", label: t("step.jobs"), enabled: !!consentAt && hasCv },
     { n: 5, href: "", label: t("step.interview"), enabled: false },
   ];
-  const dark = pathname === "/";
+  const home = pathname === "/";
 
   return (
     <>
-      <header className={`shell-header ${dark ? "dark" : ""}`}>
+      <header className="shell-header">
         <div className="shell-header-inner">
-          <Link href="/" className="brand">
-            i<span>want</span>work
+          <Link href="/" className="brand" aria-label="iwantwork">
+            <Logo />
           </Link>
           {hydrated && (
             <nav className="stepper" aria-label="Langkah / Steps">
@@ -100,7 +100,7 @@ export function AppShell({ children, requireConsent = true }: { children: React.
               >
                 {lang === "id" ? "EN" : "ID"}
               </button>
-              {!dark && consentAt && (
+              {!home && consentAt && (
                 <Link href={hasCv ? "/desain" : "/buat"} className="btn btn-primary btn-sm">
                   {hasCv ? t("nav.download") : t("nav.create")}
                 </Link>
@@ -116,7 +116,65 @@ export function AppShell({ children, requireConsent = true }: { children: React.
       ) : (
         children
       )}
+      {hydrated && <SiteFooter compact={!home} />}
     </>
+  );
+}
+
+/** The logo: "iwant" in the text colour, "work" in blue. */
+export function Logo() {
+  return (
+    <>
+      iwant<span>work</span>
+    </>
+  );
+}
+
+function SiteFooter({ compact }: { compact: boolean }) {
+  const t = useT();
+  const lang = useApp((s) => s.lang);
+  const setLang = useApp((s) => s.setLang);
+  const year = new Date().getFullYear();
+  const links = (
+    <nav className="row gap-24 wrap footer-links">
+      <Link href="/#privasi">{t("nav.privacy")}</Link>
+      <Link href="/buat">{t("footer.start")}</Link>
+      <Link href="/lowongan">{t("footer.jobs")}</Link>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setLang(lang === "id" ? "en" : "id")} aria-label="Ganti bahasa / Switch language">
+        {lang === "id" ? "EN" : "ID"}
+      </button>
+    </nav>
+  );
+  if (compact) {
+    return (
+      <footer className="site-footer compact">
+        <div className="footer-inner row gap-24 wrap">
+          <span className="brand">
+            <Logo />
+          </span>
+          <span className="footer-note">{t("footer.built")}</span>
+          <span className="grow" />
+          {links}
+          <span className="footer-note">© {year}</span>
+        </div>
+      </footer>
+    );
+  }
+  return (
+    <footer className="site-footer">
+      <div className="footer-inner">
+        <div className="footer-logo">
+          <Logo />
+        </div>
+        <p className="footer-tagline">{t("footer.tagline")}</p>
+        <div className="row gap-24 wrap" style={{ justifyContent: "space-between", marginTop: 48 }}>
+          {links}
+          <span className="footer-note">
+            {t("footer.built")} · © {year}
+          </span>
+        </div>
+      </div>
+    </footer>
   );
 }
 
