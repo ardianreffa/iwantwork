@@ -4,7 +4,10 @@
  */
 import { redactContactPatterns } from "@/lib/pii";
 
-export type AiTask = "cv-draft" | "cv-rewrite" | "job-match" | "keyword-help" | "ask" | "interview-turn" | "interview-summary" | "interview-cv";
+export type AiTask = "cv-draft" | "cv-rewrite" | "job-match" | "keyword-help" | "ask" | "interview-turn" | "interview-summary" | "interview-cv" | ProactiveTask;
+/** Screens the app builds on its own from a page's data (no question). */
+export const PROACTIVE_TASKS = ["missing-form", "cv-check", "template-advice", "jobs-top", "jobs-retry", "interview-prep"] as const;
+export type ProactiveTask = (typeof PROACTIVE_TASKS)[number];
 export type AskPage = "story" | "edit" | "design" | "jobs" | "job-detail" | "today" | "interview";
 const PAGES: AskPage[] = ["story", "edit", "design", "jobs", "job-detail", "today", "interview"];
 export type AiLang = "id" | "en";
@@ -30,7 +33,8 @@ export type TaskInput =
   | { task: "ask"; lang: AiLang; page: AskPage; question: string; data: string; history: { q: string; components: string[] }[] }
   | ({ task: "interview-turn"; mode: "next" | "retry"; remainingSec: number } & InterviewBase)
   | ({ task: "interview-summary"; reason: "time" | "ended" } & InterviewBase)
-  | ({ task: "interview-cv"; experiences: string[]; activities: string[] } & InterviewBase);
+  | ({ task: "interview-cv"; experiences: string[]; activities: string[] } & InterviewBase)
+  | { task: ProactiveTask; lang: AiLang; data: string };
 
 type InterviewBase = {
   lang: AiLang;
@@ -135,6 +139,12 @@ export function parseTaskInput(body: unknown): TaskInput | string {
     const base = interviewBase(b, lang);
     return { task: "interview-cv", ...base, experiences: list(b.experiences, 8), activities: list(b.activities, 12) };
   }
+  if (PROACTIVE_TASKS.includes(b.task as ProactiveTask)) {
+    // The browser's data, already anonymised there; capped so one request stays small.
+    const data = JSON.stringify(b.data ?? {}).slice(0, 14000);
+    if (data.length < 3) return "data wajib diisi";
+    return { task: b.task as ProactiveTask, lang, data };
+  }
   return "task tidak dikenal";
 }
 
@@ -226,6 +236,8 @@ export function buildPrompt(input: TaskInput): string {
       ...interviewContext(input),
     ].join("\n");
   }
+
+  if ("data" in input && input.task !== "ask") return proactivePrompt(input, language);
 
   if (input.task === "interview-cv") {
     return [
@@ -355,4 +367,56 @@ export function buildPrompt(input: TaskInput): string {
     "SENTENCE TO REWRITE:",
     fence(input.sentence),
   ].join("\n");
+}
+
+const PROACTIVE: Record<ProactiveTask, string[]> = {
+  "missing-form": [
+    "TASK: build a short form for the information the user's new CV draft still lacks.",
+    "DATA.slots are the [placeholders] in the draft (id, placeholder, the sentence it is in). DATA.missing lists other gaps.",
+    'Answer exactly root = Col([MissingInfoForm(title, [MissingField(...), ...], intro)]) and nothing else.',
+    "- One MissingField per slot that matters, at most 8, most useful first. slot = the slot id EXACTLY as in DATA.slots. Use type number for counts and percentages, date for one month/year, choice when a few answers are likely (e.g. a level), else text.",
+    "- For a period like [periode] (a start and end), use type text and ask for 'from – to'.",
+    '- Then up to 3 MissingField with slot "" for items in DATA.missing that no slot covers.',
+    "- label: a short, friendly question. reason: why a recruiter cares, one short line. Never suggest an answer or a value.",
+  ],
+  "cv-check": [
+    "TASK: a short CV check shown above the user's CV.",
+    "DATA.counts were computed by the app (do not change or repeat them as your own numbers). DATA.examples show what was found.",
+    'Answer exactly root = Col([CvCheck(verdict, [CheckItem(kind, advice), ...])]) and nothing else.',
+    "- One CheckItem per kind whose count is above 0, most important first (numbers that disagree and empty sections before style).",
+    "- advice: one concrete sentence about THIS CV (refer to an example), never invent facts or numbers.",
+    "- verdict: one encouraging, honest sentence about the CV's state.",
+  ],
+  "template-advice": [
+    "TASK: recommend 1-2 CV templates for the user's goal.",
+    "DATA.goal: format (id = Indonesian style with photo, intl = international, no photo), job types from the CV and saved jobs, and how the user applies (portal = online job portals that read CVs with ATS software; direct = straight to HR by email or WhatsApp). DATA.templates lists the template ids with a description and whether they are ATS-friendly.",
+    'Answer exactly root = Col([TemplateAdvice(title, [TemplatePick(templateId, reason), ...])]) and nothing else.',
+    "- templateId must be an id from DATA.templates. For portals pick ATS-friendly templates. For creative or design jobs applying directly, a visual template may fit.",
+    "- reason: tie it to DATA.goal (format, job type, how they apply). Short.",
+  ],
+  "jobs-top": [
+    "TASK: pick the best 3 jobs from a search for this CV.",
+    "DATA.jobs are real search results (id, title, company, location, a match score computed by the app, skills found in both, skills missing, the start of the post). DATA.cv is the CV summary.",
+    'Answer exactly root = Col([TopMatches(title, [TopMatch(jobId, reason), TopMatch(...), TopMatch(...)]), HonestNote("ai", one sentence: this ranking is an AI judgement from the posts and the CV)]) and nothing else.',
+    "- jobId must be an id from DATA.jobs. Never invent jobs, companies, salaries or facts.",
+    "- reason: name concrete facts from DATA (shared skills, location, level, what the post asks). Mention one missing skill when it matters.",
+  ],
+  "jobs-retry": [
+    "TASK: the user's job search found few or no jobs. Suggest other searches to try.",
+    "DATA.search is the search they ran (keywords, country, location) and DATA.found how many jobs it found. DATA.cv gives the role and skills from their CV.",
+    'Answer exactly root = Col([SearchIdeas(title, [SearchIdea(...), ...]), HonestNote("source", one sentence: the buttons search the real job sites again; nothing here is a job yet)]) and nothing else.',
+    "- 3-4 ideas, each different: broader or more common keywords (split long titles, use usual synonyms), another nearby city or \"remote\", the whole country (location \"\"), and, if it fits the CV, the other country (id or us).",
+    "- keywords: 1-3 short job-site keywords. Never list or invent jobs.",
+  ],
+  "interview-prep": [
+    "TASK: a short prep brief before a mock interview for one job.",
+    "DATA.job is the vacancy (title, company, the post) or null for a general interview. DATA.cv is the user's CV (personal data removed).",
+    'Answer exactly root = Col([PrepBrief(jobTitle, [PrepPoint(topic, why, tip), ...], note)]) and nothing else.',
+    "- 3-5 points the interviewer will likely ask about. why: name what in the post (or CV) makes it likely. tip: what from the CV to mention; if the CV has nothing for it, say so honestly and suggest how to answer without inventing experience.",
+    "- note: one short line on how the practice works (questions one by one, about 10 minutes).",
+  ],
+};
+
+function proactivePrompt(input: { task: ProactiveTask; lang: AiLang; data: string }, language: string) {
+  return [language, ...PROACTIVE[input.task], "DATA (from the user's browser; personal data replaced by tokens):", fence(input.data)].join("\n");
 }

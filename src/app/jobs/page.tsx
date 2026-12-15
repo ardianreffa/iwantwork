@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { AppShell } from "@/components/app-shell";
+import { type SearchIdeaInput } from "@/components/genui/proactive";
+import { ProactivePanel } from "@/components/proactive-panel";
 import { type I18nKey, useT } from "@/lib/i18n";
 import { useJobs } from "@/lib/job-store";
 import { cvProfile, type Job, type JobCountry, jobLabels, type JobSearch, type JobSearchResult, matchJob, suggestKeywords } from "@/lib/jobs";
+import { redact } from "@/lib/pii";
 import { useApp } from "@/lib/store";
 
 export default function JobsPage() {
@@ -37,6 +40,29 @@ function Jobs() {
   const [busy, setBusy] = useState(false);
   const [fromCache, setFromCache] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const lang = useApp((s) => s.lang);
+  const profileData = useApp((s) => s.profile);
+
+  // A4: after a search the AI shows the top 3 (enough results) or other searches to try (few).
+  const proactiveBody = useMemo(() => {
+    if (!cv || !result || !last) return null;
+    const prof = cvProfile(cv);
+    const ranked = result.jobs
+      .map((job) => ({ job, m: matchJob(cv, job, prof) }))
+      .sort((a, b) => b.m.score - a.m.score);
+    const cvBrief = { headline: redact(cv.headline, profileData), roles: cv.experiences.map((e) => e.role).slice(0, 4), skills: cv.skills.slice(0, 12) };
+    if (ranked.length >= 4) {
+      return {
+        task: "jobs-top",
+        lang,
+        data: {
+          cv: cvBrief,
+          jobs: ranked.slice(0, 8).map(({ job, m }) => ({ id: job.id, title: job.title, company: job.company || null, location: job.location || null, matchScore: m.score, have: m.have.slice(0, 6), missing: m.missing.slice(0, 6), post: job.description.slice(0, 350) })),
+        },
+      };
+    }
+    return { task: "jobs-retry", lang, data: { search: last, found: ranked.length, cv: cvBrief } };
+  }, [cv, result, last, lang, profileData]);
 
   if (!cv) {
     return (
@@ -53,8 +79,17 @@ function Jobs() {
   const toggle = (k: string) =>
     setPicked((p) => (p.includes(k) ? p.filter((x) => x !== k) : p.length >= 3 ? [...p.slice(1), k] : [...p, k]));
 
-  async function search() {
-    const s: JobSearch = { keywords: picked, country, location: location.trim() };
+  function runIdea(idea: SearchIdeaInput) {
+    setChips((c) => [...new Set([...idea.keywords, ...c])]);
+    setPicked(idea.keywords.slice(0, 3));
+    setCountry(idea.country);
+    setLocation(idea.location);
+    void search({ keywords: idea.keywords.slice(0, 3), country: idea.country, location: idea.location.trim() });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function search(given?: JobSearch) {
+    const s: JobSearch = given ?? { keywords: picked, country, location: location.trim() };
     setError(null);
     const hit = cached(s);
     if (hit) {
@@ -161,7 +196,7 @@ function Jobs() {
                 <label htmlFor="job-loc">{t("jobs.location")}</label>
                 <input id="job-loc" className="input" value={location} placeholder={t("jobs.locationPh")} onChange={(e) => setLocation(e.target.value.slice(0, 60))} />
               </div>
-              <button type="button" className="btn btn-primary" disabled={busy || !picked.length} onClick={search}>
+              <button type="button" className="btn btn-primary" disabled={busy || !picked.length} onClick={() => void search()}>
                 {busy ? t("jobs.searching") : t("jobs.search")}
               </button>
             </div>
@@ -174,6 +209,17 @@ function Jobs() {
               {t(`jobs.notice.${n.kind}` as I18nKey, { s: SOURCE_NAME[n.source] })}
             </div>
           ))}
+
+          {!busy && proactiveBody && (
+            <ProactivePanel
+              id={proactiveBody.task === "jobs-top" ? "jobs-top" : "jobs-retry"}
+              followData
+              body={proactiveBody}
+              title={proactiveBody.task === "jobs-top" ? ["Best matches for your CV", "Paling cocok untuk CV-mu"] : ["Try these searches", "Coba pencarian ini"]}
+              question={t(proactiveBody.task === "jobs-top" ? "jobs.topQuestion" : "jobs.retryQuestion")}
+              actions={{ search: runIdea }}
+            />
+          )}
 
           {result && (
             <div className="row gap-8" style={{ justifyContent: "space-between" }}>

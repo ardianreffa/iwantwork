@@ -324,6 +324,54 @@
     "ProgressCard": {
       "signature": "ProgressCard(title?: string)",
       "description": "The user's progress through iwantwork (CV written, CV complete, design chosen, jobs saved, tailored CVs, interview practice), computed by the app from this browser's data. No props needed besides an optional title."
+    },
+    "MissingInfoForm": {
+      "signature": "MissingInfoForm(title: string, fields: MissingField[], intro?: string)",
+      "description": "A form for the information the CV still lacks. One MissingField per [placeholder] slot (at most 8, most useful first), plus fields with slot \"\" for gaps without a placeholder. The app fills the CV with the user's answers."
+    },
+    "MissingField": {
+      "signature": "MissingField(slot: string, label: string, type: \"text\" | \"number\" | \"date\" | \"choice\", reason: string, options?: string[])",
+      "description": "One question in MissingInfoForm. slot: a slot id from SLOTS (exactly as given), or \"\" for missing information that has no [placeholder] in the CV. label: a short question. type: text | number | date | choice. reason: one short line on why a recruiter wants it. options: only for choice (2-6 short options)."
+    },
+    "CvCheck": {
+      "signature": "CvCheck(verdict: string, items: CheckItem[])",
+      "description": "CV health above the CV: verdict (one sentence) and CheckItem issues, most important first. The app shows the health score and the counts (computed by code)."
+    },
+    "CheckItem": {
+      "signature": "CheckItem(kind: \"empty\" | \"placeholders\" | \"noResults\" | \"spelling\" | \"numbers\", advice: string)",
+      "description": "One issue in CvCheck. kind: empty | placeholders | noResults | spelling | numbers (only kinds whose count in FACTS is above 0). advice: one short, concrete sentence. The app shows the count and the fix button."
+    },
+    "TemplateAdvice": {
+      "signature": "TemplateAdvice(title: string, picks: TemplatePick[])",
+      "description": "1-2 recommended CV templates (TemplatePick), best first, each with a 'Use this template' button."
+    },
+    "TemplatePick": {
+      "signature": "TemplatePick(templateId: string, reason: string)",
+      "description": "One recommended CV template in TemplateAdvice. templateId: one id from TEMPLATES. reason: one or two short sentences tied to the user's goal in DATA."
+    },
+    "TopMatches": {
+      "signature": "TopMatches(title: string, matches: TopMatch[])",
+      "description": "The top 3 jobs of a search for this CV, best first. The app shows title, company and the match score from the real data."
+    },
+    "TopMatch": {
+      "signature": "TopMatch(jobId: string, reason: string)",
+      "description": "One of the best jobs in TopMatches. jobId: an id from JOBS (never invent one). reason: one or two sentences that name facts from the job and the CV (skills both have, location, level)."
+    },
+    "SearchIdeas": {
+      "signature": "SearchIdeas(title: string, ideas: SearchIdea[])",
+      "description": "2-4 other searches to try when a job search found few or no jobs. Each button runs that search on the real job sites. Never list jobs here."
+    },
+    "SearchIdea": {
+      "signature": "SearchIdea(label: string, keywords: string[], country: \"id\" | \"us\", location: string, why?: string)",
+      "description": "One search to try in SearchIdeas. label: short button text. keywords: 1-3 search keywords. country: id | us. location: a city, \"remote\", or \"\" for the whole country. why: one short line."
+    },
+    "PrepBrief": {
+      "signature": "PrepBrief(jobTitle: string, points: PrepPoint[], note?: string)",
+      "description": "A short brief before a mock interview: 3-5 PrepPoint topics the interviewer will likely ask about, based only on the job post and the CV, and a Start interview button."
+    },
+    "PrepPoint": {
+      "signature": "PrepPoint(topic: string, why: string, tip: string)",
+      "description": "One likely topic in PrepBrief. topic: 2-5 words. why: one line quoting or naming what in the job post or CV makes it likely. tip: one short line on what to mention from the CV."
     }
   },
   "componentGroups": [
@@ -903,6 +951,42 @@
       },
       "ProgressCard": {
         "$ref": "#/$defs/ProgressCard"
+      },
+      "MissingInfoForm": {
+        "$ref": "#/$defs/MissingInfoForm"
+      },
+      "MissingField": {
+        "$ref": "#/$defs/MissingField"
+      },
+      "CvCheck": {
+        "$ref": "#/$defs/CvCheck"
+      },
+      "CheckItem": {
+        "$ref": "#/$defs/CheckItem"
+      },
+      "TemplateAdvice": {
+        "$ref": "#/$defs/TemplateAdvice"
+      },
+      "TemplatePick": {
+        "$ref": "#/$defs/TemplatePick"
+      },
+      "TopMatches": {
+        "$ref": "#/$defs/TopMatches"
+      },
+      "TopMatch": {
+        "$ref": "#/$defs/TopMatch"
+      },
+      "SearchIdeas": {
+        "$ref": "#/$defs/SearchIdeas"
+      },
+      "SearchIdea": {
+        "$ref": "#/$defs/SearchIdea"
+      },
+      "PrepBrief": {
+        "$ref": "#/$defs/PrepBrief"
+      },
+      "PrepPoint": {
+        "$ref": "#/$defs/PrepPoint"
       }
     },
     "required": [
@@ -986,7 +1070,19 @@
       "InterviewPrepCard",
       "PrepTopic",
       "StatTile",
-      "ProgressCard"
+      "ProgressCard",
+      "MissingInfoForm",
+      "MissingField",
+      "CvCheck",
+      "CheckItem",
+      "TemplateAdvice",
+      "TemplatePick",
+      "TopMatches",
+      "TopMatch",
+      "SearchIdeas",
+      "SearchIdea",
+      "PrepBrief",
+      "PrepPoint"
     ],
     "additionalProperties": false,
     "$defs": {
@@ -3435,6 +3531,283 @@
         },
         "additionalProperties": false,
         "description": "The user's progress through iwantwork (CV written, CV complete, design chosen, jobs saved, tailored CVs, interview practice), computed by the app from this browser's data. No props needed besides an optional title."
+      },
+      "MissingInfoForm": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/MissingField"
+            }
+          },
+          "intro": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "fields"
+        ],
+        "additionalProperties": false,
+        "description": "A form for the information the CV still lacks. One MissingField per [placeholder] slot (at most 8, most useful first), plus fields with slot \"\" for gaps without a placeholder. The app fills the CV with the user's answers."
+      },
+      "MissingField": {
+        "type": "object",
+        "properties": {
+          "slot": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "number",
+              "date",
+              "choice"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "slot",
+          "label",
+          "type",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "description": "One question in MissingInfoForm. slot: a slot id from SLOTS (exactly as given), or \"\" for missing information that has no [placeholder] in the CV. label: a short question. type: text | number | date | choice. reason: one short line on why a recruiter wants it. options: only for choice (2-6 short options)."
+      },
+      "CvCheck": {
+        "type": "object",
+        "properties": {
+          "verdict": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/CheckItem"
+            }
+          }
+        },
+        "required": [
+          "verdict",
+          "items"
+        ],
+        "additionalProperties": false,
+        "description": "CV health above the CV: verdict (one sentence) and CheckItem issues, most important first. The app shows the health score and the counts (computed by code)."
+      },
+      "CheckItem": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "empty",
+              "placeholders",
+              "noResults",
+              "spelling",
+              "numbers"
+            ]
+          },
+          "advice": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "advice"
+        ],
+        "additionalProperties": false,
+        "description": "One issue in CvCheck. kind: empty | placeholders | noResults | spelling | numbers (only kinds whose count in FACTS is above 0). advice: one short, concrete sentence. The app shows the count and the fix button."
+      },
+      "TemplateAdvice": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "picks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/TemplatePick"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "picks"
+        ],
+        "additionalProperties": false,
+        "description": "1-2 recommended CV templates (TemplatePick), best first, each with a 'Use this template' button."
+      },
+      "TemplatePick": {
+        "type": "object",
+        "properties": {
+          "templateId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "templateId",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "description": "One recommended CV template in TemplateAdvice. templateId: one id from TEMPLATES. reason: one or two short sentences tied to the user's goal in DATA."
+      },
+      "TopMatches": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "matches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/TopMatch"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "matches"
+        ],
+        "additionalProperties": false,
+        "description": "The top 3 jobs of a search for this CV, best first. The app shows title, company and the match score from the real data."
+      },
+      "TopMatch": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "jobId",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "description": "One of the best jobs in TopMatches. jobId: an id from JOBS (never invent one). reason: one or two sentences that name facts from the job and the CV (skills both have, location, level)."
+      },
+      "SearchIdeas": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "ideas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/SearchIdea"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "ideas"
+        ],
+        "additionalProperties": false,
+        "description": "2-4 other searches to try when a job search found few or no jobs. Each button runs that search on the real job sites. Never list jobs here."
+      },
+      "SearchIdea": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "country": {
+            "type": "string",
+            "enum": [
+              "id",
+              "us"
+            ]
+          },
+          "location": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "keywords",
+          "country",
+          "location"
+        ],
+        "additionalProperties": false,
+        "description": "One search to try in SearchIdeas. label: short button text. keywords: 1-3 search keywords. country: id | us. location: a city, \"remote\", or \"\" for the whole country. why: one short line."
+      },
+      "PrepBrief": {
+        "type": "object",
+        "properties": {
+          "jobTitle": {
+            "type": "string"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/PrepPoint"
+            }
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "jobTitle",
+          "points"
+        ],
+        "additionalProperties": false,
+        "description": "A short brief before a mock interview: 3-5 PrepPoint topics the interviewer will likely ask about, based only on the job post and the CV, and a Start interview button."
+      },
+      "PrepPoint": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "tip": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic",
+          "why",
+          "tip"
+        ],
+        "additionalProperties": false,
+        "description": "One likely topic in PrepBrief. topic: 2-5 words. why: one line quoting or naming what in the job post or CV makes it likely. tip: one short line on what to mention from the CV."
       }
     },
     "functions": {

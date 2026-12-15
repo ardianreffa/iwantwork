@@ -8,7 +8,11 @@ import { useEffect, useState } from "react";
 import { AiScreenView } from "@/components/ai-screen";
 import { AppShell, Toast } from "@/components/app-shell";
 import { SpellLine } from "@/components/use-button";
+import { useHonestySources } from "@/components/honest-text";
+import { ProactivePanel } from "@/components/proactive-panel";
 import { findNumberConflicts } from "@/lib/consistency";
+import { type CheckKind, checkCv } from "@/lib/cv-check";
+import { fillSlots, slotsOf } from "@/lib/slots";
 import {
   type Cv,
   cvToPlainText,
@@ -54,6 +58,11 @@ function Editor() {
   const setTarget = useEditor((s) => s.setTarget);
   const appliedAt = useEditor((s) => s.appliedAt);
   const [toast, setToast] = useState<string | null>(null);
+  const lang = useApp((s) => s.lang);
+  const setCv = useApp((s) => s.setCv);
+  const addUserText = useApp((s) => s.addUserText);
+  const sources = useHonestySources();
+  const [showFill, setShowFill] = useState(false);
 
   // Link from the PDF page: /cv?focus=<sentence key>
   useEffect(() => {
@@ -86,6 +95,29 @@ function Editor() {
     );
   }
 
+  // A2: CV check. Counts by code; the AI orders them and writes advice (built when the page opens).
+  const facts = checkCv(cv, sources);
+  const anon = (list: string[]) => list.map((x) => redact(x, profile).slice(0, 200));
+  const checkBody = {
+    task: "cv-check",
+    lang,
+    data: { counts: facts.counts, emptySections: facts.emptySections, examples: Object.fromEntries(Object.entries(facts.examples).map(([k, v]) => [k, anon(v)])) },
+  };
+  const cvSlots = slotsOf(cv);
+  const fillBody = cvSlots.length ? { task: "missing-form", lang, data: { slots: cvSlots.slice(0, 20).map((x) => ({ id: x.id, placeholder: x.placeholder, sentence: redact(x.text, profile).slice(0, 240) })), missing: [] } } : null;
+  function openFix(kind: CheckKind) {
+    if (kind === "placeholders") {
+      setShowFill(true);
+      setTimeout(() => document.querySelector('[data-testid="proactive-edit-fill"]')?.scrollIntoView({ block: "start", behavior: "smooth" }), 50);
+      return;
+    }
+    const ref = facts.firstRef[kind];
+    if (ref) {
+      setTarget(ref);
+      setTimeout(() => document.querySelector(".sentence.selected")?.scrollIntoView({ block: "center", behavior: "smooth" }), 80);
+    } else document.querySelector(".cv-paper, [data-section]")?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+
   const placeholders = findPlaceholders(cv, {
     headline: t("section.headline"),
     summary: t("section.summary"),
@@ -107,6 +139,34 @@ function Editor() {
           </p>
         </div>
         <div className="stack gap-16">
+          <ProactivePanel
+            id="edit-check"
+            body={checkBody}
+            title={["CV check", "Cek CV"]}
+            question={t("edit.checkQuestion")}
+            actions={{ check: { counts: facts.counts, health: facts.health, open: openFix } }}
+          />
+          {showFill && fillBody && (
+            <ProactivePanel
+              id="edit-fill"
+              fixed
+              body={fillBody}
+              title={["Fill the blanks", "Isi bagian kosong"]}
+              question={t("create.missingQuestion")}
+              actions={{
+                fill: {
+                  slots: cvSlots,
+                  apply: (values) => {
+                    const own = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()));
+                    Object.values(own).forEach((v) => addUserText(v));
+                    const { result, filled } = fillSlots(cv, own);
+                    setCv(result);
+                    return filled;
+                  },
+                },
+              }}
+            />
+          )}
           {findNumberConflicts(cv).map((c, i) => (
             <div key={i} className="notice notice-warn small" data-testid="number-conflict">
               {t("consistency.warn", { a: c.summary, b: c.body })}

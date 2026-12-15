@@ -7,10 +7,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { AiScreenView } from "@/components/ai-screen";
 import { AppShell } from "@/components/app-shell";
+import { ProactivePanel } from "@/components/proactive-panel";
 import { classifyExtra, type Cv, emptyCv, newId, type Profile } from "@/lib/cv";
 import { useT } from "@/lib/i18n";
 import { redact, restore } from "@/lib/pii";
 import { type DraftData, useApp, useDraft } from "@/lib/store";
+import { slotsOf } from "@/lib/slots";
 import { useAiScreen } from "@/lib/use-ai-screen";
 
 export default function CreatePage() {
@@ -46,6 +48,17 @@ function Create() {
     io.observe(el);
     return () => io.disconnect();
   }, [hasArea]);
+
+  // A1: after the draft, the AI builds a form for what the CV still lacks.
+  const base = useDraft((s) => s.base);
+  const setFills = useDraft((s) => s.setFills);
+  const addUserText = useApp((s) => s.addUserText);
+  const draftDone = !!ai.program && !ai.streaming && !ai.error && !!base;
+  const slots = useMemo(() => (base ? slotsOf({ ...base, missing: [] }) : []), [base]);
+  const missingBody = useMemo(
+    () => (draftDone && base && (slots.length || base.missing.length) ? { task: "missing-form", lang, data: { slots: slots.map((x) => ({ id: x.id, placeholder: x.placeholder, sentence: x.text })), missing: base.missing } } : null),
+    [draftDone, base, slots, lang],
+  );
 
   const sentText = useMemo(() => redact(story, profile), [story, profile]);
   const canGenerate = profile.fullName.trim().length >= 2 && story.trim().length >= 40 && !ai.streaming;
@@ -129,6 +142,28 @@ function Create() {
         <section className="ai-area" style={{ marginTop: 24 }} ref={areaRef}>
           <AiScreenView program={ai.program} streaming={ai.streaming} error={ai.error} meta={ai.meta} />
         </section>
+      )}
+
+      {missingBody && (
+        <div style={{ marginTop: 16 }}>
+          <ProactivePanel
+            id="story-missing"
+            body={missingBody}
+            title={["What your CV still needs", "Info yang masih kurang"]}
+            question={t("create.missingQuestion")}
+            actions={{
+              fill: {
+                slots,
+                apply: (values) => {
+                  const own = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()));
+                  Object.values(own).forEach((v) => addUserText(v));
+                  setFills(own);
+                  return Object.keys(own).length;
+                },
+              },
+            }}
+          />
+        </div>
       )}
 
       {ai.program && !ai.streaming && !ai.error && (

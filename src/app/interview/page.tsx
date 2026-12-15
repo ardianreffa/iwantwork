@@ -8,6 +8,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { AiScreenView } from "@/components/ai-screen";
 import { AppShell } from "@/components/app-shell";
 import { InterviewerAvatar } from "@/components/interviewer-avatar";
+import { ProactivePanel } from "@/components/proactive-panel";
 import { useAsk } from "@/lib/ask-store";
 import { cvToPlainText, newId } from "@/lib/cv";
 import { INTERVIEWERS, type InterviewerId, type InterviewSettings, scoresOf, type Turn, useInterviews, useLiveInterview } from "@/lib/interview-store";
@@ -86,6 +87,17 @@ function Setup({ jobParam, onStart, onOpen }: { jobParam: string | null; onStart
   const [camera, setCamera] = useState<"off" | "asking" | "on" | "denied">("off");
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  // A5: an AI prep brief for the chosen job (likely topics from the post + CV), built once per job.
+  const baseCv = useApp((s) => s.cv);
+  const profile = useApp((s) => s.profile);
+  const chosenCv = cvId === "base" ? baseCv : (tailored.find((t) => t.id === cvId)?.cv ?? baseCv);
+  const prepBody = useMemo(
+    () =>
+      job && chosenCv
+        ? { task: "interview-prep", lang, data: { job: { title: job.title, company: job.company || null, post: job.description.slice(0, 2500) }, cv: redact(cvToPlainText(chosenCv), profile).slice(0, 3000) } }
+        : null,
+    [job, chosenCv, lang, profile],
+  );
 
   useEffect(() => {
     fetch("/api/tts")
@@ -188,6 +200,14 @@ function Setup({ jobParam, onStart, onOpen }: { jobParam: string | null; onStart
               </div>
             </div>
           </section>
+          <ProactivePanel
+            id="interview-prep"
+            followData
+            body={prepBody}
+            title={["Prep brief", "Bekal wawancara"]}
+            question={L("What will they likely ask for this job?", "Apa yang kemungkinan ditanyakan untuk lowongan ini?")}
+            actions={{ startInterview: start }}
+          />
 
           <section className="card stack gap-12">
             <h2 className="h3">{L("Interviewer", "Pewawancara")}</h2>

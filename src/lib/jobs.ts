@@ -123,16 +123,47 @@ export function matchJob(cv: Cv, job: Pick<Job, "title" | "description">, profil
 }
 
 /** Keyword chips suggested from the CV for the search box. */
+/** Common job-title synonyms (lowercase key → other names used on job sites). */
+const TITLE_SYNONYMS: [RegExp, string[]][] = [
+  [/^software (developer|engineer)$/i, ["Software Engineer", "Programmer"]],
+  [/^(web|full ?stack) developer$/i, ["Full Stack Developer", "Software Engineer"]],
+  [/^front ?end (developer|engineer)$/i, ["Frontend Engineer", "React Developer"]],
+  [/^back ?end (developer|engineer)$/i, ["Backend Engineer", "Software Engineer"]],
+  [/\b(solana|ethereum|web3|blockchain|smart contract)\b/i, ["Blockchain Developer", "Web3 Developer"]],
+  [/^(mobile|android|ios|flutter) developer$/i, ["Mobile Developer"]],
+  [/customer (service|support|care)/i, ["Customer Service", "Customer Support"]],
+  [/\b(admin|administrasi|administrative)\b/i, ["Admin", "Staff Administrasi"]],
+  [/data analyst/i, ["Data Analyst", "Business Analyst"]],
+  [/(graphic|grafis) design/i, ["Graphic Designer", "Desainer Grafis"]],
+  [/digital marketing|social media/i, ["Digital Marketing", "Social Media Specialist"]],
+  [/\b(akuntan|accountant|accounting)\b/i, ["Accounting Staff", "Finance Staff"]],
+  [/\b(teller|frontliner)\b/i, ["Teller", "Customer Service Bank"]],
+  [/\b(guru|teacher|tutor)\b/i, ["Teacher", "Tutor"]],
+  [/\bsales\b/i, ["Sales Executive"]],
+];
+
+/** "Software Developer / Solana Developer" → two titles; "(Intern)" and [blanks] removed. */
+export function splitTitle(title: string): string[] {
+  return title
+    .replace(/\[[^\]]*\]/g, "")
+    .replace(/\(([^)]*)\)/g, "")
+    .split(/\s*(?:\/|\||,|&|\+|\bdan\b|\band\b|·|–|—| - )\s*/i)
+    .map((x) => x.replace(/\b(intern|internship|magang|freelance|part[- ]time|full[- ]time)\b/gi, "").replace(/\s+/g, " ").trim())
+    .filter((x) => x.length >= 2);
+}
+
 export function suggestKeywords(cv: Cv): string[] {
   const out: string[] = [];
   const add = (s: string) => {
     const v = s.replace(/\[[^\]]*\]/g, "").trim();
     if (v && v.length <= 40 && !out.some((o) => o.toLowerCase() === v.toLowerCase())) out.push(v);
   };
-  if (cv.headline) add(cv.headline);
-  cv.experiences.forEach((e) => add(e.role.replace(/\b(intern|magang)\b/gi, "").trim()));
+  const titles = [cv.headline, ...cv.experiences.map((e) => e.role)].flatMap(splitTitle);
+  titles.forEach(add);
+  // Usual other names for the same job, so a search finds more posts.
+  for (const t of titles) for (const [re, syn] of TITLE_SYNONYMS) if (re.test(t)) syn.forEach(add);
   cv.skills.slice(0, 6).forEach(add);
-  return out.slice(0, 10);
+  return out.slice(0, 12);
 }
 
 /* -------------------------------- labels -------------------------------- */

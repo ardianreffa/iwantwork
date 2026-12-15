@@ -26,11 +26,63 @@ function fixtures(): Record<string, string> {
   }
 }
 
+const q = JSON.stringify;
+
+/** Proactive screens built from the request's own data, so tests can use any CV or search. */
+function dynamicMock(input: TaskInput): string | null {
+  if (!("data" in input) || input.task === "ask") return null;
+  const d = JSON.parse(input.data) as Record<string, never>;
+  const en = input.lang === "en";
+  if (input.task === "missing-form") {
+    const slots = (d.slots ?? []) as { id: string; placeholder: string }[];
+    const fields = slots.slice(0, 8).map((s, i) => {
+      const isNum = /jumlah|angka|persen|number|count|%/i.test(s.placeholder);
+      const isPeriod = /periode|period|tahun|year/i.test(s.placeholder);
+      return `f${i} = MissingField(${q(s.id)}, ${q((en ? "What goes in " : "Apa isi ") + s.placeholder + "?")}, ${q(isNum ? "number" : isPeriod ? "text" : "text")}, ${q(en ? "Recruiters look for concrete facts." : "Perekrut mencari fakta yang jelas.")})`;
+    });
+    const extra = ((d.missing ?? []) as string[]).slice(0, 2).map((m, i) => `g${i} = MissingField("", ${q(m)}, "text", ${q(en ? "A recruiter expects it." : "Perekrut mengharapkannya.")})`);
+    const refs = [...fields.map((_, i) => `f${i}`), ...extra.map((_, i) => `g${i}`)];
+    return [`root = Col([form])`, `form = MissingInfoForm(${q(en ? "Fill in what your CV still lacks" : "Lengkapi yang masih kurang")}, [${refs.join(", ")}], ${q(en ? "Only what you type is added." : "Hanya yang kamu ketik yang ditambahkan.")})`, ...fields, ...extra].join("\n");
+  }
+  if (input.task === "cv-check") {
+    const counts = (d.counts ?? {}) as Record<string, number>;
+    const order = ["numbers", "empty", "placeholders", "noResults", "spelling"].filter((k) => counts[k] > 0);
+    const items = order.map((k, i) => `i${i} = CheckItem(${q(k)}, ${q(en ? `Fix the ${k} issues first.` : `Perbaiki masalah ${k} dulu.`)})`);
+    return [`root = Col([check])`, `check = CvCheck(${q(en ? "Your CV is on its way; a few fixes will make it stronger." : "CV-mu sudah bagus; beberapa perbaikan akan membuatnya lebih kuat.")}, [${items.map((_, i) => `i${i}`).join(", ")}])`, ...items].join("\n");
+  }
+  if (input.task === "template-advice") {
+    const portal = (d.goal as { apply?: string } | undefined)?.apply !== "direct";
+    const picks = portal ? ["classic", "modern"] : ["modern", "sidebar"];
+    return [`root = Col([adv])`, `adv = TemplateAdvice(${q(en ? "Templates for your goal" : "Template untuk tujuanmu")}, [p1, p2])`, `p1 = TemplatePick(${q(picks[0])}, ${q(portal ? (en ? "One column, read well by job portals (ATS)." : "Satu kolom, mudah dibaca portal (ATS).") : en ? "Clear and modern for HR who read it directly." : "Rapi dan modern untuk HR yang membaca langsung.")})`, `p2 = TemplatePick(${q(picks[1])}, ${q(en ? "A second option with the same strengths." : "Pilihan kedua dengan kelebihan serupa.")})`].join("\n");
+  }
+  if (input.task === "jobs-top") {
+    const jobs = ((d.jobs ?? []) as { id: string; title: string; have?: string[] }[]).slice(0, 3);
+    const tm = jobs.map((j, i) => `t${i} = TopMatch(${q(j.id)}, ${q((en ? "Shares your skills: " : "Sama dengan keahlianmu: ") + ((j.have ?? []).join(", ") || "-"))})`);
+    return [`root = Col([top, note])`, `top = TopMatches(${q(en ? "Best matches for your CV" : "Paling cocok untuk CV-mu")}, [${tm.map((_, i) => `t${i}`).join(", ")}])`, ...tm, `note = HonestNote("ai", ${q(en ? "This ranking is an AI judgement from the posts and your CV." : "Urutan ini penilaian AI dari lowongan dan CV-mu.")})`].join("\n");
+  }
+  if (input.task === "jobs-retry") {
+    const kw = ((d.search as { keywords?: string[] } | undefined)?.keywords ?? ["admin"])[0];
+    return [
+      `root = Col([ideas, note])`,
+      `ideas = SearchIdeas(${q(en ? "Try these searches" : "Coba pencarian ini")}, [a, b, c])`,
+      `a = SearchIdea(${q(en ? "Whole country" : "Seluruh negeri")}, [${q(kw)}], "id", "", ${q(en ? "No city limit." : "Tanpa batas kota.")})`,
+      `b = SearchIdea("Remote", [${q(kw)}], "id", "remote")`,
+      `c = SearchIdea(${q(en ? "Broader keyword" : "Kata kunci lebih umum")}, ["customer service"], "id", "Jakarta")`,
+      `note = HonestNote("source", ${q(en ? "The buttons search the real job sites again." : "Tombolnya mencari lagi di situs lowongan asli.")})`,
+    ].join("\n");
+  }
+  if (input.task === "interview-prep") {
+    const title = (d.job as { title?: string } | undefined)?.title ?? "";
+    return [`root = Col([brief])`, `brief = PrepBrief(${q(title)}, [p1, p2, p3], ${q(en ? "Questions come one by one, about 10 minutes." : "Pertanyaan datang satu per satu, sekitar 10 menit.")})`, `p1 = PrepPoint("Customer handling", ${q(en ? "The post asks for service skills." : "Lowongan meminta kemampuan layanan.")}, ${q(en ? "Mention your bank internship." : "Sebut magangmu di bank.")})`, `p2 = PrepPoint("Teamwork", "-", "-")`, `p3 = PrepPoint("Motivation", "-", "-")`].join("\n");
+  }
+  return null;
+}
+
 export function mockFor(input: TaskInput): (c: AICandidate) => MockPlan {
   const mode = mockMode()!;
   const f = fixtures();
   const key = input.task === "ask" ? `ask:${input.page}` : input.task;
-  const program = f[key] ?? f[input.task] ?? `root = Col([HonestNote("ai", "Mock screen for ${key}.")])`;
+  const program = dynamicMock(input) ?? f[key] ?? f[input.task] ?? `root = Col([HonestNote("ai", "Mock screen for ${key}.")])`;
   let i = 0;
   return () => {
     const n = i++;

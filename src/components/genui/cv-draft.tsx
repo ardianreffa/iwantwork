@@ -8,6 +8,7 @@ import { hasFlags, HonestText, useHonestySources } from "@/components/honest-tex
 import { SpellLine, UseButton } from "@/components/use-button";
 import { splitSentences } from "@/lib/cv";
 import { type I18nKey, translate } from "@/lib/i18n";
+import { fillSlots } from "@/lib/slots";
 import { type DraftData, draftSentences, useApp, useDraft } from "@/lib/store";
 
 /* ---------------- definitions the AI writes ---------------- */
@@ -115,11 +116,15 @@ function CvDraftView({ raw }: { raw: Obj }) {
   const markUsed = useDraft((s) => s.markUsed);
   const toggleSkill = useDraft((s) => s.toggleSkill);
 
-  const data = normalizeDraft(raw);
+  // The user's answers in the "missing info" form fill the [blanks] (code only, see lib/slots).
+  const fills = useDraft((s) => s.fills);
+  const base = normalizeDraft(raw);
+  const data = fillSlots(base, fills).result;
   const signature = JSON.stringify(data);
+  const baseSignature = JSON.stringify(base);
   useEffect(() => {
-    setData(JSON.parse(signature));
-  }, [signature, setData]);
+    setData(JSON.parse(signature), JSON.parse(baseSignature));
+  }, [signature, baseSignature, setData]);
 
   const clean = draftSentences(data).filter((s) => !hasFlags(s.text, sources));
 
@@ -232,16 +237,7 @@ function CvDraftView({ raw }: { raw: Obj }) {
         </Block>
       )}
 
-      {data.missing.length > 0 && (
-        <div className="notice notice-warn">
-          <strong>{t("draft.missing")}</strong>
-          <ul style={{ margin: "6px 0 0 18px" }}>
-            {data.missing.map((m, i) => (
-              <li key={i}>{m}</li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {/* What is still missing is asked in the AI's MissingInfoForm below the draft (story page). */}
     </div>
   );
 }

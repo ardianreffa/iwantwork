@@ -30,6 +30,20 @@ import { CaseCard, CaseFact, FollowUpCard, InterviewQuestionCard, InterviewSumma
 import { InterviewReportCard } from "@/components/genui/interview-report-card";
 import { JobMatchCard } from "@/components/genui/job-match-card";
 import { KeywordSuggestion, SkillGapAdvice } from "@/components/genui/keyword-help";
+import {
+  CheckItem,
+  CvCheck,
+  MissingField,
+  MissingInfoForm,
+  PrepBrief,
+  PrepPoint,
+  SearchIdea,
+  SearchIdeas,
+  TemplateAdvice,
+  TemplatePick,
+  TopMatch,
+  TopMatches,
+} from "@/components/genui/proactive";
 import { SkillPoint, SkillRadar } from "@/components/genui/skill-radar";
 
 export const library = baseLibrary.extend!({
@@ -68,6 +82,19 @@ export const library = baseLibrary.extend!({
       PrepTopic,
       StatTile,
       ProgressCard,
+      // Proactive screens (built without a question, from a page's data)
+      MissingInfoForm,
+      MissingField,
+      CvCheck,
+      CheckItem,
+      TemplateAdvice,
+      TemplatePick,
+      TopMatches,
+      TopMatch,
+      SearchIdeas,
+      SearchIdea,
+      PrepBrief,
+      PrepPoint,
     ],
   },
 });

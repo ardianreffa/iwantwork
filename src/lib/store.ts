@@ -179,11 +179,16 @@ export type DraftData = {
 
 type DraftState = {
   data: DraftData | null;
+  /** The draft as the AI wrote it (before the user filled any [blanks]). */
+  base: DraftData | null;
+  /** [blank] slot id (see lib/slots) → the user's own value, from the "missing info" form. */
+  fills: Record<string, string>;
+  setFills: (values: Record<string, string>) => void;
   /** Sentence key → the user pressed "Pakai". Keys: headline, sum.i, exp.i.b.j, edu.i.d.j, ext.i.k */
   used: Record<string, boolean>;
   /** Skill → ticked by the user. Nothing is ticked by default. */
   skills: Record<string, boolean>;
-  setData: (data: DraftData) => void;
+  setData: (data: DraftData, base?: DraftData) => void;
   toggleUsed: (key: string) => void;
   markUsed: (keys: string[]) => void;
   toggleSkill: (skill: string) => void;
@@ -194,13 +199,16 @@ export const useDraft = create<DraftState>()(
   persist(
     (set) => ({
       data: null,
+      base: null,
+      fills: {},
       used: {},
       skills: {},
-      setData: (data) => set({ data }),
+      setData: (data, base) => set(base ? { data, base } : { data }),
+      setFills: (values) => set((s) => ({ fills: { ...s.fills, ...values } })),
       toggleUsed: (key) => set((s) => ({ used: { ...s.used, [key]: !s.used[key] } })),
       markUsed: (keys) => set((s) => ({ used: { ...s.used, ...Object.fromEntries(keys.map((k) => [k, true])) } })),
       toggleSkill: (skill) => set((s) => ({ skills: { ...s.skills, [skill]: !s.skills[skill] } })),
-      reset: () => set({ data: null, used: {}, skills: {} }),
+      reset: () => set({ data: null, base: null, fills: {}, used: {}, skills: {} }),
     }),
     {
       name: "iwantwork-draft",

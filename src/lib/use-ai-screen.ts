@@ -51,7 +51,9 @@ function hash(text: string) {
 /** Same task + same data → same key. */
 export const cacheKeyOf = (body: Record<string, unknown>) => {
   // Ask: the same question about the same data is the same request, whatever was shown before it.
-  const keyed = body.task === "ask" ? { ...body, history: undefined } : body;
+  // (and not the date inside the data: a new day alone does not change the answer)
+  const data = body.data && typeof body.data === "object" ? { ...(body.data as Record<string, unknown>), today: undefined } : body.data;
+  const keyed = body.task === "ask" ? { ...body, history: undefined, data } : body;
   return `${String(body.task)}:${hash(JSON.stringify(keyed))}`;
 };
 

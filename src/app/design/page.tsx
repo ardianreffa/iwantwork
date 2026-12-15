@@ -3,14 +3,16 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 
 import { AppShell } from "@/components/app-shell";
 import { CustomizePanel } from "@/components/customize-panel";
+import { ProactivePanel } from "@/components/proactive-panel";
 import type { CvDocumentProps, CvLabels } from "@/components/pdf/cv-document";
 import { ACCENTS } from "@/lib/templates";
 import { findPlaceholders, refKey } from "@/lib/cv";
-import { type I18nKey, useT } from "@/lib/i18n";
+import { type I18nKey, translate, useT } from "@/lib/i18n";
+import { useJobs } from "@/lib/job-store";
 import { type CvFormat, type TemplateId, useApp } from "@/lib/store";
 
 // react-pdf only runs in the browser.
@@ -88,6 +90,27 @@ function Design() {
   const setAccent = useApp((s) => s.setAccent);
   const setShowPhoto = useApp((s) => s.setShowPhoto);
   const [fit, setFit] = useState(1);
+  // A3: AI template advice, from the user's goal (format, job types, how they apply).
+  const lang = useApp((s) => s.lang);
+  const baseCv = useApp((s) => s.cv);
+  const savedTitles = useJobs((s) => s.saved.slice(0, 6).map((j) => j.title).join("|"));
+  const [route, setRoute] = useState<"portal" | "direct">("portal");
+  useEffect(() => {
+    const t = setTimeout(() => setRoute(localStorage.getItem("iwantwork-apply-route") === "direct" ? "direct" : "portal"), 0);
+    return () => clearTimeout(t);
+  }, []);
+  const adviceBody = useMemo(() => {
+    if (!baseCv) return null;
+    const jobTypes = [baseCv.headline, ...baseCv.experiences.map((e) => e.role), ...(version ? [version.jobTitle] : []), ...savedTitles.split("|")].map((x) => x.replace(/\[[^\]]*\]/g, "").trim()).filter(Boolean);
+    return {
+      task: "template-advice",
+      lang,
+      data: {
+        goal: { format, jobTypes: [...new Set(jobTypes)].slice(0, 8), apply: route },
+        templates: TEMPLATES.map((x) => ({ id: x.id, ats: x.ats, description: translate("en", x.desc) })),
+      },
+    };
+  }, [baseCv, savedTitles, version, format, route, lang]);
 
   if (!doc) {
     return (
@@ -150,6 +173,38 @@ function Design() {
               </Link>
             </div>
           )}
+
+          <div className="stack gap-8">
+            <div className="row gap-8 wrap" role="radiogroup" aria-label={t("design.routeLabel")}>
+              <span className="small" style={{ fontWeight: 500 }}>
+                {t("design.routeLabel")}
+              </span>
+              {(["portal", "direct"] as const).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  role="radio"
+                  aria-checked={route === r}
+                  className={`chip ${route === r ? "on" : ""}`}
+                  data-route={r}
+                  onClick={() => {
+                    localStorage.setItem("iwantwork-apply-route", r);
+                    setRoute(r);
+                  }}
+                >
+                  {t(r === "portal" ? "design.routePortal" : "design.routeDirect")}
+                </button>
+              ))}
+            </div>
+            <ProactivePanel
+              id="design-advice"
+              followData
+              body={adviceBody}
+              title={["Templates for your goal", "Template untuk tujuanmu"]}
+              question={t("design.adviceQuestion")}
+              actions={{ template: { current: template, ids: TEMPLATES.map((x) => x.id), use: (id) => setTemplate(id as TemplateId) } }}
+            />
+          </div>
 
           <section className="stack gap-12">
             <div className="row gap-8">

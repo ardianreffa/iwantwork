@@ -1933,3 +1933,32 @@ body:has(.landing) {
   color: #3a3d44;
   margin: 0 0 12px;
 }
+
+/* ---------- proactive AI panels ---------- */
+.proactive {
+  border: 1px solid #e3e8f5;
+  background: linear-gradient(180deg, #f7f9ff, #fff 120px);
+  border-radius: 20px;
+  padding: 14px 16px 16px;
+}
+.proactive-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.proactive-head .mono-label span,
+.proactive-reopen span {
+  color: var(--accent);
+}
+.proactive-reopen {
+  align-self: flex-start;
+  border: 1px dashed #c9d6f2;
+  background: #fff;
+  border-radius: 99px;
+  padding: 6px 14px;
+  font-size: 13px;
+  cursor: pointer;
+  font-family: inherit;
+  color: #3a3d44;
+}

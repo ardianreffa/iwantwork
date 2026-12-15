@@ -38,7 +38,7 @@ function Today() {
   const pinned = useChains((s) => s.pinned);
   const unpin = useChains((s) => s.unpin);
   const [openPin, setOpenPin] = useState<string | null>(null);
-  const state = JSON.stringify({ day: new Date().toISOString().slice(0, 10), hasCv, saved, tailored, practised, lang });
+  const state = JSON.stringify({ hasCv, saved, tailored, practised, lang });
   const stage = !hasCv ? "new" : saved ? "saved-jobs" : "has-cv";
 
   function build(fresh = false) {
