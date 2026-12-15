@@ -2,9 +2,7 @@ import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 import type { Metadata } from "next";
 
-import { DISPLAY_CHOICE } from "@/lib/display-font";
-
-import { displayFontVars } from "./display-fonts";
+import { displayFont } from "./display-fonts";
 import "./globals.css";
 import "./app.css";
 
@@ -19,8 +17,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning className={`${GeistSans.variable} ${GeistMono.variable} ${displayFontVars}`}
-      style={{ ["--font-display" as string]: `var(--font-display-${DISPLAY_CHOICE})` }}>
+    <html lang="en" suppressHydrationWarning className={`${GeistSans.variable} ${GeistMono.variable} ${displayFont.variable}`}>
       <body>
         {/* Laptop only: on small screens only this message shows (see app.css). */}
         <div className="mobile-block">
