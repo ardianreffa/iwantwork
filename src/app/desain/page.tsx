@@ -18,8 +18,8 @@ const PdfPreview = dynamic(() => import("@/components/pdf/pdf-preview"), { ssr: 
 type Tpl = { id: TemplateId; name: I18nKey; desc: I18nKey; ats: boolean };
 const TEMPLATES: Tpl[] = [
   { id: "classic", name: "design.classic", desc: "design.classicDesc", ats: true },
-  { id: "swiss", name: "design.swiss", desc: "design.swissDesc", ats: true },
-  { id: "gutter", name: "design.gutter", desc: "design.gutterDesc", ats: true },
+  { id: "modern", name: "design.modern", desc: "design.modernDesc", ats: true },
+  { id: "professional", name: "design.professional", desc: "design.professionalDesc", ats: true },
   { id: "compact", name: "design.compact", desc: "design.compactDesc", ats: true },
   { id: "editorial", name: "design.editorial", desc: "design.editorialDesc", ats: false },
   { id: "poster", name: "design.poster", desc: "design.posterDesc", ats: false },
@@ -152,6 +152,9 @@ function Design() {
               <h2 className="h3">{t("design.groupAts")}</h2>
               <span className="badge">ATS</span>
             </div>
+            <p className="small muted" data-testid="ats-why" style={{ marginTop: -4 }}>
+              {t("design.atsWhy")}
+            </p>
             {group(true)}
             <div className="stack gap-4" style={{ marginTop: 8 }}>
               <h2 className="h3">{t("design.groupCreative")}</h2>

@@ -50,6 +50,21 @@ const long = normalizeCv({
     })),
   ],
 } as Cv);
+// A short CV like the ones users make in a few minutes (fictional).
+const jd = normalizeCv({
+  headline: "Software Developer",
+  summary: "Computer Science graduate with a 6-month developer internship. Built several hackathon projects and attended a global developer conference.",
+  experiences: [{ id: "j1", role: "Developer Intern", organization: "Example Labs", location: "Singapore", period: "Jan 2021 - Jun 2021", bullets: ["Built and shipped features for the company's developer tools.", "Worked with the engineering team on code reviews and tests."] }],
+  education: [{ id: "j2", degree: "BSc Computer Science", school: "Example University", period: "2019", details: [] }],
+  skills: ["Software Development", "TypeScript", "Git", "Hackathon Projects"],
+  extras: [
+    { id: "j3", title: "Projects", kind: "projects", items: ["Project A: hackathon web app", "Project B: hackathon payments demo", "Project C: hackathon data dashboard"] },
+    { id: "j4", title: "Activities", kind: "activities", items: ["Attended and networked at a global developer conference."] },
+  ],
+  order: ["summary", "experience", "education", "skills", "projects", "activities"],
+} as unknown as Cv);
+const jdProfile = { ...profile, fullName: "John Doe", email: "johndoe@example.com", phone: "123456789", city: "Jakarta", address: "", birthDate: "" };
+
 const labels: CvLabels = {
   summary: "Ringkasan", experience: "Pengalaman Kerja", education: "Pendidikan", skills: "Keahlian", projects: "Proyek",
   activities: "Kegiatan", extras: "Lainnya", contact: "Kontak", birthDate: "Tanggal lahir",
@@ -60,10 +75,10 @@ function toPng(pdf: string, prefix: string, width: number) {
   return Number(execFileSync("osascript", ["-l", "JavaScript", "scripts/pdf-to-png.js", pdf, prefix, String(width)]).toString().trim());
 }
 
-async function make(template: string, data: Cv, name: string, dir: string, width: number, showPhoto = true) {
+async function make(template: string, data: Cv, name: string, dir: string, width: number, showPhoto = true, who = profile) {
   const pdf = path.join(tmp, `${name}.pdf`);
   const buf = await renderToBuffer(
-    <CvDocument cv={data} profile={{ ...profile, photo }} template={template as never} format="id" labels={labels} accent="#1f5fbf" showPhoto={showPhoto} />,
+    <CvDocument cv={data} profile={{ ...who, photo }} template={template as never} format="id" labels={labels} accent="#1f5fbf" showPhoto={showPhoto} />,
   );
   fs.writeFileSync(pdf, buf);
   const prefix = path.join(dir, name);
@@ -80,6 +95,7 @@ for (const template of Object.keys(TEMPLATE_RENDERERS)) {
   if (process.env.LONG) {
     await make(template, long, `${template}-long`, tmp, 700);
     await make(template, cv as Cv, `${template}-short-nophoto`, tmp, 700, false);
+    await make(template, jd, `${template}-jd`, tmp, 700, false, jdProfile);
   }
   console.log("thumb", template);
 }

@@ -5,7 +5,7 @@ const { page, logs, close } = await launch({ width: 1440, height: 1000 });
 try {
   await page.goto(BASE + "/", { waitUntil: "networkidle0" });
   // an old saved choice ("header", data version 2) must move to its new template
-  await page.evaluate((s) => localStorage.setItem("iwantwork-data", JSON.stringify(s)), { ...seedState({ template: "header" }), version: 2 });
+  await page.evaluate((s) => localStorage.setItem("iwantwork-data", JSON.stringify(s)), { ...seedState({ template: "swiss" }), version: 3 });
   await page.goto(BASE + "/desain", { waitUntil: "networkidle0" });
   await page.waitForSelector('[data-testid="pdf-preview"]', { timeout: 30000 });
   const migrated = await page.evaluate(() => JSON.parse(localStorage.getItem("iwantwork-data")).state.template);
@@ -21,7 +21,7 @@ try {
   await page.click('input[name="format"]:not(:checked)'); await sleep(1200);
   const st = await page.evaluate(() => JSON.parse(localStorage.getItem("iwantwork-data")).state);
   console.log("saved choice:", st.template, st.format, "| photo picker hidden for intl:", !(await page.evaluate(() => [...document.querySelectorAll("button")].some((b) => b.textContent.includes("Unggah foto")))));
-  await page.click('[data-template="swiss"]'); await sleep(1500);
+  await page.click('[data-template="modern"]'); await sleep(1500);
   await page.screenshot({ path: `${out}/f4-design.png` });
 } finally {
   console.log("console errors:", logs.slice(0, 6));

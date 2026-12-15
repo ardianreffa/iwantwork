@@ -6,6 +6,7 @@ let posted = null;
 page.on("request", (r) => { if (r.url().endsWith("/api/ai") && r.method() === "POST") posted = r.postData(); });
 try {
   await page.goto(BASE + "/", { waitUntil: "networkidle0" });
+  await clickText(page, "ID"); await sleep(200); // English is the default; this test reads Indonesian labels
   await page.click('input[type="checkbox"]'); await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Mulai").click());
   await page.waitForSelector("#profile-fullName");
   await page.type("#profile-fullName", "Rina Wijaya");
@@ -52,6 +53,13 @@ try {
   await page.evaluate(() => { const c = [...document.querySelectorAll('[data-testid="cv-draft"] .chip input')]; c.slice(0, 2).forEach((x) => x.click()); });
   await sleep(300);
   console.log("confirm summary:", await page.$eval('[data-testid="confirm-summary"]', (e) => e.textContent));
+  // the save bar shows while the draft is on screen, and hides at the top of the page
+  await page.evaluate(() => document.querySelector(".ai-area").scrollIntoView()); await sleep(500);
+  const barOnDraft = await page.$eval('[data-testid="confirm-bar"]', (e) => !e.classList.contains("bar-hidden"));
+  await page.evaluate(() => window.scrollTo(0, 0)); await sleep(500);
+  const barAtTop = await page.$eval('[data-testid="confirm-bar"]', (e) => !e.classList.contains("bar-hidden"));
+  console.log("save bar visible on draft:", barOnDraft, "| visible at top (covering buttons):", barAtTop);
+  await page.evaluate(() => document.querySelector(".ai-area").scrollIntoView()); await sleep(500);
   await clickText(page, "Simpan CV"); await sleep(1000);
   const cv = await page.evaluate(() => JSON.parse(localStorage.getItem("iwantwork-data")).state.cv);
   const count = cv.experiences.reduce((n, e) => n + e.bullets.length, 0) + cv.education.reduce((n, e) => n + e.details.length, 0) + (cv.summary ? cv.summary.split(/(?<=[.!?])\s+/).length : 0) + (cv.headline ? 1 : 0) + cv.extras.reduce((n, x) => n + x.items.length, 0);

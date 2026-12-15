@@ -10,8 +10,8 @@ import { type Cv, EMPTY_PROFILE, normalizeCv, type Profile, type SentenceRef, se
 export type Lang = "id" | "en";
 export type TemplateId =
   | "classic"
-  | "swiss"
-  | "gutter"
+  | "modern"
+  | "professional"
   | "compact"
   | "editorial"
   | "poster"
@@ -24,10 +24,11 @@ export type TemplateId =
 
 /** Templates that existed before R5, mapped to the closest new one. */
 const OLD_TEMPLATES: Record<string, TemplateId> = {
-  modern: "swiss",
+  swiss: "modern",
+  gutter: "professional",
   creative: "sidebar",
   header: "highlight",
-  timeline: "gutter",
+  timeline: "professional",
   elegant: "soft",
   cards: "threecol",
   bold: "poster",
@@ -128,8 +129,8 @@ export const useApp = create<State & Actions>()(
     }),
     {
       name: STORE_KEY,
-      version: 3,
-      // v1 → v2: sections "projects" and "activities" were added. v2 → v3: new template set.
+      version: 4,
+      // v1 → v2: sections "projects" and "activities" were added. v2 → v3 → v4: new template sets.
       migrate: (persisted) => {
         const s = persisted as State;
         const template = (OLD_TEMPLATES[s.template as string] ?? s.template ?? "classic") as TemplateId;

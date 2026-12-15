@@ -126,11 +126,16 @@ for (const template of templates) {
       const okPersonal = format === "id" ? personal.length === 2 : personal.length === 0;
       const okPhoto = format === "id" ? images >= 1 : images === 0;
       const okPages = size === "short" ? pdf.numPages === 1 : pdf.numPages <= 3;
-      const ok = missing.length === 0 && okPersonal && okPhoto && hyphenated.length === 0 && ligatures.size === 0 && stacked.length === 0 && okPages && emptyPages.length === 0;
+      // ATS: parsed text must read top to bottom: name → contact → summary → experience → education → skills
+      const ATS_IDS = ["classic", "modern", "professional", "compact"];
+      const seq = ["Rina Wijaya", "rina.w@gmail.com", "Lulusan S1 Manajemen", "Customer Service Intern", "Universitas Padjadjaran", "PowerPoint"];
+      const at = seq.map((w) => text.indexOf(w));
+      const okOrder = !ATS_IDS.includes(template) || at.every((v, i) => v >= 0 && (i === 0 || v > at[i - 1]));
+      const ok = okOrder && missing.length === 0 && okPersonal && okPhoto && hyphenated.length === 0 && ligatures.size === 0 && stacked.length === 0 && okPages && emptyPages.length === 0;
       if (!ok) failures++;
       if (!ok || accents.length === 1)
         console.log(
-          `${ok ? "OK  " : "FAIL"} ${template}/${format}/${size}${accents.length > 1 ? "/" + accent : ""}: pages=${pdf.numPages}${emptyPages.length ? ` EMPTY=[${emptyPages}]` : ""} overlaps=[${stacked.slice(0, 3)}] photo=${images} personal=[${personal}] missing=[${missing}] hyphens=[${hyphenated}] ligatures=[${[...ligatures]}]`,
+          `${ok ? "OK  " : "FAIL"} ${template}/${format}/${size}${accents.length > 1 ? "/" + accent : ""}: pages=${pdf.numPages}${okOrder ? "" : ` ORDER=[${at}]`}${emptyPages.length ? ` EMPTY=[${emptyPages}]` : ""} overlaps=[${stacked.slice(0, 3)}] photo=${images} personal=[${personal}] missing=[${missing}] hyphens=[${hyphenated}] ligatures=[${[...ligatures]}]`,
         );
      }
     }

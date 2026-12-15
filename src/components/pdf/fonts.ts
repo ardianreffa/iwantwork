@@ -10,6 +10,14 @@ export const SANS = ["NotoSans", "NotoSansThai"];
 export const SERIF = ["NotoSerif", "NotoSansThai"];
 /** Display font (logo/heading font, see src/lib/display-font.ts) with Noto as fallback for Vietnamese/Thai. */
 export const DISPLAY_PDF = ["Display", "NotoSans", "NotoSansThai"];
+/**
+ * ATS-safe fonts (SIL OFL, licences in public/fonts/ats): metric twins of the standard office
+ * fonts that application systems expect. Arimo = Arial, Tinos = Times New Roman,
+ * Carlito = Calibri. All cover Vietnamese; Noto Sans Thai covers Thai.
+ */
+export const ARIMO = ["Arimo", "NotoSans", "NotoSansThai"];
+export const TINOS = ["Tinos", "NotoSerif", "NotoSansThai"];
+export const CARLITO = ["Carlito", "NotoSans", "NotoSansThai"];
 
 let registeredFor: string | null = null;
 
@@ -51,6 +59,14 @@ export function registerCvFonts(base: string) {
       { src: f("NotoSansThai-Regular.ttf"), fontWeight: 400, fontStyle: "italic" },
     ],
   });
+  for (const fam of ["Arimo", "Tinos", "Carlito"])
+    Font.register({
+      family: fam,
+      fonts: [
+        { src: f(`ats/${fam}-Regular.ttf`), fontWeight: 400 },
+        { src: f(`ats/${fam}-Bold.ttf`), fontWeight: 700 },
+      ],
+    });
   // Never break words with a hyphen ("De-veloper", "mag-ang").
   Font.registerHyphenationCallback((word) => [word]);
 }
