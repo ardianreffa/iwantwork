@@ -3,6 +3,7 @@
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod";
 
+import { HonestText, useHonestySources } from "@/components/honest-text";
 import { useApp } from "@/lib/store";
 
 import { card, muted, titleText } from "./styles";
@@ -12,7 +13,7 @@ export const InterviewReportCard = defineComponent({
   description:
     "Report card for ONE interview answer. structure, relevance, clarity are integer scores 0-100. " +
     "strongSentences / weakSentences quote short sentences from the user's answer (1-3 each). " +
-    "betterAnswer is a complete improved example answer (3-6 sentences).",
+    "betterAnswer is an improved example answer (3-6 sentences) built ONLY from what the user said plus their CV; any detail they did not give is a [placeholder] such as [jumlah] or [hasil]. Never invent experience.",
   props: z.object({
     question: z.string(),
     structure: z.number(),
@@ -35,14 +36,20 @@ function InterviewReportCardView(props: {
   betterAnswer: string;
 }) {
   const en = useApp((s) => s.lang) === "en";
+  const sources = useHonestySources();
   const bars: [string, number][] = [
     [en ? "Structure" : "Struktur", props.structure],
     [en ? "Relevance" : "Relevansi", props.relevance],
     [en ? "Clarity" : "Kejelasan", props.clarity],
   ];
   return (
-    <div style={card}>
-      <div style={{ ...muted, textTransform: "uppercase", letterSpacing: 0.5, fontSize: 11 }}>Rapor jawaban wawancara</div>
+    <div style={card} data-component="InterviewReportCard">
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+        <div style={{ ...muted, textTransform: "uppercase", letterSpacing: 0.5, fontSize: 11 }}>{en ? "Feedback on your answer" : "Rapor jawaban wawancara"}</div>
+        <span style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: "#6b4a00", background: "#fff3c4", borderRadius: 99, padding: "2px 8px" }}>
+          {en ? "AI assessment — can be wrong" : "Penilaian AI — bisa salah"}
+        </span>
+      </div>
       <div style={{ ...titleText, marginBottom: 14 }}>{props.question}</div>
 
       {bars.map(([label, value]) => (
@@ -57,7 +64,14 @@ function InterviewReportCardView(props: {
       {props.betterAnswer && (
         <div style={{ marginTop: 16, padding: 14, borderRadius: 10, background: "#f5f7ff", border: "1px solid #dfe4ff" }}>
           <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6, color: "#0b4f9c" }}>{en ? "A better answer" : "Contoh jawaban yang lebih baik"}</div>
-          <div style={{ fontSize: 14, lineHeight: 1.6 }}>{props.betterAnswer}</div>
+          <div style={{ fontSize: 14, lineHeight: 1.6 }} data-better-answer>
+            <HonestText text={String(props.betterAnswer)} sources={sources} />
+          </div>
+          <div style={{ fontSize: 12, color: "#5d6068", marginTop: 6 }}>
+            {en
+              ? "Fill in the [blanks]. Highlighted words are not in your story, CV or answers: say them only if they are true."
+              : "Isi bagian [..]. Kata yang ditandai tidak ada di cerita, CV, atau jawabanmu: ucapkan hanya kalau memang benar."}
+          </div>
         </div>
       )}
     </div>

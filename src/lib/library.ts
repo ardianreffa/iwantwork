@@ -26,6 +26,7 @@ import {
 } from "@/components/genui/career";
 import { CvDraft, CvEducation, CvExperience, CvExtra } from "@/components/genui/cv-draft";
 import { RewriteOption } from "@/components/genui/rewrite-option";
+import { CaseCard, CaseFact, FollowUpCard, InterviewQuestionCard, InterviewSummary, InterviewTransition } from "@/components/genui/interview";
 import { InterviewReportCard } from "@/components/genui/interview-report-card";
 import { JobMatchCard } from "@/components/genui/job-match-card";
 import { KeywordSuggestion, SkillGapAdvice } from "@/components/genui/keyword-help";
@@ -40,6 +41,13 @@ export const library = baseLibrary.extend!({
       SkillRadar,
       SkillPoint,
       InterviewReportCard,
+      // Mock interview turns and summary
+      InterviewQuestionCard,
+      FollowUpCard,
+      CaseCard,
+      CaseFact,
+      InterviewTransition,
+      InterviewSummary,
       CvDraft,
       CvExperience,
       CvEducation,

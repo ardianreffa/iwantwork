@@ -20,6 +20,8 @@ export function streamOpenUI(ai: ReturnType<typeof getAI>, prompt: string, signa
     system: ai.system,
     prompt,
     abortSignal: signal,
+    // A refused request (quota, billing) does not get better by retrying; one retry covers a brief outage.
+    maxRetries: 1,
     ...(tools ? { tools, stopWhen: stepCountIs(3) } : {}),
   });
   const encoder = new TextEncoder();

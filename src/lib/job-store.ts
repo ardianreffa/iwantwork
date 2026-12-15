@@ -93,6 +93,9 @@ type TailorState = {
   add: (kind: AddKind, text: string, where?: number, title?: string) => void;
   remove: (id: string) => void;
   setOnKeyword: (fn: ((keyword: string) => void) | null) => void;
+  /** Extra words the user said themselves (e.g. interview answers) that count as honest sources. */
+  extra: string[];
+  setExtra: (extra: string[]) => void;
 };
 
 const rebuild = (base: Cv, added: TailorState["added"]): Cv => {
@@ -142,4 +145,6 @@ export const useTailor = create<TailorState>()((set, get) => ({
     set({ added, cv: rebuild(baseCv, added) });
   },
   setOnKeyword: (onKeyword) => set({ onKeyword }),
+  extra: [],
+  setExtra: (extra) => set({ extra }),
 }));

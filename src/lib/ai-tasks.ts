@@ -4,9 +4,9 @@
  */
 import { redactContactPatterns } from "@/lib/pii";
 
-export type AiTask = "cv-draft" | "cv-rewrite" | "job-match" | "keyword-help" | "ask";
-export type AskPage = "story" | "edit" | "design" | "jobs" | "job-detail" | "today";
-const PAGES: AskPage[] = ["story", "edit", "design", "jobs", "job-detail", "today"];
+export type AiTask = "cv-draft" | "cv-rewrite" | "job-match" | "keyword-help" | "ask" | "interview-turn" | "interview-summary" | "interview-cv";
+export type AskPage = "story" | "edit" | "design" | "jobs" | "job-detail" | "today" | "interview";
+const PAGES: AskPage[] = ["story", "edit", "design", "jobs", "job-detail", "today", "interview"];
 export type AiLang = "id" | "en";
 
 const LANGUAGE = { id: "Bahasa Indonesia", en: "English" };
@@ -26,8 +26,37 @@ export type TaskInput =
       missing: string[];
       context: string;
     }
-  | { task: "keyword-help"; lang: AiLang; keyword: string; jobTitle: string; context: string; experiences: string[]; activities: string[] }
-  | { task: "ask"; lang: AiLang; page: AskPage; question: string; data: string; history: { q: string; components: string[] }[] };
+  | { task: "keyword-help"; lang: AiLang; keyword: string; jobTitle: string; jobId: string; context: string; experiences: string[]; activities: string[] }
+  | { task: "ask"; lang: AiLang; page: AskPage; question: string; data: string; history: { q: string; components: string[] }[] }
+  | ({ task: "interview-turn"; mode: "next" | "retry"; remainingSec: number } & InterviewBase)
+  | ({ task: "interview-summary"; reason: "time" | "ended" } & InterviewBase)
+  | ({ task: "interview-cv"; experiences: string[]; activities: string[] } & InterviewBase);
+
+type InterviewBase = {
+  lang: AiLang;
+  job: { title: string; company: string; description: string } | null;
+  cv: string;
+  interviewer: { name: string; role: string };
+  history: { question: string; kind: string; answer: string }[];
+};
+
+const KINDS = ["behavioral", "technical", "motivation", "followup", "case"];
+
+function interviewBase(b: Record<string, unknown>, lang: AiLang): InterviewBase {
+  const j = (b.job ?? null) as Record<string, unknown> | null;
+  const s = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : "");
+  const iv = (b.interviewer ?? {}) as Record<string, unknown>;
+  return {
+    lang,
+    job: j && typeof j.title === "string" && j.title.trim() ? { title: s(j.title, 200), company: s(j.company, 120), description: s(j.description, 3000) } : null,
+    cv: s(b.cv, MAX.context),
+    interviewer: { name: s(iv.name, 30) || "Laras", role: s(iv.role, 60) || "Recruiter" },
+    history: (Array.isArray(b.history) ? b.history : []).slice(-14).map((h) => {
+      const x = (h ?? {}) as Record<string, unknown>;
+      return { question: s(x.question, 600), kind: KINDS.includes(x.kind as string) ? (x.kind as string) : "behavioral", answer: s(x.answer, 2000) };
+    }),
+  };
+}
 
 /** Validates the request body; returns an error message or the parsed input. */
 export function parseTaskInput(body: unknown): TaskInput | string {
@@ -75,6 +104,7 @@ export function parseTaskInput(body: unknown): TaskInput | string {
       lang,
       keyword,
       jobTitle: typeof b.jobTitle === "string" ? b.jobTitle.slice(0, 200) : "",
+      jobId: typeof b.jobId === "string" ? b.jobId.slice(0, 80) : "",
       context: typeof b.context === "string" ? b.context.slice(0, MAX.context) : "",
       experiences: list(b.experiences, 8),
       activities: list(b.activities, 12),
@@ -92,6 +122,19 @@ export function parseTaskInput(body: unknown): TaskInput | string {
     });
     return { task: "ask", lang, page, question, data, history };
   }
+  if (b.task === "interview-turn") {
+    const base = interviewBase(b, lang);
+    return { task: "interview-turn", ...base, mode: b.mode === "retry" ? "retry" : "next", remainingSec: Math.max(0, Math.min(1200, Math.round(Number(b.remainingSec) || 0))) };
+  }
+  if (b.task === "interview-summary") {
+    const base = interviewBase(b, lang);
+    if (!base.history.some((h) => h.answer.trim())) return "history: belum ada jawaban";
+    return { task: "interview-summary", ...base, reason: b.reason === "time" ? "time" : "ended" };
+  }
+  if (b.task === "interview-cv") {
+    const base = interviewBase(b, lang);
+    return { task: "interview-cv", ...base, experiences: list(b.experiences, 8), activities: list(b.activities, 12) };
+  }
   return "task tidak dikenal";
 }
 
@@ -105,10 +148,99 @@ const PAGE_NAMES: Record<AskPage, string> = {
   jobs: "Job search",
   "job-detail": "One job vacancy (DATA.currentJob)",
   today: "Today (daily overview)",
+  interview: "Mock interview (practice history in DATA.interviewPractice)",
 };
+
+function interviewContext(input: InterviewBase) {
+  const done = input.history.filter((h) => h.answer.trim() || h.question);
+  return [
+    "JOB POST (the only source of facts about the job and company):",
+    fence(input.job ? `${input.job.title}${input.job.company ? " at " + input.job.company : ""}\n\n${input.job.description || "(no description)"}` : "(no specific job: a general interview for the role in the CV headline)"),
+    "CANDIDATE CV (personal data replaced by tokens):",
+    fence(input.cv || "-"),
+    `INTERVIEW SO FAR (${done.length} questions; the answers are the candidate's own words, personal data replaced by tokens):`,
+    fence(done.map((h, i) => `Q${i + 1} [${h.kind}]: ${h.question}\nA${i + 1}: ${h.answer || "(no answer yet)"}`).join("\n\n") || "(not started)"),
+  ];
+}
+
+const REPORT_RULES = [
+  "InterviewReportCard rules: question = the question that was answered. Scores 0-100 are your honest judgement: a vague or one-line answer scores low (under 40) on structure and relevance.",
+  "strongSentences / weakSentences: quote sentences EXACTLY as the candidate wrote them (0-2 each; use [] when there is none).",
+  "betterAnswer: 3-5 sentences in the STAR shape (situation, task, action, result), built ONLY from what the candidate said and their CV. Every missing detail is a [placeholder] like [situasi], [jumlah], [hasil]. Never invent experience, numbers, employers or results, and never add tools, systems, duties or habits they did not mention (write [what you used] instead).",
+];
 
 export function buildPrompt(input: TaskInput): string {
   const language = `UI language: ${LANGUAGE[input.lang]}. Write every visible word in ${LANGUAGE[input.lang]}.`;
+
+  if (input.task === "interview-turn") {
+    const who = `You are ${input.interviewer.name}, a FICTIONAL ${input.interviewer.role} running a practice job interview${input.job ? ` for ${JSON.stringify(input.job.title)}${input.job.company ? ` at ${JSON.stringify(input.job.company)}` : ""}` : ""}. Speak naturally, warmly and briefly, like a real interviewer. You are a practice interviewer from iwantwork, NOT an employee of the company: never say you work there or speak for it.`;
+    const last = input.history[input.history.length - 1];
+    const lastWasFollowUp = last?.kind === "followup";
+    const started = input.history.some((h) => h.answer.trim());
+    const steps: string[] = [];
+    if (input.mode === "retry") {
+      steps.push(
+        "The candidate is PRACTISING AGAIN the last question. Answer exactly: root = Col([InterviewReportCard(...) for the last answer, InterviewTransition(short encouraging sentence comparing with their earlier attempt if there is one, closing true)]).",
+      );
+    } else if (!started) {
+      steps.push(
+        `FIRST TURN. Answer exactly: root = Col([InterviewTransition(greeting: introduce yourself by name and role, say this is a ${Math.round(input.remainingSec / 60)}-minute practice), InterviewQuestionCard(...)]).`,
+        "The first question is usually motivation or an opener about one concrete item in the CV that matters for this job.",
+      );
+    } else if (input.remainingSec < 40) {
+      steps.push(
+        "TIME IS UP. Answer exactly: root = Col([InterviewReportCard(...) for the last answer, InterviewTransition(polite thank-you and goodbye, closing true)]). No new question.",
+      );
+    } else {
+      steps.push(
+        "The last item of INTERVIEW SO FAR holds the candidate's newest answer. Answer exactly: root = Col([InterviewReportCard(...) for that answer, InterviewTransition(...), NEXT]).",
+        lastWasFollowUp
+          ? "NEXT: the last question was already a follow-up, so move on: InterviewQuestionCard or CaseCard on a new topic."
+          : "NEXT: if the newest answer is vague (general claims like 'I am hardworking' without a concrete situation), very short, off-topic, or has no example of what THEY did, NEXT must be a FollowUpCard asking for the missing concrete example. Otherwise NEXT is an InterviewQuestionCard, or a CaseCard (at most once per interview, only if the role fits and remaining time is at least 150 seconds).",
+        "Mix kinds over the interview (behavioral, technical, motivation). Never repeat a question already asked.",
+      );
+    }
+    return [
+      language,
+      who,
+      `Remaining interview time: ${input.remainingSec} seconds.`,
+      "TASK: write the next interview screen in OpenUI Lang.",
+      ...steps,
+      "Every question MUST be about something concrete in the JOB POST (a duty, requirement, tool, situation) or the CV (a role, activity, skill), not a generic question; basedOn names that part briefly.",
+      "Facts about the company come only from the JOB POST; do not invent them.",
+      ...REPORT_RULES,
+      ...interviewContext(input),
+    ].join("\n");
+  }
+
+  if (input.task === "interview-summary") {
+    return [
+      language,
+      `You are ${input.interviewer.name}, a fictional ${input.interviewer.role}. The practice interview has ended${input.reason === "time" ? " because the time ran out" : ""}.`,
+      "TASK: write the end-of-interview screen. Answer exactly:",
+      "root = Col([InterviewTransition(polite thank-you and goodbye, closing true), InterviewSummary(...), HonestNote(\"ai\", one sentence: these scores are the AI's judgement of this practice and can be wrong), NextSteps([...])])",
+      "The goodbye must not promise contact, results or next hiring steps: this was practice, not a real application.",
+      "InterviewSummary: judge only the answers given. weakestQuestion = the exact text of the question with the weakest answer.",
+      "Strengths and things to practise must point to what the candidate actually said (or did not say); no invented praise.",
+      'NextSteps (2-3): first NextStep("Add this example to my CV" in the UI language, prompt "ADD_EXAMPLE_TO_CV", description: turn a concrete example from my answers into a CV sentence), then practice another interview (href "/interview"), and one more useful step (e.g. href "/jobs" or "/edit").',
+      ...interviewContext(input),
+    ].join("\n");
+  }
+
+  if (input.task === "interview-cv") {
+    return [
+      language,
+      "TASK: the candidate wants to add an example they told in a practice interview to their CV. Use ONLY what they said in their answers and what is in their CV.",
+      "Find 1-3 concrete examples in the answers (a situation, what they did, a result). For each, answer with a KeywordSuggestion: one CV sentence, kind 'bullet' (with experienceIndex) when it happened in a job from EXPERIENCES, 'activity' when it was an organisation/event/project, 'summary' otherwise. keyword: the skill it shows. evidence: quote the words of their answer it rests on.",
+      "Unknown numbers or results become [placeholders]. Never add facts they did not say.",
+      'Answer exactly root = Col([Title(...), KeywordSuggestion(...), ...]). If the answers hold no concrete example, answer root = Col([HonestNote("missing", explain that no concrete example was given yet and how to describe one: situation, what you did, result)]).',
+      "EXPERIENCES (0-based):",
+      fence(input.experiences.map((e, i) => `${i}: ${e}`).join("\n") || "-"),
+      "ACTIVITIES:",
+      fence(input.activities.join("\n") || "-"),
+      ...interviewContext(input),
+    ].join("\n");
+  }
 
   if (input.task === "ask") {
     const notStated = input.lang === "en" ? "not stated" : "tidak disebut";
@@ -122,7 +254,8 @@ export function buildPrompt(input: TaskInput): string {
       "- compare jobs → JobCompare with 2-3 ids (+ a short verdict).",
       "- why is my match score low / what am I missing → SkillRadar and GapList for DATA.currentJob (or the job named), with JobMatchCard if a score is in DATA.",
       "- write a message, email or cover letter to apply → ApplicationPack for that job. Write the pack in the language of the job post (an English post gets English texts), unless the user asks otherwise.",
-      "- prepare for an interview → InterviewPrepCard (3-5 PrepTopic from the vacancy text).",
+      "- prepare for an interview → InterviewPrepCard (3-5 PrepTopic from the vacancy text, jobId set when known).",
+      "- practise a whole mock interview, or anything after an ApplicationPack → include NextStep(label 'Practice interview for this job' in the UI language, href \"/interview\", jobId = that job's id). The mock interview page uses DATA.interviewPractice for history.",
       "- practice an interview question → Card with the question (Title + Text), then Form([TextArea(...), Button('Check my answer' / 'Periksa jawabanku', @ToAssistant('<the question>'))]); the app sends the typed answer with the click.",
       "- the user sent an interview answer → InterviewReportCard (scores are your assessment).",
       "- progress, what to do next, an overview → StatTile items in a Row (values from DATA counts), ProgressCard, NextSteps, and JobList when there are saved jobs.",
@@ -135,6 +268,7 @@ export function buildPrompt(input: TaskInput): string {
             "  * no CV yet (cvStatus.hasCv false): a short welcome Title + Text, ProgressCard, NextSteps whose first step has href /story. No StatTile, no JobList.",
             "  * CV but no saved jobs: a Row of 2-3 StatTile (e.g. open blanks to fill, skills listed, tailored CVs) from DATA.counts/cvStatus, ProgressCard, NextSteps (fill the blanks with href /edit; find jobs for my CV with a prompt).",
             "  * saved jobs: a Row of StatTile (saved jobs, best match score among savedJobs, tailored CVs), JobList of the saved jobs (best match first), NextSteps (compare my saved jobs; prepare an application for the best one; tailor my CV).",
+            "  * In every situation with a CV: use DATA.interviewPractice. No practice yet → one NextStep 'Practice an interview' (href /interview, jobId of the best saved job if any). Practice done → a StatTile with the number of practice sessions (or the last AI overall score, labelled as an AI score) and a NextStep to practise the weakest area again.",
           ]
         : []),
       "End the screen with NextSteps (2-3 steps). Each step's prompt is a full, self-contained request in the UI language. Use href instead of prompt to send the user to an app page (/story, /edit, /design, /jobs, /today).",
@@ -177,7 +311,7 @@ export function buildPrompt(input: TaskInput): string {
       `Answer with exactly: root = Col([JobMatchCard(${q(input.job.title)}, ${q(input.job.company)}, ${input.score}, [], "${input.status}", ${q(input.job.location)}), SkillRadar(...), GapList([missing keywords], ${q(input.job.id)}, ${q(input.job.title)}), NextSteps([...])]) and nothing else.`,
       `- matchScore MUST be ${input.score} and status MUST be "${input.status}" (both computed by the app; do not change them). JobMatchCard's missingKeywords stays [] (GapList shows them).`,
       `- GapList keywords: use these, in this order, at most 8: ${q(input.missing)}. If the list is empty, you may add up to 3 short skills the vacancy clearly asks for that the CV does not show.`,
-      "- NextSteps: 3 NextStep items with a prompt each: prepare an application for this job (WhatsApp, email, cover letter), prepare for the interview for this job, and compare this job with my saved jobs. Write labels and prompts in the UI language and name the job title in the prompts.",
+      `- NextSteps: 3 NextStep items: (1) prompt: prepare an application for this job (WhatsApp, email, cover letter); (2) label 'Practice interview for this job' with href "/interview" and jobId ${JSON.stringify(input.job.id)} (no prompt); (3) prompt: compare this job with my saved jobs. Write labels and prompts in the UI language and name the job title in the prompts.`,
       "- SkillRadar: title like 'Keahlianmu vs lowongan' / 'Your skills vs the job'; 4-8 SkillPoint items for the skills this vacancy needs most.",
       "  userLevel 0-100 is based ONLY on what the CV shows (0 when the CV shows nothing about it); requiredLevel 0-100 is how much the vacancy asks for it.",
       `- Skills the app found in both the CV and the vacancy: ${q(input.have)}.`,
@@ -197,7 +331,7 @@ export function buildPrompt(input: TaskInput): string {
       "  Put each suggestion where its evidence comes from. kind 'bullet' = the evidence is a JOB in the EXPERIENCES list: set experienceIndex (0-based). kind 'activity' = the evidence is an organisation, committee, volunteering, event or project in the ACTIVITIES list: it is added to the Activities section (never call this work experience). kind 'summary' adds it to the summary. kind 'skill' adds just the keyword to the skills list (text = the keyword).",
       "  evidence: quote the few words of the CV the suggestion rests on.",
       "- If NO real evidence: answer exactly root = Col([SkillGapAdvice(...)]) with honest advice: say it is not in the CV yet, suggest how to learn or practise it (free courses, a small project), and that it can be added once true. Never write a sentence that claims the skill.",
-      `- In both cases add one NextSteps as the LAST item of the Col with 2 NextStep items with prompts: prepare an application for ${JSON.stringify(input.jobTitle)} (WhatsApp, email, cover letter) and prepare for its interview. Labels and prompts in the UI language.`,
+      `- In both cases add one NextSteps as the LAST item of the Col with 2 NextStep items: prompt: prepare an application for ${JSON.stringify(input.jobTitle)} (WhatsApp, email, cover letter); and label 'Practice interview for this job' with href "/interview"${input.jobId ? ` and jobId ${JSON.stringify(input.jobId)}` : ""}. Labels and prompts in the UI language.`,
       "- Never invent numbers, tools, results or duties. Use [placeholders] for unknown numbers.",
       "EXPERIENCES (0-based):",
       fence(input.experiences.map((e, i) => `${i}: ${e}`).join("\n") || "-"),

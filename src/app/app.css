@@ -1757,3 +1757,90 @@ body:has(.landing) {
   font-size: 14px;
 }
 
+
+/* ---------- Mock interview (step 5) ---------- */
+.iv-person {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 14px 10px 10px;
+  border: 1px solid var(--line, #dcdee3);
+  border-radius: 20px;
+  background: #fff;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.iv-person.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(41, 141, 255, 0.12);
+}
+.iv-fictional {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #6b4a00;
+  background: #fff3c4;
+  border-radius: 99px;
+  padding: 2px 8px;
+  margin-top: 4px;
+  width: fit-content;
+}
+.iv-mirror {
+  width: 100%;
+  border-radius: 16px;
+  transform: scaleX(-1);
+  background: #0a0a0b;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+.iv-grid {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.iv-side {
+  position: sticky;
+  top: 88px;
+}
+.iv-timers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.iv-timers > div {
+  background: #f4f5f7;
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.iv-timers strong {
+  font-family: var(--font-mono);
+  font-size: 17px;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.iv-timers strong.warn {
+  color: #d97706;
+}
+.iv-answer textarea {
+  font-size: 15px;
+  line-height: 1.55;
+}
+.avatar-speaking {
+  filter: drop-shadow(0 0 10px rgba(41, 141, 255, 0.45));
+}
+.avatar-mouth {
+  animation: iv-talk 0.32s ease-in-out infinite alternate;
+  transform-origin: 60px 69px;
+}
+@keyframes iv-talk {
+  from {
+    transform: scaleY(0.4);
+  }
+  to {
+    transform: scaleY(1.2);
+  }
+}

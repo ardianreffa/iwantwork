@@ -1,0 +1,756 @@
+"use client";
+
+import type { ActionEvent } from "@openuidev/react-lang";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { AiScreenView } from "@/components/ai-screen";
+import { AppShell } from "@/components/app-shell";
+import { InterviewerAvatar } from "@/components/interviewer-avatar";
+import { useAsk } from "@/lib/ask-store";
+import { cvToPlainText, newId } from "@/lib/cv";
+import { INTERVIEWERS, type InterviewerId, type InterviewSettings, scoresOf, type Turn, useInterviews, useLiveInterview } from "@/lib/interview-store";
+import { useJobs, useTailor } from "@/lib/job-store";
+import { redact, restore } from "@/lib/pii";
+import { useApp } from "@/lib/store";
+import { useAiScreen } from "@/lib/use-ai-screen";
+import { speak, stopSpeaking, useDictation } from "@/lib/voice";
+
+export default function InterviewPage() {
+  return (
+    <AppShell>
+      <Suspense>
+        <Interview />
+      </Suspense>
+    </AppShell>
+  );
+}
+
+function useL() {
+  const lang = useApp((s) => s.lang);
+  return (en: string, id: string) => (lang === "en" ? en : id);
+}
+
+type Phase = { kind: "setup" } | { kind: "live"; id: string } | { kind: "summary"; id: string } | { kind: "view"; id: string };
+
+function Interview() {
+  const L = useL();
+  const params = useSearchParams();
+  const [phase, setPhase] = useState<Phase>({ kind: "setup" });
+  const reset = params.get("new");
+  // A NextStep "practice another interview" links here again with a new ?new= value.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset when the link is followed again
+    if (reset) setPhase({ kind: "setup" });
+  }, [reset]);
+  const hasCv = useApp((s) => !!s.cv);
+  if (!hasCv)
+    return (
+      <main className="page" style={{ maxWidth: 820 }}>
+        <h1 className="h1">{L("Interview practice", "Latihan wawancara")}</h1>
+        <p className="muted">{L("Write your CV first: the interviewer asks about it.", "Tulis CV-mu dulu: pewawancara akan bertanya tentang isinya.")}</p>
+        <Link href="/story" className="btn btn-primary">
+          {L("Tell my story", "Ceritakan pengalamanku")}
+        </Link>
+      </main>
+    );
+  if (phase.kind === "setup") return <Setup jobParam={params.get("job")} onStart={(id) => setPhase({ kind: "live", id })} onOpen={(id) => setPhase({ kind: "view", id })} />;
+  return <Room key={phase.id} id={phase.id} viewOnly={phase.kind === "view"} startInSummary={phase.kind === "summary"} onExit={() => setPhase({ kind: "setup" })} />;
+}
+
+/* ----------------------------------- W1: setup ----------------------------------- */
+
+function Setup({ jobParam, onStart, onOpen }: { jobParam: string | null; onStart: (id: string) => void; onOpen: (id: string) => void }) {
+  const L = useL();
+  const appLang = useApp((s) => s.lang);
+  const tailored = useApp((s) => s.tailored);
+  const saved = useJobs((s) => s.saved);
+  const find = useJobs((s) => s.find);
+  const sessions = useInterviews((s) => s.sessions);
+  const remove = useInterviews((s) => s.remove);
+  const add = useInterviews((s) => s.add);
+  const paramJob = jobParam ? find(jobParam) : undefined;
+  const jobs = paramJob && !saved.some((j) => j.id === paramJob.id) ? [paramJob, ...saved] : saved;
+  const [jobId, setJobId] = useState<string>(paramJob?.id ?? "");
+  const job = jobs.find((j) => j.id === jobId);
+  const forJob = tailored.find((t) => job && t.jobTitle === job.title && t.company === job.company);
+  const [cvId, setCvId] = useState<string>(forJob?.id ?? "base");
+  const [lang, setLang] = useState<"en" | "id">(appLang);
+  const [minutes, setMinutes] = useState<5 | 10>(5);
+  const [interviewer, setInterviewer] = useState<InterviewerId>("laras");
+  const [input, setInput] = useState<"voice" | "type">("type");
+  const [readAloud, setReadAloud] = useState(true);
+  const [eleven, setEleven] = useState<{ available: boolean; perSession: number }>({ available: false, perSession: 0 });
+  const [useEleven, setUseEleven] = useState(false);
+  const [camera, setCamera] = useState<"off" | "asking" | "on" | "denied">("off");
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  useEffect(() => {
+    fetch("/api/tts")
+      .then((r) => r.json())
+      .then((d) => setEleven({ available: !!d.elevenlabs, perSession: d.perSession ?? 0 }))
+      .catch(() => {});
+    return () => streamRef.current?.getTracks().forEach((t) => t.stop());
+  }, []);
+
+  async function askDevices() {
+    setCamera("asking");
+    try {
+      // Microphone permission is asked now too, so dictation does not interrupt later.
+      const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: input === "voice" });
+      s.getAudioTracks().forEach((t) => t.stop());
+      streamRef.current = s;
+      if (videoRef.current) videoRef.current.srcObject = s;
+      setCamera("on");
+    } catch {
+      setCamera("denied");
+    }
+  }
+
+  function start() {
+    const settings: InterviewSettings = {
+      jobId: job?.id ?? null,
+      jobTitle: job?.title ?? "",
+      company: job?.company ?? "",
+      cvId,
+      cvLabel: cvId === "base" ? L("Main CV", "CV utama") : `${tailored.find((t) => t.id === cvId)?.jobTitle ?? ""}`,
+      lang,
+      minutes,
+      interviewer,
+    };
+    const id = newId();
+    add({ ...settings, id, startedAt: new Date().toISOString(), endedAt: null, turns: [], summary: null, summaryMeta: null, scores: null, ttsChars: 0 });
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    sessionStorage.setItem("iwantwork-interview-options", JSON.stringify({ input, readAloud, useEleven: useEleven && eleven.available, camera: camera === "on" }));
+    onStart(id);
+  }
+
+  const seg = (on: boolean) => `chip ${on ? "on" : ""}`;
+  return (
+    <main className="page interview-page" style={{ maxWidth: 1100 }} data-testid="interview-setup">
+      <div className="mono-label">{L("step 5", "langkah 5")}</div>
+      <h1 className="h1" style={{ fontSize: 40, margin: "10px 0 4px" }}>
+        {L("Interview practice", "Latihan wawancara")}
+      </h1>
+      <p className="muted" style={{ marginBottom: 24 }}>
+        {L(
+          "A fictional AI interviewer asks about the job and your CV. Every turn is a screen the AI builds from your answer.",
+          "Pewawancara AI fiktif bertanya tentang lowongan dan CV-mu. Setiap giliran adalah layar yang disusun AI dari jawabanmu.",
+        )}
+      </p>
+      <div className="split" style={{ gridTemplateColumns: "minmax(0,1fr) 360px" }}>
+        <div className="stack gap-16">
+          <section className="card stack gap-12">
+            <h2 className="h3">{L("Job", "Lowongan")}</h2>
+            <select className="input" value={jobId} onChange={(e) => setJobId(e.target.value)} data-testid="iv-job">
+              <option value="">{L("No specific job (general interview)", "Tanpa lowongan (wawancara umum)")}</option>
+              {jobs.map((j) => (
+                <option key={j.id} value={j.id}>
+                  {j.title} · {j.company || L("company not stated", "perusahaan tidak disebut")}
+                </option>
+              ))}
+            </select>
+            {!jobs.length && <p className="small muted">{L("Save jobs on the Jobs page to practise for them.", "Simpan lowongan di halaman Lowongan untuk berlatih khusus.")}</p>}
+            <h2 className="h3">{L("CV to use", "CV yang dipakai")}</h2>
+            <div className="row gap-8 wrap">
+              <button type="button" className={seg(cvId === "base")} onClick={() => setCvId("base")}>
+                {L("Main CV", "CV utama")}
+              </button>
+              {tailored.map((t) => (
+                <button key={t.id} type="button" className={seg(cvId === t.id)} onClick={() => setCvId(t.id)}>
+                  {L("Tailored", "Khusus")}: {t.jobTitle}
+                </button>
+              ))}
+            </div>
+            <div className="row gap-24 wrap">
+              <div className="stack gap-8">
+                <h2 className="h3">{L("Language", "Bahasa")}</h2>
+                <div className="row gap-8">
+                  <button type="button" className={seg(lang === "en")} onClick={() => setLang("en")} data-testid="iv-lang-en">
+                    English
+                  </button>
+                  <button type="button" className={seg(lang === "id")} onClick={() => setLang("id")} data-testid="iv-lang-id">
+                    Bahasa Indonesia
+                  </button>
+                </div>
+              </div>
+              <div className="stack gap-8">
+                <h2 className="h3">{L("Length", "Durasi")}</h2>
+                <div className="row gap-8">
+                  {([5, 10] as const).map((m) => (
+                    <button key={m} type="button" className={seg(minutes === m)} onClick={() => setMinutes(m)}>
+                      {m} {L("minutes", "menit")}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="card stack gap-12">
+            <h2 className="h3">{L("Interviewer", "Pewawancara")}</h2>
+            <div className="row gap-12">
+              {(Object.keys(INTERVIEWERS) as InterviewerId[]).map((id) => (
+                <button key={id} type="button" className={`iv-person ${interviewer === id ? "on" : ""}`} onClick={() => setInterviewer(id)} data-interviewer={id}>
+                  <InterviewerAvatar id={id} size={72} />
+                  <span className="stack" style={{ textAlign: "left" }}>
+                    <strong>{INTERVIEWERS[id].name}</strong>
+                    <span className="small muted">{INTERVIEWERS[id].role[appLang]}</span>
+                    <span className="iv-fictional">{L("AI interviewer (fictional)", "Pewawancara AI (fiktif)")}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="card stack gap-12">
+            <h2 className="h3">{L("How you answer", "Cara menjawab")}</h2>
+            <div className="row gap-8">
+              <button type="button" className={seg(input === "type")} onClick={() => setInput("type")} data-testid="iv-type">
+                {L("Type", "Ketik")}
+              </button>
+              <button type="button" className={seg(input === "voice")} onClick={() => setInput("voice")} data-testid="iv-voice">
+                {L("Speak (dictation)", "Bicara (dikte)")}
+              </button>
+            </div>
+            {input === "voice" && (
+              <p className="notice small">
+                {L(
+                  "Dictation uses Chrome's speech recognition, which sends your audio to Google to turn it into text. You can correct the text before sending, or switch to typing at any time.",
+                  "Dikte memakai pengenalan suara Chrome, yang mengirim suaramu ke Google untuk diubah menjadi teks. Teksnya bisa kamu koreksi sebelum dikirim, atau ganti ke mengetik kapan saja.",
+                )}
+              </p>
+            )}
+            <label className="row gap-8 small">
+              <input type="checkbox" checked={readAloud} onChange={(e) => setReadAloud(e.target.checked)} data-testid="iv-read-aloud" />
+              {L("Read the questions aloud (your browser's voice, free)", "Bacakan pertanyaan (suara bawaan browser, gratis)")}
+            </label>
+            {eleven.available && readAloud && (
+              <label className="row gap-8 small">
+                <input type="checkbox" checked={useEleven} onChange={(e) => setUseEleven(e.target.checked)} />
+                {L(
+                  `Use the ElevenLabs voice (uses your ElevenLabs credits; at most ${eleven.perSession} characters per session, about ${minutes === 5 ? "1,500–1,900" : "3,000–3,600"} expected; past the limit the browser voice takes over)`,
+                  `Pakai suara ElevenLabs (memakai kredit ElevenLabs-mu; paling banyak ${eleven.perSession} karakter per sesi, perkiraan sekitar ${minutes === 5 ? "1.500–1.900" : "3.000–3.600"}; lewat batas itu suara browser yang dipakai)`,
+                )}
+              </label>
+            )}
+          </section>
+        </div>
+
+        <aside className="stack gap-16">
+          <section className="card stack gap-12">
+            <h2 className="h3">{L("Camera mirror (optional)", "Cermin kamera (opsional)")}</h2>
+            <p className="small muted">
+              {L(
+                "See yourself while you answer, like in a video interview. Your camera stays on your laptop and is not uploaded or recorded.",
+                "Lihat dirimu saat menjawab, seperti wawancara video. Kameramu tetap di laptopmu dan tidak diunggah atau direkam.",
+              )}
+            </p>
+            <video ref={videoRef} autoPlay muted playsInline className="iv-mirror" style={{ display: camera === "on" ? "block" : "none" }} />
+            {camera !== "on" && (
+              <button type="button" className="btn btn-ghost" onClick={askDevices} disabled={camera === "asking"} data-testid="iv-camera">
+                {input === "voice" ? L("Allow camera & microphone", "Izinkan kamera & mikrofon") : L("Allow camera", "Izinkan kamera")}
+              </button>
+            )}
+            {camera === "denied" && <p className="small notice-danger">{L("No access. You can practise without the camera.", "Tidak ada akses. Kamu tetap bisa berlatih tanpa kamera.")}</p>}
+          </section>
+          <button type="button" className="btn btn-primary" onClick={start} data-testid="iv-start">
+            {L("Start interview", "Mulai wawancara")} →
+          </button>
+          <p className="small muted">{L("Laptop only. Practice history stays in this browser.", "Hanya untuk laptop. Riwayat latihan tersimpan di browser ini.")}</p>
+        </aside>
+      </div>
+
+      {sessions.length > 0 && (
+        <section className="stack gap-8" style={{ marginTop: 32 }} data-testid="iv-history">
+          <h2 className="h3">{L("Past practice", "Riwayat latihan")}</h2>
+          {sessions.map((s) => (
+            <div key={s.id} className="card row gap-12" style={{ padding: "12px 16px", alignItems: "center" }} data-session={s.id}>
+              <InterviewerAvatar id={s.interviewer} size={36} />
+              <div className="grow">
+                <div>{s.jobTitle || L("General interview", "Wawancara umum")}</div>
+                <div className="small muted">
+                  {new Date(s.startedAt).toLocaleString(appLang === "en" ? "en-GB" : "id-ID", { dateStyle: "medium", timeStyle: "short" })} · {s.turns.filter((t) => t.answer).length} {L("answers", "jawaban")} · {s.lang.toUpperCase()}
+                </div>
+              </div>
+              {s.scores && (
+                <span className="mono" title={L("AI assessment", "Penilaian AI")}>
+                  {s.scores.overall}/100
+                </span>
+              )}
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => onOpen(s.id)} data-open-session>
+                {L("Open", "Buka")}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  if (confirm(L("Delete this practice session?", "Hapus sesi latihan ini?"))) remove(s.id);
+                }}
+                data-delete-session
+              >
+                {L("Delete", "Hapus")}
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
+    </main>
+  );
+}
+
+/* ------------------------------ W2 + W3: the interview room ------------------------------ */
+
+const mmss = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, Math.floor(s) % 60)).padStart(2, "0")}`;
+const unquote = (s: string) => {
+  try {
+    return JSON.parse(s) as string;
+  } catch {
+    return s.slice(1, -1);
+  }
+};
+
+function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: boolean; startInSummary: boolean; onExit: () => void }) {
+  const L = useL();
+  const router = useRouter();
+  const session = useInterviews((s) => s.sessions.find((x) => x.id === id));
+  const update = useInterviews((s) => s.update);
+  const profile = useApp((s) => s.profile);
+  const baseCv = useApp((s) => s.cv);
+  const tailored = useApp((s) => s.tailored);
+  const setCv = useApp((s) => s.setCv);
+  const addUserText = useApp((s) => s.addUserText);
+  const find = useJobs((s) => s.find);
+  const live = useLiveInterview();
+  const tailor = useTailor();
+  const turnAi = useAiScreen();
+  const summaryAi = useAiScreen(session?.summary ?? "", session?.summaryMeta ?? null);
+  const cvAi = useAiScreen();
+  const options = useMemo(() => {
+    try {
+      return JSON.parse(sessionStorage.getItem("iwantwork-interview-options") || "{}") as { input?: "voice" | "type"; readAloud?: boolean; useEleven?: boolean; camera?: boolean };
+    } catch {
+      return {};
+    }
+  }, []);
+  const [stage, setStage] = useState<"interview" | "summary" | "retry">(viewOnly || startInSummary || session?.summary ? "summary" : "interview");
+  const [answer, setAnswer] = useState("");
+  const [now, setNow] = useState(() => Date.now());
+  const [askedAt, setAskedAt] = useState(() => Date.now());
+  const [speaking, setSpeaking] = useState(false);
+  const [mode, setMode] = useState<"voice" | "type">(options.input ?? "type");
+  const [retryProgram, setRetryProgram] = useState<string | null>(null);
+  const [viewTurn, setViewTurn] = useState<number | null>(null);
+  const endsAt = useMemo(() => (session ? new Date(session.startedAt).getTime() + session.minutes * 60000 : 0), [session?.startedAt, session?.minutes]); // eslint-disable-line react-hooks/exhaustive-deps
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const started = useRef(false);
+  const finishing = useRef(false);
+  const lang = session?.lang ?? "en";
+  const who = session ? INTERVIEWERS[session.interviewer] : INTERVIEWERS.laras;
+  const dictation = useDictation(lang, (t) => setAnswer((a) => `${a}${a && !a.endsWith(" ") ? " " : ""}${t}`));
+
+  const cvId = session?.cvId ?? "base";
+  const cv = useMemo(() => (cvId !== "base" ? (tailored.find((t) => t.id === cvId)?.cv ?? baseCv) : baseCv), [cvId, tailored, baseCv]);
+  const job = session?.jobId ? find(session.jobId) : undefined;
+
+  const baseBody = useCallback(
+    (turns: Turn[]) => ({
+      lang,
+      job: job ? { title: job.title, company: job.company, description: redact(job.description.slice(0, 3000), profile) } : null,
+      cv: cv ? redact(cvToPlainText(cv), profile) : "",
+      interviewer: { name: who.name, role: who.role.en },
+      history: turns.filter((t) => t.question).map((t) => ({ question: redact(t.question, profile), kind: t.kind, answer: redact(t.answer, profile) })),
+    }),
+    [lang, job, cv, who, profile],
+  );
+
+  // The honesty check accepts the user's own words: their CV and what they said in this interview.
+  const answersKey = session?.turns.map((t) => t.answer).join("\u0001") ?? "";
+  useEffect(() => {
+    if (!session) return;
+    useTailor.getState().setExtra([cv ? cvToPlainText(cv) : "", ...session.turns.map((t) => t.answer)].filter(Boolean));
+    return () => useTailor.getState().setExtra([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- when the answers change
+  }, [answersKey, cv]);
+
+  // live clock
+  useEffect(() => {
+    if (stage === "summary") return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [stage, viewOnly]);
+
+  // camera mirror (local only)
+  useEffect(() => {
+    if (!options.camera || viewOnly) return;
+    let stream: MediaStream | null = null;
+    navigator.mediaDevices
+      ?.getUserMedia({ video: true })
+      .then((s) => {
+        stream = s;
+        if (videoRef.current) videoRef.current.srcObject = s;
+      })
+      .catch(() => {});
+    return () => stream?.getTracks().forEach((t) => t.stop());
+  }, [options.camera, viewOnly]);
+
+  // The AI question cards say what is being asked; Practice again uses the summary button.
+  useEffect(() => {
+    live.setActive(!viewOnly);
+    live.setCurrent(null);
+    return () => {
+      live.setActive(false);
+      live.setCurrent(null);
+      live.setPracticeAgain(null);
+      stopSpeaking();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per room
+  }, []);
+
+  const runTurn = useCallback(
+    async (turns: Turn[], mode: "next" | "retry") => {
+      if (!session) return;
+      const remainingSec = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
+      const res = await turnAi.run(
+        { task: "interview-turn", mode, remainingSec, ...baseBody(turns) },
+        turns.length ? L("Feedback and next question", "Masukan dan pertanyaan berikutnya") : L("Start the interview", "Mulai wawancara"),
+      );
+      if (!res) return;
+      // the question card may already have said what it asks
+      const c = useLiveInterview.getState().current;
+      const q = c && !c.closing ? c : null;
+      update(session.id, (s) => ({ ...s, turns: [...turns, { program: res.program, meta: res.meta, question: q?.question ?? "", kind: q?.kind ?? "behavioral", answer: "", retry: mode === "retry" }] }));
+    },
+    [session, endsAt, turnAi, baseBody, update, L],
+  );
+
+  const finish = useCallback(
+    async (reason: "time" | "ended") => {
+      if (!session || finishing.current) return;
+      finishing.current = true;
+      dictation.stop();
+      stopSpeaking();
+      // keep an answer that was typed but not sent yet
+      let turns = session.turns;
+      const last = turns[turns.length - 1];
+      if (answer.trim() && last && last.question && !last.answer) {
+        turns = [...turns.slice(0, -1), { ...last, answer: answer.trim() }];
+        setAnswer("");
+      }
+      turns = turns.filter((t) => t.question && t.answer.trim());
+      update(session.id, (s) => ({ ...s, turns: s.turns.map((t, i) => (i === s.turns.length - 1 && t.question && !t.answer && answer.trim() ? { ...t, answer: answer.trim() } : t)), endedAt: new Date().toISOString() }));
+      setStage("summary");
+      if (!turns.length) return;
+      const res = await summaryAi.run({ task: "interview-summary", reason, ...baseBody(turns) }, L("Interview summary", "Ringkasan wawancara"));
+      if (res) update(session.id, (s) => ({ ...s, summary: res.program, summaryMeta: res.meta, scores: scoresOf(res.program) }));
+    },
+    [session, answer, dictation, update, summaryAi, baseBody, L],
+  );
+
+  // first question
+  useEffect(() => {
+    if (viewOnly || started.current || !session || session.turns.length || stage !== "interview") return;
+    // A timer so React's dev double-mount cancels the first one; the flag is set when it runs.
+    const t = setTimeout(() => {
+      if (started.current) return;
+      started.current = true;
+      void runTurn([], "next");
+    }, 0);
+    return () => clearTimeout(t);
+  }, [viewOnly, session, stage, runTurn]);
+
+  // when a question card has rendered: remember it, read it aloud, start the answer timer
+  const current = live.current;
+  useEffect(() => {
+    if (!current || !session || (viewOnly && stage !== "retry")) return;
+    const lastTurn = useInterviews.getState().sessions.find((x) => x.id === session.id)?.turns.at(-1);
+    if (stage === "interview" && lastTurn && !lastTurn.question && !lastTurn.answer && !turnAi.streaming && !current.closing) {
+      update(session.id, (s) => ({ ...s, turns: s.turns.map((t, i) => (i === s.turns.length - 1 ? { ...t, question: current.question, kind: current.kind } : t)) }));
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the answer timer starts with a new question
+    setAskedAt(Date.now());
+    const program = stage === "retry" ? (retryProgram ?? "") : (lastTurn?.program ?? "");
+    const said = [...program.matchAll(/InterviewTransition\(\s*("(?:[^"\\]|\\.)*")/g)].map((m) => unquote(m[1]));
+    const text = restore([...said, current.closing ? "" : current.question].filter(Boolean).join(" "), profile);
+    if (current.closing && stage === "interview") {
+      // the AI closed the interview (time up): read the goodbye, then the summary
+      void (async () => {
+        if (options.readAloud) await speak(text, { lang, gender: who.gender, eleven: null });
+        void finish("time");
+      })();
+      return;
+    }
+    if (!options.readAloud) return;
+    setSpeaking(true);
+    void speak(text, { lang, gender: who.gender, eleven: options.useEleven ? { session: session.id } : null }).then((chars) => {
+      setSpeaking(false);
+      if (chars) update(session.id, (s) => ({ ...s, ttsChars: s.ttsChars + chars }));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per question
+  }, [current]);
+
+  const remaining = Math.round((endsAt - now) / 1000);
+  // time is up: close politely (after the AI finishes what it is writing)
+  useEffect(() => {
+    if (!(stage === "interview" && !viewOnly && remaining <= 0 && !turnAi.streaming && session?.turns.length)) return;
+    const t = setTimeout(() => void finish("time"), 0);
+    return () => clearTimeout(t);
+  }, [remaining, stage, viewOnly, turnAi.streaming, session?.turns.length, finish]);
+
+  async function send() {
+    if (!session || !answer.trim() || turnAi.streaming) return;
+    dictation.stop();
+    stopSpeaking();
+    const text = answer.trim();
+    setAnswer("");
+    if (stage === "retry") {
+      const q = live.current?.question ?? "";
+      const earlier = session.turns.filter((t) => t.question === q);
+      const turns: Turn[] = [...earlier, { program: retryProgram ?? "", meta: null, question: q, kind: live.current?.kind ?? "behavioral", answer: text, retry: true }];
+      live.setCurrent(null);
+      const res = await turnAi.run({ task: "interview-turn", mode: "retry", remainingSec: 600, ...baseBody(turns) }, L("Feedback on my new answer", "Masukan untuk jawaban baruku"));
+      if (res) update(session.id, (s) => ({ ...s, turns: [...s.turns, { program: res.program, meta: res.meta, question: q, kind: "behavioral", answer: text, retry: true }] }));
+      return;
+    }
+    const turns = session.turns.map((t, i) => (i === session.turns.length - 1 ? { ...t, answer: text } : t));
+    update(session.id, (s) => ({ ...s, turns }));
+    live.setCurrent(null);
+    await runTurn(turns, "next");
+  }
+
+  // Practice again (from the summary): ask the weakest question again, without an AI call.
+  useEffect(() => {
+    if (viewOnly && !session?.summary) return;
+    live.setPracticeAgain((question: string) => {
+      live.setActive(true);
+      live.setCurrent(null);
+      setRetryProgram(`root = Col([InterviewQuestionCard(${JSON.stringify(question)}, "behavioral", 90, "", ${JSON.stringify(L("Practice again — your weakest answer", "Latih lagi — jawaban terlemahmu"))})])`);
+      turnAi.reset();
+      setStage("retry");
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- set once
+  }, [session?.summary]);
+
+  // Buttons in the summary screen
+  async function onSummaryAction(e: ActionEvent) {
+    if (e.type === "open_url") {
+      const url = String((e.params as { url?: string })?.url ?? "");
+      if (/^https?:\/\//.test(url)) window.open(url, "_blank", "noopener");
+      return;
+    }
+    const msg = String((e.params as { context?: string })?.context ?? e.humanFriendlyMessage ?? "");
+    if (/ADD_EXAMPLE_TO_CV/.test(msg) || /add this example|contoh ini ke cv/i.test(msg)) {
+      if (!session || !baseCv) return;
+      const answered = session.turns.filter((t) => t.answer.trim());
+      tailor.start(`interview:${session.id}`, baseCv);
+      await cvAi.run(
+        {
+          task: "interview-cv",
+          ...baseBody(answered),
+          experiences: baseCv.experiences.map((x) => redact([x.role, x.organization].filter(Boolean).join(" — "), profile)),
+          activities: baseCv.extras.filter((x) => x.kind !== "other").flatMap((x) => x.items).map((i) => redact(i, profile)),
+        },
+        L("Add an example from my interview to my CV", "Tambahkan contoh dari wawancaraku ke CV"),
+      );
+      return;
+    }
+    if (msg) useAsk.getState().show(msg);
+  }
+
+  function saveToCv() {
+    if (!tailor.cv || !session) return;
+    setCv(tailor.cv);
+    // the answers are the user's own words: they become sources for the honesty check
+    for (const t of session.turns) if (t.answer.trim()) addUserText(t.answer.trim());
+    tailor.start(`interview:${session.id}:saved:${Date.now()}`, tailor.cv);
+  }
+
+  if (!session)
+    return (
+      <main className="page">
+        <p>{L("This session was deleted.", "Sesi ini sudah dihapus.")}</p>
+        <button type="button" className="btn btn-ghost" onClick={onExit}>
+          ← {L("Back", "Kembali")}
+        </button>
+      </main>
+    );
+
+  const lastTurn = session.turns[session.turns.length - 1];
+  const shownTurn = viewTurn !== null ? session.turns[viewTurn] : lastTurn;
+  const answerSecs = Math.round((now - askedAt) / 1000);
+  const canAnswer = !!live.current && !live.current.closing && !turnAi.streaming && (stage === "retry" || (stage === "interview" && !!lastTurn?.question && !lastTurn.answer));
+  const answered = session.turns.filter((t) => t.answer.trim());
+
+  return (
+    <main className="page interview-room" style={{ maxWidth: 1280 }} data-testid="interview-room" data-stage={stage}>
+      <div className="iv-grid">
+        <aside className="iv-side stack gap-12">
+          <div className="iv-person on" style={{ cursor: "default" }}>
+            <InterviewerAvatar id={session.interviewer} size={88} speaking={speaking} />
+            <span className="stack">
+              <strong>{who.name}</strong>
+              <span className="small muted">{who.role[lang]}</span>
+              <span className="iv-fictional">{L("AI interviewer (fictional)", "Pewawancara AI (fiktif)")}</span>
+            </span>
+          </div>
+          <div className="small muted">
+            {session.jobTitle ? `${session.jobTitle}${session.company ? " · " + session.company : ""}` : L("General interview", "Wawancara umum")}
+            <br />
+            CV: {session.cvLabel} · {session.lang.toUpperCase()} · {session.minutes} {L("min", "mnt")}
+          </div>
+          {stage !== "summary" && !viewOnly && (
+            <div className="iv-timers">
+              <div data-testid="iv-total">
+                <span className="small muted">{L("Interview time left", "Sisa waktu wawancara")}</span>
+                <strong className={remaining < 60 ? "warn" : ""}>{stage === "retry" ? "—" : mmss(remaining)}</strong>
+              </div>
+              <div data-testid="iv-answer-timer">
+                <span className="small muted">{L("This answer", "Jawaban ini")}</span>
+                <strong className={live.current && answerSecs > live.current.seconds ? "warn" : ""}>
+                  {live.current ? `${mmss(answerSecs)} / ${mmss(live.current.seconds)}` : "—"}
+                </strong>
+              </div>
+            </div>
+          )}
+          {options.camera && !viewOnly && stage !== "summary" && <video ref={videoRef} autoPlay muted playsInline className="iv-mirror" />}
+          {options.camera && !viewOnly && stage !== "summary" && <p className="small muted">{L("Mirror only: not uploaded or recorded.", "Hanya cermin: tidak diunggah atau direkam.")}</p>}
+          {stage === "interview" && !viewOnly && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => void finish("ended")} disabled={!answered.length && !answer.trim()} data-testid="iv-end">
+              {L("End interview and get my report", "Akhiri wawancara dan lihat rapor")}
+            </button>
+          )}
+          {stage === "retry" && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStage("summary")} data-testid="iv-back-summary">
+              ← {L("Back to the summary", "Kembali ke ringkasan")}
+            </button>
+          )}
+          <button type="button" className="link-btn small" onClick={onExit} style={{ textAlign: "left" }}>
+            ← {L("All practice sessions", "Semua sesi latihan")}
+          </button>
+        </aside>
+
+        <section className="stack gap-16">
+          {stage === "interview" && (
+            <>
+              {session.turns.length > 1 && (
+                <div className="row gap-8 small muted wrap">
+                  {L("Turns", "Giliran")}:
+                  {session.turns.map((t, i) => (
+                    <button key={i} type="button" className={`chip ${(viewTurn ?? session.turns.length - 1) === i ? "on" : ""}`} onClick={() => setViewTurn(i === session.turns.length - 1 ? null : i)}>
+                      {i + 1}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <AiScreenView
+                program={viewTurn !== null ? (shownTurn?.program ?? "") : turnAi.streaming || !lastTurn ? turnAi.program : lastTurn.program}
+                streaming={viewTurn === null && turnAi.streaming}
+                error={turnAi.error}
+                meta={viewTurn !== null ? (shownTurn?.meta ?? null) : turnAi.streaming || !lastTurn ? turnAi.meta : lastTurn.meta}
+                testid="iv-screen"
+              />
+            </>
+          )}
+          {stage === "retry" && (
+            <>
+              <AiScreenView program={turnAi.streaming || turnAi.program ? turnAi.program : (retryProgram ?? "")} streaming={turnAi.streaming} error={turnAi.error} meta={turnAi.program ? turnAi.meta : null} testid="iv-screen" />
+              {turnAi.program && !turnAi.streaming && <AiScreenView program={retryProgram ?? ""} streaming={false} meta={null} />}
+            </>
+          )}
+
+          {(stage === "retry" || (stage === "interview" && !viewOnly)) && viewTurn === null && (
+            <div className="card stack gap-8 iv-answer" data-testid="iv-answer-box">
+              <div className="row gap-8" style={{ alignItems: "center" }}>
+                <strong className="grow">{L("Your answer", "Jawabanmu")}</strong>
+                <button type="button" className={`chip ${mode === "type" ? "on" : ""}`} onClick={() => (dictation.stop(), setMode("type"))}>
+                  {L("Type", "Ketik")}
+                </button>
+                {dictation.supported && (
+                  <button type="button" className={`chip ${mode === "voice" ? "on" : ""}`} onClick={() => setMode("voice")}>
+                    {L("Speak", "Bicara")}
+                  </button>
+                )}
+              </div>
+              {mode === "voice" && (
+                <div className="row gap-8 small" style={{ alignItems: "center" }}>
+                  <button type="button" className={`btn btn-sm ${dictation.listening ? "btn-primary" : "btn-ghost"}`} onClick={() => (dictation.listening ? dictation.stop() : dictation.start())} disabled={!canAnswer} data-testid="iv-mic">
+                    {dictation.listening ? L("● Listening — stop", "● Mendengarkan — berhenti") : L("🎙 Start speaking", "🎙 Mulai bicara")}
+                  </button>
+                  <span className="muted">{L("Audio goes to Google for speech-to-text. Correct the text below before sending.", "Suara dikirim ke Google untuk diubah jadi teks. Koreksi teks di bawah sebelum dikirim.")}</span>
+                </div>
+              )}
+              {dictation.error && <p className="small notice-danger">{L("Dictation stopped", "Dikte berhenti")}: {dictation.error}. {L("You can type instead.", "Kamu bisa mengetik.")}</p>}
+              <textarea
+                className="input"
+                rows={5}
+                value={answer + (dictation.interim ? (answer ? " " : "") + dictation.interim : "")}
+                onChange={(e) => setAnswer(e.target.value)}
+                placeholder={canAnswer ? L("Answer as you would in the real interview…", "Jawab seperti di wawancara sungguhan…") : L("Wait for the question…", "Tunggu pertanyaannya…")}
+                disabled={!canAnswer}
+                data-testid="iv-answer"
+              />
+              <div className="row gap-8" style={{ alignItems: "center" }}>
+                <span className="small muted grow">{L("Tip: situation → what you did → result.", "Tips: situasi → yang kamu lakukan → hasilnya.")}</span>
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => void send()} disabled={!canAnswer || !answer.trim()} data-testid="iv-send">
+                  {L("Send answer", "Kirim jawaban")}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {stage === "summary" && (
+            <>
+              <AiScreenView program={summaryAi.program || session.summary || ""} streaming={summaryAi.streaming} error={summaryAi.error} meta={summaryAi.meta ?? session.summaryMeta} onAction={(e) => void onSummaryAction(e)} testid="iv-summary" />
+              {!summaryAi.streaming && !session.summary && !summaryAi.program && !answered.length && (
+                <p className="muted">{L("No answers were given, so there is no report.", "Belum ada jawaban, jadi tidak ada rapor.")}</p>
+              )}
+              {(cvAi.program || cvAi.streaming) && (
+                <AiScreenView program={cvAi.program} streaming={cvAi.streaming} error={cvAi.error} meta={cvAi.meta} testid="iv-cv-suggestions" />
+              )}
+              {tailor.jobId === `interview:${session.id}` && tailor.added.length > 0 && (
+                <div className="card stack gap-8" data-testid="iv-cv-changes">
+                  <strong>{L("Changes for your main CV", "Perubahan untuk CV utamamu")}</strong>
+                  {tailor.added.map((a) => (
+                    <div key={a.id} className="row gap-8 small">
+                      <span className="grow">{a.text}</span>
+                      <button type="button" className="icon-btn" aria-label="×" onClick={() => tailor.remove(a.id)}>
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                  <button type="button" className="btn btn-primary btn-sm" onClick={saveToCv} data-testid="iv-save-cv">
+                    {L("Save to my CV", "Simpan ke CV-ku")}
+                  </button>
+                </div>
+              )}
+              {answered.length > 0 && (
+                <details className="card" data-testid="iv-transcript">
+                  <summary>{L("Transcript and feedback per answer", "Transkrip dan masukan per jawaban")}</summary>
+                  <div className="stack gap-12" style={{ marginTop: 12 }}>
+                    {session.turns.map((t, i) => (
+                      <div key={i} className="stack gap-8">
+                        <AiScreenView program={t.program} streaming={false} meta={t.meta} />
+                        {t.answer && (
+                          <div className="small" style={{ background: "#f4f5f7", borderRadius: 12, padding: 12 }}>
+                            <strong>{L("You", "Kamu")}:</strong> {t.answer}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              )}
+              <div className="row gap-8">
+                <button type="button" className="btn btn-ghost" onClick={() => router.push(`/interview?new=${Date.now()}${session.jobId ? `&job=${session.jobId}` : ""}`)}>
+                  {L("Practise again with new questions", "Latihan lagi dengan pertanyaan baru")}
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}
