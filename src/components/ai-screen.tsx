@@ -157,7 +157,9 @@ export function BuiltWith({ program, streaming, meta, errors }: { program: strin
             <dd data-built="source">
               {meta?.fromCache
                 ? L(`saved copy from this browser (${meta.cachedAt ? new Date(meta.cachedAt).toLocaleString("en-GB") : ""}) — no AI call`, `salinan tersimpan di browser ini (${meta.cachedAt ? new Date(meta.cachedAt).toLocaleString("id-ID") : ""}) — tanpa panggilan AI`)
-                : L("new, made by the AI just now", "baru, dibuat AI barusan")}
+                : meta?.technical
+                  ? L("not built (the AI refused, see below)", "tidak dibuat (AI menolak, lihat di bawah)")
+                  : L("new, made by the AI just now", "baru, dibuat AI barusan")}
             </dd>
             {meta?.tried?.length ? (
               <>

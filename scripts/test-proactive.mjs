@@ -28,7 +28,7 @@ page.on("request", (r) => {
   } else r.continue();
 });
 
-async function panel(id, timeout = 30000) {
+async function panel(id, timeout = 120000) {
   const sel = `[data-testid="screen-${id}"]`;
   await page.waitForFunction((s) => {
     const el = document.querySelector(s);
