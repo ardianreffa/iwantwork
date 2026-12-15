@@ -4,7 +4,9 @@
  */
 import { redactContactPatterns } from "@/lib/pii";
 
-export type AiTask = "cv-draft" | "cv-rewrite" | "job-match" | "keyword-help";
+export type AiTask = "cv-draft" | "cv-rewrite" | "job-match" | "keyword-help" | "ask";
+export type AskPage = "story" | "edit" | "design" | "jobs" | "job-detail" | "today";
+const PAGES: AskPage[] = ["story", "edit", "design", "jobs", "job-detail", "today"];
 export type AiLang = "id" | "en";
 
 const LANGUAGE = { id: "Bahasa Indonesia", en: "English" };
@@ -17,14 +19,15 @@ export type TaskInput =
   | {
       task: "job-match";
       lang: AiLang;
-      job: { title: string; company: string; location: string; description: string };
+      job: { id: string; title: string; company: string; location: string; description: string };
       score: number;
       status: "complete" | "incomplete" | "red_flags";
       have: string[];
       missing: string[];
       context: string;
     }
-  | { task: "keyword-help"; lang: AiLang; keyword: string; jobTitle: string; context: string; experiences: string[]; activities: string[] };
+  | { task: "keyword-help"; lang: AiLang; keyword: string; jobTitle: string; context: string; experiences: string[]; activities: string[] }
+  | { task: "ask"; lang: AiLang; page: AskPage; question: string; data: string; history: { q: string; components: string[] }[] };
 
 /** Validates the request body; returns an error message or the parsed input. */
 export function parseTaskInput(body: unknown): TaskInput | string {
@@ -51,6 +54,7 @@ export function parseTaskInput(body: unknown): TaskInput | string {
       task: "job-match",
       lang,
       job: {
+        id: typeof j.id === "string" ? j.id.slice(0, 80) : "",
         title,
         company: typeof j.company === "string" ? j.company.slice(0, 120) : "",
         location: typeof j.location === "string" ? j.location.slice(0, 120) : "",
@@ -76,14 +80,67 @@ export function parseTaskInput(body: unknown): TaskInput | string {
       activities: list(b.activities, 12),
     };
   }
+  if (b.task === "ask") {
+    const question = str(b.question, 1500);
+    if (!question) return "question wajib diisi (maks 1500 karakter)";
+    const page = PAGES.includes(b.page as AskPage) ? (b.page as AskPage) : "today";
+    // The browser's data, already anonymised there; capped so one request stays small.
+    const data = JSON.stringify(b.data ?? {}).slice(0, 16000);
+    const history = (Array.isArray(b.history) ? b.history : []).slice(-3).map((h) => {
+      const x = (h ?? {}) as Record<string, unknown>;
+      return { q: typeof x.q === "string" ? x.q.slice(0, 300) : "", components: list(x.components, 12) };
+    });
+    return { task: "ask", lang, page, question, data, history };
+  }
   return "task tidak dikenal";
 }
 
 // User text goes inside a fenced block; closing fences inside it are neutralised.
 const fence = (s: string) => '"""\n' + redactContactPatterns(s).replace(/"""/g, "''") + '\n"""';
 
+const PAGE_NAMES: Record<AskPage, string> = {
+  story: "Story (writing the first CV draft)",
+  edit: "Edit CV",
+  design: "Design & PDF",
+  jobs: "Job search",
+  "job-detail": "One job vacancy (DATA.currentJob)",
+  today: "Today (daily overview)",
+};
+
 export function buildPrompt(input: TaskInput): string {
   const language = `UI language: ${LANGUAGE[input.lang]}. Write every visible word in ${LANGUAGE[input.lang]}.`;
+
+  if (input.task === "ask") {
+    const notStated = input.lang === "en" ? "not stated" : "tidak disebut";
+    return [
+      language,
+      "MODE: Ask iwantwork. Answer with ONE screen (root = Col([...])) that you compose from the component library. Never answer with plain chat text only.",
+      `PAGE the user is on: ${PAGE_NAMES[input.page]}.`,
+      "Choose the components that fit this question best, and combine several when useful:",
+      "- find or search jobs → call the searchJobs tool once, then JobList with the best 3-6 ids from its result (+ HonestNote 'source' naming the job sites). If it returns no jobs, say so with HonestNote 'missing'.",
+      "- saved jobs, recommended jobs → JobList (ids from DATA).",
+      "- compare jobs → JobCompare with 2-3 ids (+ a short verdict).",
+      "- why is my match score low / what am I missing → SkillRadar and GapList for DATA.currentJob (or the job named), with JobMatchCard if a score is in DATA.",
+      "- write a message, email or cover letter to apply → ApplicationPack for that job.",
+      "- prepare for an interview → InterviewPrepCard (3-5 PrepTopic from the vacancy text).",
+      "- practice an interview question → Card with the question (Title + Text), then Form([TextArea(...), Button('Check my answer' / 'Periksa jawabanku', @ToAssistant('<the question>'))]); the app sends the typed answer with the click.",
+      "- the user sent an interview answer → InterviewReportCard (scores are your assessment).",
+      "- progress, what to do next, an overview → StatTile items in a Row (values from DATA counts), ProgressCard, NextSteps, and JobList when there are saved jobs.",
+      "- compare CV versions → CvVersionCompare.",
+      "- the user lacks a skill → SkillGapAdvice + NextSteps. A CV sentence for a keyword → KeywordSuggestion only with real evidence in DATA.cv; otherwise SkillGapAdvice.",
+      "- anything else about CVs, jobs or interviews → the most fitting mix; use HonestNote when data is missing or when your answer is a judgement.",
+      "End the screen with NextSteps (2-3 steps). Each step's prompt is a full, self-contained request in the UI language. Use href instead of prompt to send the user to an app page (/story, /edit, /design, /jobs, /today).",
+      `Facts about companies, salaries, locations and vacancies come ONLY from DATA or searchJobs results; if missing write "${notStated}". Never invent jobs or job ids. Counts and scores only from DATA.`,
+      "Text for a CV or an application uses only facts from DATA.cv and the vacancy; personal data appears as tokens ([NAMA], [HP], [EMAIL], [ALAMAT]) and may be used as tokens; never guess them.",
+      "DATA (from the user's browser; personal data replaced by tokens; nothing is stored on the server):",
+      fence(input.data),
+      ...(input.history.length
+        ? ["RECENT SCREENS (oldest first):", ...input.history.map((h) => `- "${h.q.replace(/"/g, "'")}" → ${h.components.join(", ") || "-"}`)]
+        : []),
+      "QUESTION:",
+      fence(input.question),
+    ].join("\n");
+  }
 
   if (input.task === "cv-draft") {
     return [
@@ -108,10 +165,11 @@ export function buildPrompt(input: TaskInput): string {
     const q = JSON.stringify;
     return [
       language,
-      "TASK: Show how well the user's CV fits ONE job vacancy.",
-      `Answer with exactly: root = Col([JobMatchCard(${q(input.job.title)}, ${q(input.job.company)}, ${input.score}, [missing keywords], "${input.status}", ${q(input.job.location)}), SkillRadar(...)]) and nothing else.`,
-      `- matchScore MUST be ${input.score} and status MUST be "${input.status}" (both computed by the app; do not change them).`,
-      `- missingKeywords: use these, in this order, at most 8: ${q(input.missing)}. If the list is empty, you may add up to 3 short skills the vacancy clearly asks for that the CV does not show.`,
+      "TASK: Show how well the user's CV fits ONE job vacancy, and what to do next.",
+      `Answer with exactly: root = Col([JobMatchCard(${q(input.job.title)}, ${q(input.job.company)}, ${input.score}, [], "${input.status}", ${q(input.job.location)}), SkillRadar(...), GapList([missing keywords], ${q(input.job.id)}, ${q(input.job.title)}), NextSteps([...])]) and nothing else.`,
+      `- matchScore MUST be ${input.score} and status MUST be "${input.status}" (both computed by the app; do not change them). JobMatchCard's missingKeywords stays [] (GapList shows them).`,
+      `- GapList keywords: use these, in this order, at most 8: ${q(input.missing)}. If the list is empty, you may add up to 3 short skills the vacancy clearly asks for that the CV does not show.`,
+      "- NextSteps: 3 NextStep items with a prompt each: prepare an application for this job (WhatsApp, email, cover letter), prepare for the interview for this job, and compare this job with my saved jobs. Write labels and prompts in the UI language and name the job title in the prompts.",
       "- SkillRadar: title like 'Keahlianmu vs lowongan' / 'Your skills vs the job'; 4-8 SkillPoint items for the skills this vacancy needs most.",
       "  userLevel 0-100 is based ONLY on what the CV shows (0 when the CV shows nothing about it); requiredLevel 0-100 is how much the vacancy asks for it.",
       `- Skills the app found in both the CV and the vacancy: ${q(input.have)}.`,
@@ -131,6 +189,7 @@ export function buildPrompt(input: TaskInput): string {
       "  Put each suggestion where its evidence comes from. kind 'bullet' = the evidence is a JOB in the EXPERIENCES list: set experienceIndex (0-based). kind 'activity' = the evidence is an organisation, committee, volunteering, event or project in the ACTIVITIES list: it is added to the Activities section (never call this work experience). kind 'summary' adds it to the summary. kind 'skill' adds just the keyword to the skills list (text = the keyword).",
       "  evidence: quote the few words of the CV the suggestion rests on.",
       "- If NO real evidence: answer exactly root = Col([SkillGapAdvice(...)]) with honest advice: say it is not in the CV yet, suggest how to learn or practise it (free courses, a small project), and that it can be added once true. Never write a sentence that claims the skill.",
+      `- In both cases add one NextSteps as the LAST item of the Col with 2 NextStep items with prompts: prepare an application for ${JSON.stringify(input.jobTitle)} (WhatsApp, email, cover letter) and prepare for its interview. Labels and prompts in the UI language.`,
       "- Never invent numbers, tools, results or duties. Use [placeholders] for unknown numbers.",
       "EXPERIENCES (0-based):",
       fence(input.experiences.map((e, i) => `${i}: ${e}`).join("\n") || "-"),

@@ -45,6 +45,7 @@ export function getAI(requestedModel?: string) {
     });
     return {
       provider: "nebius" as const,
+      modelId: need("NEBIUS_MODEL"),
       model: nebius.chat(need("NEBIUS_MODEL")),
       // Direct provider: no Gateway correction, so send the FULL OpenUI Lang prompt.
       system: generateSystemPrompt({ library, promptOptions }),
@@ -52,9 +53,11 @@ export function getAI(requestedModel?: string) {
   }
 
   const openui = createOpenAI({ apiKey: need("THESYS_API_KEY"), baseURL: "https://api.thesys.dev/v1" });
+  const modelId = requestedModel || process.env.OPENUI_MODEL || DEFAULT_MODEL;
   return {
     provider: "openui" as const,
-    model: openui.chat(requestedModel || process.env.OPENUI_MODEL || DEFAULT_MODEL),
+    modelId,
+    model: openui.chat(modelId),
     // Gateway adds the full language rules itself; `cloud: true` sends only the library config.
     system: generateSystemPrompt({ cloud: true, library, promptOptions }),
   };

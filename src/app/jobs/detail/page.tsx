@@ -83,7 +83,7 @@ function JobDetail({ job }: { job: Job }) {
     const program = await analysis.run({
       task: "job-match",
       lang,
-      job: { title: job.title, company: job.company, location: job.location, description: job.description },
+      job: { id: job.id, title: job.title, company: job.company, location: job.location, description: job.description },
       score: match.score,
       status,
       have: match.have,
