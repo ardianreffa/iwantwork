@@ -149,7 +149,10 @@ async function check(template: string, format: "id" | "intl", accent: string, fx
     { cv: fx.cv, profile: { ...fx.profile, photo }, template: template as never, format, labels, accent, showPhoto: format === "id", custom },
     render,
   );
-  if (fit < 1) shrunk++;
+  if (fit < 1) {
+    shrunk++;
+    if (process.env.SHOW_FIT) console.log(`fit ${fit} ${template} ${fx.name} ${JSON.stringify(custom)}`);
+  }
   if (!quiet) fs.writeFileSync(path.join(out, `cv-${template}-${format}-${fx.name}${tag}.pdf`), bytes);
   const pdf = await getDocument({ data: bytes, useSystemFonts: true }).promise;
   let text = "";

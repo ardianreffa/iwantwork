@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useRef, useState } from "react";
 
 import { AppShell } from "@/components/app-shell";
+import { CustomizePanel } from "@/components/customize-panel";
 import type { CvDocumentProps, CvLabels } from "@/components/pdf/cv-document";
 import { ACCENTS } from "@/lib/templates";
 import { findPlaceholders, refKey } from "@/lib/cv";
@@ -41,9 +42,10 @@ function useDocProps(versionId: string | null): CvDocumentProps | null {
   const format = useApp((s) => s.format);
   const accent = useApp((s) => s.accent);
   const showPhoto = useApp((s) => s.showPhoto);
+  const custom = useApp((s) => s.customs[s.template]);
   const labels = useCvLabels();
   if (!cv) return null;
-  return { cv, profile, template, format, labels, accent, showPhoto: showPhoto ?? format === "id" };
+  return { cv, profile, template, format, labels, accent, showPhoto: showPhoto ?? format === "id", custom };
 }
 
 export default function DesignPage() {
@@ -85,6 +87,7 @@ function Design() {
   const setFormat = useApp((s) => s.setFormat);
   const setAccent = useApp((s) => s.setAccent);
   const setShowPhoto = useApp((s) => s.setShowPhoto);
+  const [fit, setFit] = useState(1);
 
   if (!doc) {
     return (
@@ -194,6 +197,8 @@ function Design() {
             )}
           </section>
 
+          <CustomizePanel template={template} fit={fit} showOrder={!version} />
+
           <section className="stack gap-8">
             <h2 className="h3">{t("design.format")}</h2>
             {(
@@ -228,7 +233,7 @@ function Design() {
         </div>
 
         <div className="sticky">
-          <PdfPreview doc={doc} loadingLabel={t("design.previewLoading")} />
+          <PdfPreview doc={doc} loadingLabel={t("design.previewLoading")} onFit={setFit} />
         </div>
       </div>
       <Link href="/edit" className="btn btn-ghost floating-back" data-testid="back-to-edit-floating">

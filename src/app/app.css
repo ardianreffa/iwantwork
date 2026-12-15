@@ -1448,3 +1448,55 @@ body:has(.landing) {
   display: inline-flex;
   align-items: center;
 }
+
+/* ---------- Customize panel (Design page) ---------- */
+.custom-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.custom-label {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.seg button {
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+.seg button:hover:not(.on) {
+  border-color: var(--ink-2);
+}
+.seg button.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.order-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.order-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 14px;
+  padding: 4px 4px 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+}

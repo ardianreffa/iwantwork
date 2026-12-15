@@ -1,7 +1,7 @@
 // With English chosen, no Indonesian UI text may show on any page (the CV itself is English here).
 import { launch, BASE, sleep } from "./browser.mjs";
 import { seedState } from "./seed.mjs";
-const out = process.argv[2];
+
 const enCv = {
   headline: "Customer Service Officer",
   summary: "Management graduate with customer service internship experience at a bank. Served about 40 customers a day.",

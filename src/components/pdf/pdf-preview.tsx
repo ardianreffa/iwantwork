@@ -1,7 +1,7 @@
 "use client";
 
 import { pdf } from "@react-pdf/renderer";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { CvDocument, type CvDocumentProps } from "./cv-document";
 import { fitCv } from "./fit";
@@ -24,6 +24,10 @@ export async function makeCvPdf(props: CvDocumentProps): Promise<Blob> {
 export default function PdfPreview({ doc, loadingLabel, onFit }: { doc: CvDocumentProps; loadingLabel: string; onFit?: (fit: number) => void }) {
   const [url, setUrl] = useState<string | null>(null);
   const key = JSON.stringify(doc);
+  const fitRef = useRef(onFit);
+  useEffect(() => {
+    fitRef.current = onFit;
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -31,7 +35,7 @@ export default function PdfPreview({ doc, loadingLabel, onFit }: { doc: CvDocume
     const timer = setTimeout(async () => {
       const { blob, fit } = await makeCvPdfFitted(JSON.parse(key));
       if (cancelled) return;
-      onFit?.(fit);
+      fitRef.current?.(fit);
       made = URL.createObjectURL(blob);
       setUrl(made);
     }, 250);
