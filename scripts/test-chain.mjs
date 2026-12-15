@@ -80,7 +80,11 @@ try {
     const steps2 = await page.$$eval(`${ROOT} [data-testid="chain-screen"] [data-next-step]`, (b) => b.map((x) => x.dataset.nextStep));
     const practice = steps2.find((s) => /interview|wawancara|practi|latih/i.test(s));
     step("6 NextSteps offer interview practice", !!practice, steps2.join(" | "));
-    if (practice) {
+    const practiceHref = practice ? await page.evaluate((t, root) => [...document.querySelectorAll(`${root} [data-next-step]`)].find((b) => b.dataset.nextStep === t).getAttribute("href"), practice, ROOT) : null;
+    if (practiceHref) {
+      // the step opens the mock interview page with this job chosen (no AI call)
+      step("7 → mock interview page for this job", practiceHref.includes("/interview") && practiceHref.includes(job.id), practiceHref);
+    } else if (practice) {
       pos = await chainPos(page, ROOT);
       await page.evaluate((t, root) => [...document.querySelectorAll(`${root} [data-next-step]`)].find((b) => b.dataset.nextStep === t).click(), practice, ROOT);
       await waitForScreen(page, ROOT, pos);
