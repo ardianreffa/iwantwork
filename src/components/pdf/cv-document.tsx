@@ -17,7 +17,9 @@ import { Fragment } from "react";
 import type { Cv, Extra, Profile, SectionKey } from "@/lib/cv";
 import type { CvFormat, TemplateId } from "@/lib/store";
 
-import { ARIMO, CARLITO, DISPLAY_PDF, SANS, TINOS } from "./fonts";
+import { type CvCustom, DENSITY, type FontPairId, SIZE_DELTA } from "@/lib/cv-style";
+
+import { ARIMO, CARLITO, DISPLAY_PDF, SANS, SERIF, TINOS } from "./fonts";
 
 export type CvLabels = Record<SectionKey | "contact" | "birthDate", string>;
 
@@ -31,6 +33,10 @@ export type CvDocumentProps = {
   accent?: string;
   /** Show the photo (if any). Personal data (birth date, address) still follows `format`. */
   showPhoto?: boolean;
+  /** "Customize" choices (font pairing, size, density, side, name position). */
+  custom?: CvCustom;
+  /** Automatic shrink factor (1 = none) when a combination would overflow, see fitCv. */
+  fit?: number;
 };
 
 export const INK = "#151515";
@@ -125,11 +131,30 @@ function amountOf(cv: Cv) {
  * `k` = 0 (long) … 1 (very short).
  */
 type Typo = { body: number; title: number; meta: number; h: number; gap: number; entryGap: number; lh: number; k: number };
-function typo(cv: Cv, base = 9.5): Typo {
+function typo(cv: Cv, base: number, p: CvDocumentProps): Typo {
   const k = Math.max(0, Math.min(1, (2400 - amountOf(cv)) / 2000));
-  const body = base + 1.6 * k;
-  return { body, title: body + 1.3, meta: body - 1.3, h: body + 3 + 2 * k, gap: 16 + 12 * k, entryGap: 9 + 6 * k, lh: 1.42 + 0.08 * k, k };
+  const f = p.fit ?? 1;
+  const d = DENSITY[p.custom?.density ?? "normal"];
+  const body = (base + 1.1 * k + SIZE_DELTA[p.custom?.size ?? "m"]) * f;
+  const gap = d.gap * f;
+  // Free space on a short page is filled by spread() spacers, not by ever larger type.
+  return { body, title: body + 1.3, meta: body - 1.3, h: body + 3 + 1.5 * k, gap: (15 + 7 * k) * gap, entryGap: (9 + 4 * k) * gap, lh: 1.42 + 0.06 * k + d.lh, k };
 }
+
+/** Rough "short CV" test: short CVs must always fit one page. */
+export const isShortCv = (cv: Cv) => amountOf(cv) < 1500;
+
+/** Heading and body fonts of a creative template. Only Noto has an italic. */
+type Fonts = { head: string[]; body: string[]; italic: boolean };
+const PAIRS: Record<FontPairId, Fonts> = {
+  display: { head: DISPLAY_PDF, body: SANS, italic: true },
+  serif: { head: SERIF, body: SANS, italic: true },
+  tinos: { head: TINOS, body: TINOS, italic: false },
+  arimo: { head: ARIMO, body: ARIMO, italic: false },
+  carlito: { head: CARLITO, body: CARLITO, italic: false },
+};
+const fontsOf = (p: CvDocumentProps): Fonts => PAIRS[p.custom?.font ?? "display"] ?? PAIRS.display;
+const flip = (p: CvDocumentProps) => p.custom?.side === "right";
 
 function BulletRow({ text, size, color = INK, font = SANS, indent = 0, lh = 1.4 }: { text: string; size: number; color?: string; font?: string[]; indent?: number; lh?: number }) {
   return (
@@ -320,7 +345,23 @@ const ATS: Record<"classic" | "modern" | "professional" | "compact", AtsStyle> =
 };
 
 function AtsPage(props: CvDocumentProps & { s: AtsStyle }) {
-  const { cv, profile, labels, s } = props;
+  const { cv, profile, labels } = props;
+  const c = props.custom ?? {};
+  const f = props.fit ?? 1;
+  const dz = SIZE_DELTA[c.size ?? "m"];
+  const dn = DENSITY[c.density ?? "normal"];
+  const atsFont: Partial<Record<FontPairId, string[]>> = { tinos: TINOS, arimo: ARIMO, carlito: CARLITO };
+  const s: AtsStyle = {
+    ...props.s,
+    font: (c.font && atsFont[c.font]) || props.s.font,
+    nameAlign: c.nameAlign ?? props.s.nameAlign,
+    name: (props.s.name + dz * 1.5) * f,
+    head: (props.s.head + dz * 0.8) * f,
+    body: (props.s.body + dz) * f,
+    lh: props.s.lh + dn.lh,
+    gap: props.s.gap * dn.gap * f,
+    margin: props.s.margin * Math.min(1, 0.5 + f / 2),
+  };
   const accent = props.accent ?? DEFAULT_ACCENT;
   const rule = s.accentName ? accent : "#7a7a7a";
   const lines = contactLines(props);
@@ -353,10 +394,11 @@ function AtsPage(props: CvDocumentProps & { s: AtsStyle }) {
 function EditorialPage(props: CvDocumentProps) {
   const { cv, profile, labels } = props;
   const accent = props.accent ?? DEFAULT_ACCENT;
-  const t = typo(cv);
+  const F = fontsOf(props);
+  const t = typo(cv, 9.5, props);
   const [first, rest] = splitName(profile.fullName);
   const heading = (text: string) => (
-    <Text style={{ fontFamily: DISPLAY_PDF, fontWeight: 700, fontSize: t.meta + 0.5, letterSpacing: 1.6, color: accent, marginTop: t.gap, marginBottom: t.gap * 0.4 }}>
+    <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.meta + 0.5, letterSpacing: 1.6, color: accent, marginTop: t.gap, marginBottom: t.gap * 0.4 }}>
       {text.toUpperCase()}
     </Text>
   );
@@ -364,14 +406,14 @@ function EditorialPage(props: CvDocumentProps) {
   const right = cv.order.filter((k) => !["summary", "skills", "education"].includes(k));
   const nameSize = 42 + 8 * t.k;
   return (
-    <Page size="A4" style={pageStyle({ padding: 42, flexDirection: "row" })}>
-      <View style={{ width: "40%", paddingRight: 24 }}>
+    <Page size="A4" style={pageStyle({ fontFamily: F.body, padding: 42, flexDirection: flip(props) ? "row-reverse" : "row" })}>
+      <View style={flip(props) ? { width: "40%", paddingLeft: 24 } : { width: "40%", paddingRight: 24 }}>
         {wantsPhoto(props) ? <Photo src={profile.photo} w={76} h={94} style={{ marginBottom: 20 }} /> : null}
-        <Text style={{ fontFamily: DISPLAY_PDF, fontWeight: 700, fontSize: nameSize, lineHeight: 0.95, letterSpacing: -nameSize * 0.035 }}>{first}</Text>
-        {rest ? <Text style={{ fontFamily: DISPLAY_PDF, fontWeight: 700, fontSize: nameSize, lineHeight: 0.95, letterSpacing: -nameSize * 0.035 }}>{rest}</Text> : null}
-        {cv.headline ? <Text style={{ fontFamily: DISPLAY_PDF, fontWeight: 500, fontSize: t.title + 1, color: accent, marginTop: 12 }}>{cv.headline}</Text> : null}
+        <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: nameSize, lineHeight: 0.95, letterSpacing: -nameSize * 0.035 }}>{first}</Text>
+        {rest ? <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: nameSize, lineHeight: 0.95, letterSpacing: -nameSize * 0.035 }}>{rest}</Text> : null}
+        {cv.headline ? <Text style={{ fontFamily: F.head, fontWeight: 500, fontSize: t.title + 1, color: accent, marginTop: 12 }}>{cv.headline}</Text> : null}
         {cv.summary.trim() ? (
-          <Text style={{ fontFamily: DISPLAY_PDF, fontSize: t.body + 2, lineHeight: 1.35, marginTop: t.gap, letterSpacing: -0.2 }}>{cv.summary}</Text>
+          <Text style={{ fontFamily: F.head, fontSize: t.body + 2, lineHeight: 1.35, marginTop: t.gap, letterSpacing: -0.2 }}>{cv.summary}</Text>
         ) : null}
         {heading(labels.contact)}
         {contactLines(props).map((l) => (
@@ -380,17 +422,17 @@ function EditorialPage(props: CvDocumentProps) {
           </Text>
         ))}
         {spread(cv, left, (k) => (
-          <SectionBody cv={cv} k={k} labels={labels} heading={heading} look={{ size: t.body - 0.5, title: t.body, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, stacked: true, skillList: true }} />
+          <SectionBody cv={cv} k={k} labels={labels} heading={heading} look={{ font: F.body, size: t.body - 0.5, title: t.body, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, stacked: true, skillList: true }} />
         ))}
       </View>
-      <View style={{ width: "60%", paddingLeft: 24, borderLeftWidth: 0.6, borderLeftColor: LINE }}>
+      <View style={flip(props) ? { width: "60%", paddingRight: 24, borderRightWidth: 0.6, borderRightColor: LINE } : { width: "60%", paddingLeft: 24, borderLeftWidth: 0.6, borderLeftColor: LINE }}>
         {spread(cv, right, (k, i) => (
           <SectionBody
             cv={cv}
             k={k}
             labels={labels}
             heading={(x) => (i === 0 ? <View style={{ marginTop: -t.gap }}>{heading(x)}</View> : heading(x))}
-            look={{ size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, stacked: true, titleFont: DISPLAY_PDF }}
+            look={{ font: F.body, size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, stacked: true, titleFont: F.head }}
           />
         ))}
       </View>
@@ -402,11 +444,12 @@ function EditorialPage(props: CvDocumentProps) {
 function PosterPage(props: CvDocumentProps) {
   const { cv, profile, labels } = props;
   const accent = props.accent ?? DEFAULT_ACCENT;
-  const t = typo(cv);
+  const F = fontsOf(props);
+  const t = typo(cv, 9.5, props);
   const name = profile.fullName.trim();
   const size = Math.max(32, Math.min(72, 950 / Math.max(6, name.length)));
   const heading = (text: string) => (
-    <Text style={{ fontFamily: DISPLAY_PDF, fontWeight: 700, fontSize: t.h, marginTop: t.gap, marginBottom: t.gap * 0.35 }}>
+    <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h, marginTop: t.gap, marginBottom: t.gap * 0.35 }}>
       {text}
       <Text style={{ color: accent }}>.</Text>
     </Text>
@@ -414,11 +457,11 @@ function PosterPage(props: CvDocumentProps) {
   const left = cv.order.filter((k) => ["summary", "experience", "extras"].includes(k));
   const right = cv.order.filter((k) => ["education", "skills", "projects", "activities"].includes(k));
   return (
-    <Page size="A4" style={pageStyle({ paddingVertical: 36, paddingHorizontal: 38 })}>
-      <Text style={{ fontFamily: DISPLAY_PDF, fontWeight: 700, fontSize: size, lineHeight: 0.95, letterSpacing: -size * 0.04 }}>{name}</Text>
+    <Page size="A4" style={pageStyle({ fontFamily: F.body, paddingVertical: 36, paddingHorizontal: 38 })}>
+      <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: size, lineHeight: 0.95, letterSpacing: -size * 0.04 }}>{name}</Text>
       <View style={{ flexDirection: "row", alignItems: "flex-end", marginTop: 12, paddingBottom: 12, borderBottomWidth: 2, borderBottomColor: INK }}>
         <View style={{ flex: 1 }}>
-          {cv.headline ? <Text style={{ fontSize: t.title + 3, color: accent, fontFamily: DISPLAY_PDF, fontWeight: 500 }}>{cv.headline}</Text> : null}
+          {cv.headline ? <Text style={{ fontSize: t.title + 3, color: accent, fontFamily: F.head, fontWeight: 500 }}>{cv.headline}</Text> : null}
         </View>
         <View style={{ width: 210 }}>
           {contactLines(props).map((l) => (
@@ -429,20 +472,20 @@ function PosterPage(props: CvDocumentProps) {
         </View>
         {wantsPhoto(props) ? <Photo src={profile.photo} w={58} h={58} style={{ marginLeft: 14 }} /> : null}
       </View>
-      <View style={{ flexDirection: "row", flexGrow: 1 }}>
-        <View style={{ width: "60%", paddingRight: 18 }}>
+      <View style={{ flexDirection: flip(props) ? "row-reverse" : "row", flexGrow: 1 }}>
+        <View style={flip(props) ? { width: "60%", paddingLeft: 18 } : { width: "60%", paddingRight: 18 }}>
           {spread(cv, left, (k) => (
-            <SectionBody cv={cv} k={k} labels={labels} heading={heading} look={{ size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, stacked: true }} />
+            <SectionBody cv={cv} k={k} labels={labels} heading={heading} look={{ font: F.body, size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, stacked: true }} />
           ))}
         </View>
-        <View style={{ width: "40%", paddingLeft: 18, borderLeftWidth: 0.6, borderLeftColor: INK }}>
+        <View style={flip(props) ? { width: "40%", paddingRight: 18, borderRightWidth: 0.6, borderRightColor: INK } : { width: "40%", paddingLeft: 18, borderLeftWidth: 0.6, borderLeftColor: INK }}>
           {spread(cv, right, (k) => (
             <SectionBody
               cv={cv}
               k={k}
               labels={labels}
               heading={heading}
-              look={{ size: t.body - 0.5, title: t.body, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, stacked: true, skillList: true }}
+              look={{ font: F.body, size: t.body - 0.5, title: t.body, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, stacked: true, skillList: true }}
             />
           ))}
         </View>
@@ -455,39 +498,40 @@ function PosterPage(props: CvDocumentProps) {
 function GridPage(props: CvDocumentProps) {
   const { cv, profile, labels } = props;
   const accent = props.accent ?? DEFAULT_ACCENT;
-  const t = typo(cv);
+  const F = fontsOf(props);
+  const t = typo(cv, 9.5, props);
   const rule = tint(accent, 0.45);
   const L = 124;
   // The label sits in the left column but belongs to the heading block, so it always moves to
   // the next page together with its content.
   const label = (text: string) => (
     <View style={{ position: "absolute", left: -(L + 14), top: 0, width: L - 10 }}>
-      <Text style={{ fontFamily: DISPLAY_PDF, fontWeight: 700, fontSize: t.title, color: accent }}>{text}</Text>
+      <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.title, color: accent }}>{text}</Text>
     </View>
   );
   const row = (k: SectionKey) => (
     <View style={{ flexDirection: "row", borderTopWidth: 0.6, borderTopColor: rule, paddingTop: t.gap * 0.6, marginBottom: t.gap * 0.35 }}>
       <View style={{ width: L }} />
       <View style={{ flex: 1, paddingLeft: 14, borderLeftWidth: 0.6, borderLeftColor: rule }}>
-        <SectionBody cv={cv} k={k} labels={labels} heading={label} look={{ size: t.body, title: t.title - 0.5, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap }} />
+        <SectionBody cv={cv} k={k} labels={labels} heading={label} look={{ font: F.body, size: t.body, title: t.title - 0.5, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap }} />
       </View>
     </View>
   );
   return (
-    <Page size="A4" style={pageStyle({ padding: 38 })}>
+    <Page size="A4" style={pageStyle({ fontFamily: F.body, padding: 38 })}>
       <View style={{ flexDirection: "row", borderBottomWidth: 0.6, borderBottomColor: rule, paddingBottom: 16 + 8 * t.k }}>
         <View style={{ flex: 1 }}>
-          <Text style={{ fontFamily: DISPLAY_PDF, fontWeight: 700, fontSize: 50 + 10 * t.k, letterSpacing: -1.8, lineHeight: 1 }}>
+          <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: 50 + 10 * t.k, letterSpacing: -1.8, lineHeight: 1 }}>
             Resume<Text style={{ color: accent }}>.</Text>
           </Text>
-          <Text style={{ fontFamily: DISPLAY_PDF, fontWeight: 700, fontSize: 19 + 3 * t.k, marginTop: 10 }}>{profile.fullName}</Text>
+          <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: 19 + 3 * t.k, marginTop: 10 }}>{profile.fullName}</Text>
           {cv.headline ? <Text style={{ fontSize: t.title, color: MUTED, marginTop: 3 }}>{cv.headline}</Text> : null}
         </View>
         {wantsPhoto(props) ? <Photo src={profile.photo} w={96} h={96} style={{ borderWidth: 0.6, borderColor: rule }} /> : null}
       </View>
       <View style={{ flexDirection: "row", paddingVertical: 10 }}>
         <View style={{ width: L }}>
-          <Text style={{ fontFamily: DISPLAY_PDF, fontWeight: 700, fontSize: t.title, color: accent }}>{labels.contact}</Text>
+          <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.title, color: accent }}>{labels.contact}</Text>
         </View>
         <View style={{ flex: 1, paddingLeft: 14, borderLeftWidth: 0.6, borderLeftColor: rule }}>
           <Text style={{ fontSize: t.meta + 0.5, color: MUTED, lineHeight: 1.6 }}>{contactLines(props).join("   ·   ")}</Text>
@@ -502,32 +546,33 @@ function GridPage(props: CvDocumentProps) {
 function SidebarPhotoPage(props: CvDocumentProps) {
   const { cv, profile, labels } = props;
   const accent = props.accent ?? DEFAULT_ACCENT;
-  const t = typo(cv);
+  const F = fontsOf(props);
+  const t = typo(cv, 9.5, props);
   const dark = shade(accent, 0.74);
   const soft = tint(accent, 0.6);
   const W = 196;
   const sideHeading = (text: string) => (
     <View style={{ marginTop: t.gap, marginBottom: 6 }}>
-      <Text style={{ fontFamily: DISPLAY_PDF, fontWeight: 700, fontSize: t.meta, color: soft, letterSpacing: 1.6 }}>{text.toUpperCase()}</Text>
+      <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.meta, color: soft, letterSpacing: 1.6 }}>{text.toUpperCase()}</Text>
       <View style={{ width: 18, height: 1.5, backgroundColor: accent, marginTop: 4 }} />
     </View>
   );
   const mainHeading = (text: string) => (
     <View style={{ marginTop: t.gap, marginBottom: t.gap * 0.45, flexDirection: "row", alignItems: "center" }}>
-      <Text style={{ fontFamily: DISPLAY_PDF, fontWeight: 700, fontSize: t.h, letterSpacing: -0.2 }}>{text}</Text>
+      <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h, letterSpacing: -0.2 }}>{text}</Text>
       <View style={{ flex: 1, height: 0.6, backgroundColor: LINE, marginLeft: 10 }} />
     </View>
   );
   const side = cv.order.filter((k) => ["skills", "education"].includes(k));
   const main = cv.order.filter((k) => !["skills", "education"].includes(k));
   return (
-    <Page size="A4" style={pageStyle({ flexDirection: "row", paddingBottom: 32 })}>
-      <View fixed style={{ position: "absolute", top: 0, left: 0, bottom: 0, width: W, backgroundColor: dark }} />
+    <Page size="A4" style={pageStyle({ fontFamily: F.body, flexDirection: flip(props) ? "row-reverse" : "row", paddingBottom: 32 })}>
+      <View fixed style={{ position: "absolute", top: 0, bottom: 0, width: W, backgroundColor: dark, ...(flip(props) ? { right: 0 } : { left: 0 }) }} />
       <View style={{ width: W }}>
         {wantsPhoto(props) ? <Photo src={profile.photo} w={W} h={220} /> : <View style={{ height: 30 }} />}
         <View style={{ paddingHorizontal: 22, paddingTop: 22, flexGrow: 1 }}>
-          <Text style={{ fontFamily: DISPLAY_PDF, fontWeight: 700, fontSize: 22 + 4 * t.k, color: "#ffffff", lineHeight: 1.05, letterSpacing: -0.5 }}>{profile.fullName}</Text>
-          {cv.headline ? <Text style={{ fontFamily: DISPLAY_PDF, fontWeight: 500, fontSize: t.body, color: soft, marginTop: 8, lineHeight: 1.3 }}>{cv.headline}</Text> : null}
+          <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: 22 + 4 * t.k, color: "#ffffff", lineHeight: 1.05, letterSpacing: -0.5 }}>{profile.fullName}</Text>
+          {cv.headline ? <Text style={{ fontFamily: F.head, fontWeight: 500, fontSize: t.body, color: soft, marginTop: 8, lineHeight: 1.3 }}>{cv.headline}</Text> : null}
           {sideHeading(labels.contact)}
           {contactLines(props).map((l) => (
             <Text key={l} style={{ fontSize: t.meta + 0.3, color: "#e9edf3", lineHeight: 1.6 }}>
@@ -540,7 +585,7 @@ function SidebarPhotoPage(props: CvDocumentProps) {
               k={k}
               labels={labels}
               heading={sideHeading}
-              look={{ size: t.meta + 0.5, title: t.body - 0.3, meta: t.meta, lh: 1.45, gap: t.gap, entryGap: 8, stacked: true, skillList: true, color: "#ffffff", muted: "#b9c3d1" }}
+              look={{ font: F.body, size: t.meta + 0.5, title: t.body - 0.3, meta: t.meta, lh: 1.45, gap: t.gap, entryGap: 8, stacked: true, skillList: true, color: "#ffffff", muted: "#b9c3d1" }}
             />
           ))}
         </View>
@@ -552,7 +597,7 @@ function SidebarPhotoPage(props: CvDocumentProps) {
             k={k}
             labels={labels}
             heading={(x) => (i === 0 ? <View style={{ marginTop: -t.gap }}>{mainHeading(x)}</View> : mainHeading(x))}
-            look={{ size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, stacked: true }}
+            look={{ font: F.body, size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, stacked: true }}
           />
         ))}
       </View>
@@ -564,35 +609,37 @@ function SidebarPhotoPage(props: CvDocumentProps) {
 function HighlightPage(props: CvDocumentProps) {
   const { cv, profile, labels } = props;
   const accent = props.accent ?? DEFAULT_ACCENT;
-  const t = typo(cv, 9.8);
+  const F = fontsOf(props);
+  const t = typo(cv, 9.8, props);
+  const centred = props.custom?.nameAlign === "center";
   const heading = (text: string) => (
     <View style={{ marginTop: t.gap, marginBottom: t.gap * 0.4, flexDirection: "row", alignItems: "center" }}>
       <View style={{ width: 8, height: 8, backgroundColor: accent, marginRight: 8 }} />
-      <Text style={{ fontFamily: DISPLAY_PDF, fontWeight: 700, fontSize: t.h }}>{text}</Text>
+      <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h }}>{text}</Text>
     </View>
   );
   return (
-    <Page size="A4" style={pageStyle({ paddingVertical: 46, paddingLeft: 50, paddingRight: 70 })}>
+    <Page size="A4" style={pageStyle({ fontFamily: F.body, paddingVertical: 46, paddingLeft: 50, paddingRight: 70 })}>
       <View style={{ position: "absolute", top: 130, right: -12, transform: "rotate(90deg)" }}>
-        <Text style={{ fontFamily: DISPLAY_PDF, fontWeight: 700, fontSize: 12, letterSpacing: 6, color: tint(accent, 0.35) }}>RESUME</Text>
+        <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: 12, letterSpacing: 6, color: tint(accent, 0.35) }}>RESUME</Text>
       </View>
-      <View style={{ flexDirection: "row", alignItems: "center" }}>
-        {wantsPhoto(props) ? <Photo src={profile.photo} w={64} h={64} radius={32} style={{ marginRight: 18 }} /> : null}
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontFamily: DISPLAY_PDF, fontWeight: 700, fontSize: 32 + 6 * t.k, letterSpacing: -1, lineHeight: 1.05 }}>{profile.fullName}</Text>
+      <View style={{ flexDirection: centred ? "column" : "row", alignItems: "center" }}>
+        {wantsPhoto(props) ? <Photo src={profile.photo} w={64} h={64} radius={32} style={centred ? { marginBottom: 12 } : { marginRight: 18 }} /> : null}
+        <View style={centred ? { alignItems: "center" } : { flex: 1 }}>
+          <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: 32 + 6 * t.k, letterSpacing: -1, lineHeight: 1.05, textAlign: centred ? "center" : "left" }}>{profile.fullName}</Text>
           {cv.headline ? (
             <View style={{ flexDirection: "row", marginTop: 8 }}>
-              <Text style={{ fontFamily: DISPLAY_PDF, fontWeight: 700, fontSize: t.title + 1.5, color: "#ffffff", backgroundColor: accent, paddingVertical: 4, paddingHorizontal: 10 }}>
+              <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.title + 1.5, color: "#ffffff", backgroundColor: accent, paddingVertical: 4, paddingHorizontal: 10 }}>
                 {cv.headline}
               </Text>
             </View>
           ) : null}
         </View>
       </View>
-      {contactLines(props).length ? <Text style={{ fontSize: t.meta + 0.5, color: MUTED, marginTop: 14, lineHeight: 1.5 }}>{contactLines(props).join("   ·   ")}</Text> : null}
+      {contactLines(props).length ? <Text style={{ fontSize: t.meta + 0.5, color: MUTED, marginTop: 14, lineHeight: 1.5, textAlign: centred ? "center" : "left" }}>{contactLines(props).join("   ·   ")}</Text> : null}
       <View style={{ height: 1.5, backgroundColor: INK, marginTop: 12 }} />
       {spread(cv, cv.order, (k) => (
-        <SectionBody cv={cv} k={k} labels={labels} heading={heading} look={{ size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap }} />
+        <SectionBody cv={cv} k={k} labels={labels} heading={heading} look={{ font: F.body, size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap }} />
       ))}
     </Page>
   );
@@ -602,12 +649,14 @@ function HighlightPage(props: CvDocumentProps) {
 function SoftPage(props: CvDocumentProps) {
   const { cv, profile, labels } = props;
   const accent = props.accent ?? DEFAULT_ACCENT;
-  const t = typo(cv, 9.8);
+  const F = fontsOf(props);
+  const t = typo(cv, 9.8, props);
+  const centred = props.custom?.nameAlign === "center";
   const heading = (text: string) => (
-    <Text style={{ fontStyle: "italic", fontSize: t.h + 1, color: accent, marginTop: t.gap, marginBottom: t.gap * 0.35, letterSpacing: -0.2 }}>{text}</Text>
+    <Text style={{ fontStyle: F.italic ? "italic" : "normal", fontSize: t.h + 1, color: accent, marginTop: t.gap * 0.8, marginBottom: t.gap * 0.3, letterSpacing: -0.2 }}>{text}</Text>
   );
   return (
-    <Page size="A4" style={pageStyle({ paddingVertical: 50, paddingHorizontal: 56 })}>
+    <Page size="A4" style={pageStyle({ fontFamily: F.body, paddingVertical: 42, paddingHorizontal: 56 })}>
       <Svg style={{ position: "absolute", top: -100, left: -90 }} width={360} height={360} viewBox="0 0 360 360">
         <Defs>
           <RadialGradient id="soft" cx="50%" cy="50%" r="50%">
@@ -617,17 +666,17 @@ function SoftPage(props: CvDocumentProps) {
         </Defs>
         <Circle cx={180} cy={180} r={180} fill="url(#soft)" />
       </Svg>
-      <View style={{ flexDirection: "row", alignItems: "center" }}>
-        <View style={{ flex: 1, paddingTop: 12 }}>
-          <Text style={{ fontFamily: DISPLAY_PDF, fontWeight: 500, fontSize: 32 + 6 * t.k, letterSpacing: -0.8 }}>{profile.fullName}</Text>
-          {cv.headline ? <Text style={{ fontFamily: DISPLAY_PDF, fontSize: t.title + 2, marginTop: 4, color: "#3a3a3a" }}>{cv.headline}</Text> : null}
-          {contactLines(props).length ? <Text style={{ fontSize: t.meta + 0.5, color: MUTED, marginTop: 12, lineHeight: 1.55 }}>{contactLines(props).join("  ·  ")}</Text> : null}
+      <View style={{ flexDirection: centred ? "column-reverse" : "row", alignItems: "center" }}>
+        <View style={centred ? { paddingTop: 12, alignItems: "center" } : { flex: 1, paddingTop: 12 }}>
+          <Text style={{ fontFamily: F.head, fontWeight: 500, fontSize: 32 + 6 * t.k, letterSpacing: -0.8, textAlign: centred ? "center" : "left" }}>{profile.fullName}</Text>
+          {cv.headline ? <Text style={{ fontFamily: F.head, fontSize: t.title + 2, marginTop: 4, color: "#3a3a3a", textAlign: centred ? "center" : "left" }}>{cv.headline}</Text> : null}
+          {contactLines(props).length ? <Text style={{ fontSize: t.meta + 0.5, color: MUTED, marginTop: 12, lineHeight: 1.55, textAlign: centred ? "center" : "left" }}>{contactLines(props).join("  ·  ")}</Text> : null}
         </View>
-        {wantsPhoto(props) ? <Photo src={profile.photo} w={76} h={100} radius={38} style={{ marginLeft: 18 }} /> : null}
+        {wantsPhoto(props) ? <Photo src={profile.photo} w={76} h={100} radius={38} style={centred ? {} : { marginLeft: 18 }} /> : null}
       </View>
-      <View style={{ height: 6 + 10 * t.k }} />
+      <View style={{ height: 4 + 6 * t.k }} />
       {spread(cv, cv.order, (k) => (
-        <SectionBody cv={cv} k={k} labels={labels} heading={heading} look={{ size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap }} />
+        <SectionBody cv={cv} k={k} labels={labels} heading={heading} look={{ font: F.body, size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap }} />
       ))}
     </Page>
   );
@@ -637,10 +686,11 @@ function SoftPage(props: CvDocumentProps) {
 function ThreeColumnPage(props: CvDocumentProps) {
   const { cv, profile, labels } = props;
   const accent = props.accent ?? DEFAULT_ACCENT;
-  const t = typo(cv, 9);
+  const F = fontsOf(props);
+  const t = typo(cv, 9, props);
   const heading = (text: string) => (
     <View style={{ marginTop: t.gap * 0.85, marginBottom: t.gap * 0.35, paddingBottom: 4, borderBottomWidth: 1.2, borderBottomColor: INK }}>
-      <Text style={{ fontFamily: DISPLAY_PDF, fontWeight: 700, fontSize: t.title + 1, color: INK }}>{text}</Text>
+      <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.title + 1, color: INK }}>{text}</Text>
     </View>
   );
   const col1 = cv.order.filter((k) => ["summary", "skills"].includes(k));
@@ -648,14 +698,14 @@ function ThreeColumnPage(props: CvDocumentProps) {
   const col3 = cv.order.filter((k) => ["education", "projects", "activities", "extras"].includes(k));
   const col = (keys: SectionKey[]) =>
     spread(cv, keys, (k) => (
-      <SectionBody cv={cv} k={k} labels={labels} heading={heading} look={{ size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, stacked: true, skillList: k === "skills" }} />
+      <SectionBody cv={cv} k={k} labels={labels} heading={heading} look={{ font: F.body, size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, stacked: true, skillList: k === "skills" }} />
     ));
   return (
-    <Page size="A4" style={pageStyle({ padding: 36 })}>
+    <Page size="A4" style={pageStyle({ fontFamily: F.body, padding: 36 })}>
       <View style={{ flexDirection: "row", alignItems: "flex-start", marginBottom: 6 }}>
         <View style={{ flex: 1 }}>
-          <Text style={{ fontFamily: DISPLAY_PDF, fontWeight: 700, fontSize: 36 + 8 * t.k, letterSpacing: -1.2, lineHeight: 1 }}>{profile.fullName}</Text>
-          {cv.headline ? <Text style={{ fontFamily: DISPLAY_PDF, fontWeight: 500, fontSize: t.title + 2, color: accent, marginTop: 8 }}>{cv.headline}</Text> : null}
+          <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: 36 + 8 * t.k, letterSpacing: -1.2, lineHeight: 1 }}>{profile.fullName}</Text>
+          {cv.headline ? <Text style={{ fontFamily: F.head, fontWeight: 500, fontSize: t.title + 2, color: accent, marginTop: 8 }}>{cv.headline}</Text> : null}
           {contactLines(props).length ? <Text style={{ fontSize: t.meta + 0.5, color: MUTED, marginTop: 10, lineHeight: 1.5 }}>{contactLines(props).join("   ·   ")}</Text> : null}
         </View>
         {wantsPhoto(props) ? <Photo src={profile.photo} w={76} h={94} style={{ marginLeft: 18 }} /> : null}
@@ -673,11 +723,12 @@ function ThreeColumnPage(props: CvDocumentProps) {
 function CenterPage(props: CvDocumentProps) {
   const { cv, profile, labels } = props;
   const accent = props.accent ?? DEFAULT_ACCENT;
-  const t = typo(cv, 9);
+  const F = fontsOf(props);
+  const t = typo(cv, 9, props);
   const [first, rest] = splitName(profile.fullName);
   const heading = (text: string) => (
     <View style={{ marginTop: t.gap * 0.85, marginBottom: t.gap * 0.4, alignItems: "center" }}>
-      <Text style={{ fontFamily: DISPLAY_PDF, fontWeight: 700, fontSize: t.title, letterSpacing: 1.4, textAlign: "center", color: accent }}>{text.toUpperCase()}</Text>
+      <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.title, letterSpacing: 1.4, textAlign: "center", color: accent }}>{text.toUpperCase()}</Text>
       <View style={{ width: 20, height: 1.2, backgroundColor: accent, marginTop: 4 }} />
     </View>
   );
@@ -686,17 +737,17 @@ function CenterPage(props: CvDocumentProps) {
   const colC = cv.order.filter((k) => ["projects", "activities", "extras"].includes(k));
   const col = (keys: SectionKey[]) =>
     spread(cv, keys, (k) => (
-      <SectionBody cv={cv} k={k} labels={labels} heading={heading} look={{ size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, stacked: true, skillList: k === "skills" }} />
+      <SectionBody cv={cv} k={k} labels={labels} heading={heading} look={{ font: F.body, size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, stacked: true, skillList: k === "skills" }} />
     ));
   const nameSize = 34 + 8 * t.k;
   return (
-    <Page size="A4" style={pageStyle({ padding: 38 })}>
+    <Page size="A4" style={pageStyle({ fontFamily: F.body, padding: 38 })}>
       <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
-        <Text style={{ flex: 1, fontFamily: DISPLAY_PDF, fontWeight: 700, fontSize: nameSize, letterSpacing: -1.2 }}>{first}</Text>
+        <Text style={{ flex: 1, fontFamily: F.head, fontWeight: 700, fontSize: nameSize, letterSpacing: -1.2 }}>{first}</Text>
         {wantsPhoto(props) ? <Photo src={profile.photo} w={62} h={62} radius={31} style={{ marginHorizontal: 14 }} /> : null}
-        <Text style={{ flex: 1, fontFamily: DISPLAY_PDF, fontWeight: 700, fontSize: nameSize, letterSpacing: -1.2, textAlign: "right" }}>{rest}</Text>
+        <Text style={{ flex: 1, fontFamily: F.head, fontWeight: 700, fontSize: nameSize, letterSpacing: -1.2, textAlign: "right" }}>{rest}</Text>
       </View>
-      {cv.headline ? <Text style={{ fontFamily: DISPLAY_PDF, fontWeight: 500, fontSize: t.title + 2, textAlign: "center", color: accent, marginTop: 10 }}>{cv.headline}</Text> : null}
+      {cv.headline ? <Text style={{ fontFamily: F.head, fontWeight: 500, fontSize: t.title + 2, textAlign: "center", color: accent, marginTop: 10 }}>{cv.headline}</Text> : null}
       {contactLines(props).length ? <Text style={{ fontSize: t.meta + 0.5, textAlign: "center", color: MUTED, marginTop: 6 }}>{contactLines(props).join("   ·   ")}</Text> : null}
       <View style={{ height: 1.2, backgroundColor: INK, marginTop: 14 }} />
       <View style={{ flexDirection: "row", flexGrow: 1 }}>

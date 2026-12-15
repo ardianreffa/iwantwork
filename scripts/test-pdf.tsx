@@ -2,6 +2,8 @@
 // the text can be extracted, nothing is hyphenated, there are no ligatures, Vietnamese/Thai
 // survive, no two text lines overlap, the page count is sane, and personal data and the photo
 // only appear where allowed. Run: npm run test:pdf [outDir]   (ALL_ACCENTS=1 for every colour)
+// CUSTOM=1 also renders every "Customize" combination (font, size, density, side, name) of every
+// template with the short CVs, through the same auto-fit as the app: each must stay one page.
 import { renderToBuffer } from "@react-pdf/renderer";
 import fs from "node:fs";
 import path from "node:path";
@@ -9,7 +11,9 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 import { CvDocument, type CvLabels, TEMPLATE_RENDERERS } from "../src/components/pdf/cv-document";
 import { registerCvFonts } from "../src/components/pdf/fonts";
+import { fitCv } from "../src/components/pdf/fit";
 import { normalizeCv, type Cv } from "../src/lib/cv";
+import { allCustoms, type CvCustom } from "../src/lib/cv-style";
 import { ACCENTS } from "../src/lib/templates";
 import { seedState } from "./seed.mjs";
 
@@ -33,6 +37,30 @@ const filled = normalizeCv({
     { id: "a1", title: "Kegiatan", kind: "activities", items: ["Ketua Divisi Acara Himpunan Mahasiswa: seminar karier untuk 200 peserta."] },
   ],
 } as Cv);
+// A short CV like the ones users make in a few minutes (fictional "John Doe").
+const jd = normalizeCv({
+  headline: "Software Developer",
+  summary: "Computer Science graduate with a 6-month developer internship. Built several hackathon projects and attended a global developer conference.",
+  experiences: [{ id: "j1", role: "Developer Intern", organization: "Example Labs", location: "Singapore", period: "Jan 2021 - Jun 2021", bullets: ["Built and shipped features for the company's developer tools.", "Worked with the engineering team on code reviews and tests."] }],
+  education: [{ id: "j2", degree: "BSc Computer Science", school: "Example University", period: "2019", details: [] }],
+  skills: ["Software Development", "TypeScript", "Git", "Hackathon Projects"],
+  extras: [
+    { id: "j3", title: "Projects", kind: "projects", items: ["Project A: hackathon web app", "Project B: hackathon payments demo", "Project C: hackathon data dashboard"] },
+    { id: "j4", title: "Activities", kind: "activities", items: ["Attended and networked at a global developer conference."] },
+  ],
+  order: ["summary", "experience", "education", "skills", "projects", "activities"],
+} as unknown as Cv);
+// The same CV a little fuller (still "short"): the case that used to spill onto page 2.
+const jd2 = normalizeCv({
+  ...jd,
+  summary: jd.summary + " Comfortable working in small teams and learning new tools quickly.",
+  experiences: jd.experiences.map((e) => ({ ...e, bullets: [...e.bullets, ...Array(4).fill("Wrote documentation and helped new interns set up their environment.")] })),
+  education: jd.education.map((e) => ({ ...e, details: ["GPA 3.6", "Thesis on web performance"] })),
+  skills: [...jd.skills, "React", "Node.js", "SQL"],
+  extras: [jd.extras[0], { ...jd.extras[1], items: [...jd.extras[1].items, "Mentored first-year students in programming."] }],
+} as Cv);
+const jdProfile = { ...profile, fullName: "John Doe", email: "johndoe@example.com", phone: "123456789", city: "Jakarta", address: "", birthDate: "" };
+
 // A long CV (about two pages) to check page breaks.
 const long = normalizeCv({
   ...filled,
@@ -86,60 +114,91 @@ const labels: CvLabels = {
 
 const templates = process.env.TEMPLATES ? process.env.TEMPLATES.split(",") : Object.keys(TEMPLATE_RENDERERS);
 const accents = (process.env.ALL_ACCENTS ? ACCENTS.map((a) => a.hex) : [ACCENTS[0].hex]);
+const ATS_IDS = ["classic", "modern", "professional", "compact"];
+
+type Fixture = { name: "short" | "jd" | "jd2" | "long"; cv: Cv; profile: typeof profile; must: string[]; order: string[]; personal: string[] };
+const FIXTURES: Record<Fixture["name"], Fixture> = {
+  short: {
+    name: "short", cv: filled, profile,
+    must: ["Rina Wijaya", "Customer Service Intern", "40 nasabah per hari", "Universitas Padjadjaran", "Microsoft Excel", "Hà Nội", "Phục vụ", "ภาษาไทย", "Dashboard penjualan", "seminar karier", "fitur", "profil", "efisien", "offline", "official", "staff", "affiliate"],
+    // ATS: parsed text must read top to bottom: name → contact → summary → experience → education → skills
+    order: ["Rina Wijaya", "rina.w@gmail.com", "Lulusan S1 Manajemen", "Customer Service Intern", "Universitas Padjadjaran", "PowerPoint"],
+    personal: ["12 Maret 1999", "Jl. Merdeka"],
+  },
+  jd: {
+    name: "jd", cv: jd, profile: jdProfile,
+    must: ["John Doe", "Developer Intern", "Example Labs", "BSc Computer Science", "TypeScript", "Project A", "global developer conference"],
+    order: ["John Doe", "johndoe@example.com", "Computer Science graduate", "Developer Intern", "Example University", "Hackathon Projects"],
+    personal: [],
+  },
+  jd2: { name: "jd2", cv: jd2, profile: { ...jdProfile, address: "Jl. Contoh No. 1, Jakarta", birthDate: "1 January 1999" }, must: ["John Doe", "Mentored first-year students"], order: [], personal: ["Jl. Contoh No. 1", "1 January 1999"] },
+  long: { name: "long", cv: long, profile, must: [], order: [], personal: ["12 Maret 1999", "Jl. Merdeka"] },
+};
+FIXTURES.long.must = FIXTURES.short.must;
+FIXTURES.long.order = FIXTURES.short.order;
+FIXTURES.jd2.order = FIXTURES.jd.order;
+
+const render = async (p: Parameters<typeof CvDocument>[0]) => new Uint8Array(await renderToBuffer(<CvDocument {...p} />));
+
 let failures = 0;
 let runs = 0;
-for (const template of templates) {
-  for (const format of ["id", "intl"] as const) {
-    for (const accent of accents) {
-     for (const size of ["short", "long"] as const) {
-      runs++;
-      const buf = await renderToBuffer(
-        <CvDocument cv={size === "long" ? long : filled} profile={{ ...profile, photo }} template={template as never} format={format} labels={labels} accent={accent} showPhoto={format === "id"} />,
-      );
-      const file = path.join(out, `cv-${template}-${format}-${size}${accents.length > 1 ? "-" + accent.slice(1) : ""}.pdf`);
-      fs.writeFileSync(file, buf);
-      const pdf = await getDocument({ data: new Uint8Array(buf), useSystemFonts: true }).promise;
-      let text = "";
-      let images = 0;
-      const ligatures = new Set<string>();
-      const stacked: string[] = [];
-      const emptyPages: number[] = [];
-      for (let p = 1; p <= pdf.numPages; p++) {
-        const page = await pdf.getPage(p);
-        const content = await page.getTextContent({ disableNormalization: true });
-        text += content.items.map((i) => ("str" in i ? i.str : "")).join(" ") + "\n";
-        stacked.push(...overlaps(content.items.filter((i) => "str" in i) as never));
-        if (!content.items.some((i) => "str" in i && i.str.trim())) emptyPages.push(p);
-        const ops = await page.getOperatorList();
-        images += ops.fnArray.filter((f) => f === 85 /* paintImageXObject */).length;
-        // A ligature is one glyph standing for several letters (unicode "fi", "ffl"…).
-        ops.fnArray.forEach((f, i) => {
-          if (f !== 44 /* showText */) return;
-          for (const g of ops.argsArray[i][0] as { unicode?: string }[]) if (g?.unicode && [...g.unicode].length > 1 && /f/.test(g.unicode)) ligatures.add(g.unicode);
-        });
-      }
-      const flat = text.replace(/\s+/g, " ");
-      const must = ["Rina Wijaya", "Customer Service Intern", "40 nasabah per hari", "Universitas Padjadjaran", "Microsoft Excel", "Hà Nội", "Phục vụ", "ภาษาไทย", "Dashboard penjualan", "seminar karier", "fitur", "profil", "efisien", "offline", "official", "staff", "affiliate"];
-      const missing = must.filter((m) => !flat.includes(m));
-      const hyphenated = (flat.match(/\b\p{L}{2,}- \p{L}{2,}/gu) ?? []).filter((h) => !/^(Jan|Mar)/.test(h));
-      const personal = ["12 Maret 1999", "Jl. Merdeka"].filter((m) => flat.includes(m));
-      const okPersonal = format === "id" ? personal.length === 2 : personal.length === 0;
-      const okPhoto = format === "id" ? images >= 1 : images === 0;
-      const okPages = size === "short" ? pdf.numPages === 1 : pdf.numPages <= 3;
-      // ATS: parsed text must read top to bottom: name → contact → summary → experience → education → skills
-      const ATS_IDS = ["classic", "modern", "professional", "compact"];
-      const seq = ["Rina Wijaya", "rina.w@gmail.com", "Lulusan S1 Manajemen", "Customer Service Intern", "Universitas Padjadjaran", "PowerPoint"];
-      const at = seq.map((w) => text.indexOf(w));
-      const okOrder = !ATS_IDS.includes(template) || at.every((v, i) => v >= 0 && (i === 0 || v > at[i - 1]));
-      const ok = okOrder && missing.length === 0 && okPersonal && okPhoto && hyphenated.length === 0 && ligatures.size === 0 && stacked.length === 0 && okPages && emptyPages.length === 0;
-      if (!ok) failures++;
-      if (!ok || accents.length === 1)
-        console.log(
-          `${ok ? "OK  " : "FAIL"} ${template}/${format}/${size}${accents.length > 1 ? "/" + accent : ""}: pages=${pdf.numPages}${okOrder ? "" : ` ORDER=[${at}]`}${emptyPages.length ? ` EMPTY=[${emptyPages}]` : ""} overlaps=[${stacked.slice(0, 3)}] photo=${images} personal=[${personal}] missing=[${missing}] hyphens=[${hyphenated}] ligatures=[${[...ligatures]}]`,
-        );
-     }
-    }
+let shrunk = 0;
+async function check(template: string, format: "id" | "intl", accent: string, fx: Fixture, custom: CvCustom | undefined, tag: string, quiet: boolean) {
+  runs++;
+  const { bytes, fit } = await fitCv(
+    { cv: fx.cv, profile: { ...fx.profile, photo }, template: template as never, format, labels, accent, showPhoto: format === "id", custom },
+    render,
+  );
+  if (fit < 1) shrunk++;
+  if (!quiet) fs.writeFileSync(path.join(out, `cv-${template}-${format}-${fx.name}${tag}.pdf`), bytes);
+  const pdf = await getDocument({ data: bytes, useSystemFonts: true }).promise;
+  let text = "";
+  let images = 0;
+  const ligatures = new Set<string>();
+  const stacked: string[] = [];
+  const emptyPages: number[] = [];
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const page = await pdf.getPage(p);
+    const content = await page.getTextContent({ disableNormalization: true });
+    text += content.items.map((i) => ("str" in i ? i.str : "")).join(" ") + "\n";
+    stacked.push(...overlaps(content.items.filter((i) => "str" in i) as never));
+    if (!content.items.some((i) => "str" in i && i.str.trim())) emptyPages.push(p);
+    const ops = await page.getOperatorList();
+    images += ops.fnArray.filter((f) => f === 85 /* paintImageXObject */).length;
+    // A ligature is one glyph standing for several letters (unicode "fi", "ffl"…).
+    ops.fnArray.forEach((f, i) => {
+      if (f !== 44 /* showText */) return;
+      for (const g of ops.argsArray[i][0] as { unicode?: string }[]) if (g?.unicode && [...g.unicode].length > 1 && /f/.test(g.unicode)) ligatures.add(g.unicode);
+    });
   }
+  const flat = text.replace(/\s+/g, " ");
+  const missing = fx.must.filter((m) => !flat.includes(m));
+  const hyphenated = (flat.match(/\b\p{L}{2,}- \p{L}{2,}/gu) ?? []).filter((h) => !/^(Jan|Mar)/.test(h));
+  const personal = fx.personal.filter((m) => flat.includes(m));
+  const okPersonal = format === "id" ? personal.length === fx.personal.length : personal.length === 0;
+  const okPhoto = format === "id" ? images >= 1 : images === 0;
+  const okPages = fx.name === "long" ? pdf.numPages <= 3 : pdf.numPages === 1;
+  const at = fx.order.map((w) => text.indexOf(w));
+  const okOrder = !ATS_IDS.includes(template) || at.every((v, i) => v >= 0 && (i === 0 || v > at[i - 1]));
+  const ok = okOrder && missing.length === 0 && okPersonal && okPhoto && hyphenated.length === 0 && ligatures.size === 0 && stacked.length === 0 && okPages && emptyPages.length === 0;
+  if (!ok) failures++;
+  if (!ok || !quiet)
+    console.log(
+      `${ok ? "OK  " : "FAIL"} ${template}/${format}/${fx.name}${tag}: pages=${pdf.numPages}${fit < 1 ? ` fit=${fit}` : ""}${okOrder ? "" : ` ORDER=[${at}]`}${emptyPages.length ? ` EMPTY=[${emptyPages}]` : ""} overlaps=[${stacked.slice(0, 3)}] photo=${images} personal=[${personal}] missing=[${missing}] hyphens=[${hyphenated}] ligatures=[${[...ligatures]}]`,
+    );
 }
-console.log(`${runs - failures}/${runs} PDF checks passed`);
+
+if (process.env.CUSTOM) {
+  for (const template of templates)
+    for (const custom of allCustoms(template as never))
+      for (const fx of [FIXTURES.short, FIXTURES.jd, FIXTURES.jd2, FIXTURES.long])
+        await check(template, "id", ACCENTS[0].hex, fx, custom, ` ${JSON.stringify(custom)}`, true);
+} else {
+  for (const template of templates)
+    for (const format of ["id", "intl"] as const)
+      for (const accent of accents)
+        for (const fx of [FIXTURES.short, FIXTURES.jd, FIXTURES.jd2, FIXTURES.long])
+          await check(template, format, accent, fx, undefined, accents.length > 1 ? "-" + accent.slice(1) : "", accents.length > 1);
+}
+console.log(`${runs - failures}/${runs} PDF checks passed${shrunk ? ` (auto-shrunk to fit: ${shrunk})` : ""}`);
 process.exit(failures ? 1 : 0);

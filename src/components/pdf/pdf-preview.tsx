@@ -4,16 +4,24 @@ import { pdf } from "@react-pdf/renderer";
 import { useEffect, useState } from "react";
 
 import { CvDocument, type CvDocumentProps } from "./cv-document";
+import { fitCv } from "./fit";
 import { registerCvFonts } from "./fonts";
 
-/** Builds the PDF in the browser. Nothing is uploaded. */
-export async function makeCvPdf(props: CvDocumentProps): Promise<Blob> {
+const renderBytes = async (p: CvDocumentProps) => new Uint8Array(await (await pdf(<CvDocument {...p} />).toBlob()).arrayBuffer());
+
+/** Builds the PDF in the browser (auto-fitted, see fit.ts). Nothing is uploaded. */
+export async function makeCvPdfFitted(props: CvDocumentProps): Promise<{ blob: Blob; fit: number }> {
   registerCvFonts(`${window.location.origin}/fonts`);
-  return pdf(<CvDocument {...props} />).toBlob();
+  const { bytes, fit } = await fitCv(props, renderBytes);
+  return { blob: new Blob([bytes as BlobPart], { type: "application/pdf" }), fit };
 }
 
-/** Live preview: re-renders the real PDF shortly after any change. */
-export default function PdfPreview({ doc, loadingLabel }: { doc: CvDocumentProps; loadingLabel: string }) {
+export async function makeCvPdf(props: CvDocumentProps): Promise<Blob> {
+  return (await makeCvPdfFitted(props)).blob;
+}
+
+/** Live preview: re-renders the real PDF shortly after any change. `onFit` reports auto-shrinking. */
+export default function PdfPreview({ doc, loadingLabel, onFit }: { doc: CvDocumentProps; loadingLabel: string; onFit?: (fit: number) => void }) {
   const [url, setUrl] = useState<string | null>(null);
   const key = JSON.stringify(doc);
 
@@ -21,8 +29,9 @@ export default function PdfPreview({ doc, loadingLabel }: { doc: CvDocumentProps
     let cancelled = false;
     let made: string | null = null;
     const timer = setTimeout(async () => {
-      const blob = await makeCvPdf(JSON.parse(key));
+      const { blob, fit } = await makeCvPdfFitted(JSON.parse(key));
       if (cancelled) return;
+      onFit?.(fit);
       made = URL.createObjectURL(blob);
       setUrl(made);
     }, 250);
