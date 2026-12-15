@@ -2,13 +2,11 @@
 
 import "@openuidev/react-ui/styles/index.css";
 
-import { Renderer } from "@openuidev/react-lang";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { IwwTheme } from "@/components/genui/theme";
+import { AiScreenView } from "@/components/ai-screen";
 import { AppShell, Toast } from "@/components/app-shell";
-import { PreparingIndicator } from "@/components/preparing-indicator";
 import { SpellLine } from "@/components/use-button";
 import { findNumberConflicts } from "@/lib/consistency";
 import {
@@ -26,10 +24,9 @@ import {
   splitSentences,
 } from "@/lib/cv";
 import { type I18nKey, useT } from "@/lib/i18n";
-import { library } from "@/lib/library";
-import { redact, restore } from "@/lib/pii";
+import { redact } from "@/lib/pii";
 import { useApp, useEditor } from "@/lib/store";
-import { hasRoot, readableError, useAiScreen } from "@/lib/use-ai-screen";
+import { useAiScreen } from "@/lib/use-ai-screen";
 
 const SECTION_LABEL: Record<SectionKey, I18nKey> = {
   summary: "section.summary",
@@ -562,25 +559,22 @@ function SentenceEditor({ cv, target, sentence, onDone }: { cv: Cv; target: Sent
             className="btn btn-sm btn-accent"
             disabled={ai.streaming || !sentence.trim()}
             onClick={() =>
-              ai.run({
-                task: "cv-rewrite",
-                lang,
-                sentence: redact(sentence, profile),
-                context: redact(cvToPlainText(cv), profile),
-              })
+              ai.run(
+                {
+                  task: "cv-rewrite",
+                  lang,
+                  sentence: redact(sentence, profile),
+                  context: redact(cvToPlainText(cv), profile),
+                },
+                t("edit.aiQuestion"),
+              )
             }
           >
             {t("edit.askAi")}
           </button>
         </div>
         <p className="small muted">{t("edit.aiHint")}</p>
-        {ai.error && <div className="notice notice-danger small">{readableError(ai.error)}</div>}
-        {ai.streaming && !ai.error && !hasRoot(ai.program) && <PreparingIndicator />}
-        {ai.program && (
-          <IwwTheme>
-            <Renderer response={restore(ai.program, profile, true)} library={library} isStreaming={ai.streaming} />
-          </IwwTheme>
-        )}
+        <AiScreenView program={ai.program} streaming={ai.streaming} error={ai.error} meta={ai.meta} />
       </div>
     </div>
   );

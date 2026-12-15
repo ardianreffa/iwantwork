@@ -1,21 +1,19 @@
 "use client";
 
-import { Renderer } from "@openuidev/react-lang";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 
+import { AiScreenView } from "@/components/ai-screen";
 import { AppShell, Toast } from "@/components/app-shell";
-import { IwwTheme } from "@/components/genui/theme";
-import { PreparingIndicator } from "@/components/preparing-indicator";
+import { ChainView, useChainRunner } from "@/components/screen-chain";
 import { cvToPlainText, newId } from "@/lib/cv";
 import { type I18nKey, useT } from "@/lib/i18n";
 import { useJobs, useTailor } from "@/lib/job-store";
 import { type Job, jobLabels, matchJob } from "@/lib/jobs";
-import { library } from "@/lib/library";
-import { redact, restore } from "@/lib/pii";
+import { redact } from "@/lib/pii";
 import { useApp } from "@/lib/store";
-import { hasRoot, readableError, useAiScreen } from "@/lib/use-ai-screen";
+import { useAiScreen } from "@/lib/use-ai-screen";
 
 export default function JobDetailPage() {
   return (
@@ -52,6 +50,9 @@ function JobDetail({ job }: { job: Job }) {
   const profile = useApp((s) => s.profile);
   const saveTailored = useApp((s) => s.saveTailored);
   const savedProgram = useJobs((s) => s.analysis[job.id] ?? "");
+  const savedMeta = useJobs((s) => s.analysisMeta[job.id] ?? null);
+  const saved = useJobs((s) => s.saved.some((j) => j.id === job.id));
+  const toggleSave = useJobs((s) => s.toggleSave);
   const setAnalysis = useJobs((s) => s.setAnalysis);
   const start = useTailor((s) => s.start);
   const tailored = useTailor((s) => s.cv);
@@ -59,8 +60,9 @@ function JobDetail({ job }: { job: Job }) {
   const removeAdded = useTailor((s) => s.remove);
   const setOnKeyword = useTailor((s) => s.setOnKeyword);
 
-  const analysis = useAiScreen(savedProgram);
-  const help = useAiScreen();
+  const analysis = useAiScreen(savedProgram, savedMeta);
+  // Screens that follow the analysis (keyword help, application pack, interview prep…), with Back.
+  const chain = useChainRunner(`job:${job.id}`, "job-detail", job.id);
   const [keyword, setKeyword] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -80,7 +82,8 @@ function JobDetail({ job }: { job: Job }) {
   }, [job.id, baseCv, start]);
 
   async function analyse() {
-    const program = await analysis.run({
+    const res = await analysis.run(
+      {
       task: "job-match",
       lang,
       job: { id: job.id, title: job.title, company: job.company, location: job.location, description: job.description },
@@ -89,8 +92,10 @@ function JobDetail({ job }: { job: Job }) {
       have: match.have,
       missing: match.missing,
       context,
-    });
-    if (program) setAnalysis(job.id, program);
+      },
+      t("jobs.analysisQuestion"),
+    );
+    if (res) setAnalysis(job.id, res.program, res.meta);
   }
 
   // Run the analysis once per job; the result is kept in this browser.
@@ -106,7 +111,8 @@ function JobDetail({ job }: { job: Job }) {
   function ask(k: string) {
     setKeyword(k);
     helpRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    void help.run({
+    void chain.run(
+      {
       task: "keyword-help",
       lang,
       keyword: k,
@@ -114,7 +120,9 @@ function JobDetail({ job }: { job: Job }) {
       context,
       experiences: baseCv.experiences.map((e) => redact([e.role, e.organization].filter(Boolean).join(" — "), profile)),
       activities: baseCv.extras.filter((x) => x.kind !== "other").flatMap((x) => x.items).map((i) => redact(i, profile)),
-    });
+      },
+      t("jobs.keywordTitle", { k }),
+    );
   }
   // Keep the chip handler current (the store does not re-render this page).
   useEffect(() => {
@@ -144,6 +152,9 @@ function JobDetail({ job }: { job: Job }) {
           </h1>
           <div className="muted">{[job.company, job.location].filter(Boolean).join(" · ")}</div>
         </div>
+        <button type="button" className="btn btn-ghost" onClick={() => toggleSave(job)} data-testid="save-job">
+          {saved ? t("jobs.savedJob") : t("jobs.saveJob")}
+        </button>
         <a href={job.link} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">
           {t("jobs.apply", { p: job.platform })} ↗
         </a>
@@ -152,13 +163,16 @@ function JobDetail({ job }: { job: Job }) {
       <div className="split" style={{ gridTemplateColumns: "minmax(0,1fr) 380px" }}>
         <div className="stack gap-16">
           <section className="ai-area" data-testid="job-analysis">
-            {analysis.streaming && !hasRoot(analysis.program) && <PreparingIndicator />}
-            {analysis.error && <div className="notice notice-danger">{readableError(analysis.error)}</div>}
-            {analysis.program && (
-              <IwwTheme>
-                <Renderer response={restore(analysis.program, profile, true)} library={library} isStreaming={analysis.streaming} />
-              </IwwTheme>
-            )}
+            <AiScreenView
+              program={analysis.program}
+              streaming={analysis.streaming}
+              error={analysis.error}
+              meta={analysis.meta}
+              onAction={(e) => {
+                helpRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                chain.onAction(e);
+              }}
+            />
             {!analysis.streaming && (
               <button type="button" className="link-btn small" style={{ marginTop: 12 }} onClick={analyse}>
                 {t("jobs.reanalyse")}
@@ -167,14 +181,8 @@ function JobDetail({ job }: { job: Job }) {
           </section>
 
           <section ref={helpRef} className="stack gap-12" data-testid="keyword-help" style={{ scrollMarginTop: 96 }}>
-            <h2 className="h3">{keyword ? t("jobs.keywordTitle", { k: keyword }) : t("jobs.keywordHint")}</h2>
-            {help.streaming && !hasRoot(help.program) && <PreparingIndicator />}
-            {help.error && <div className="notice notice-danger">{readableError(help.error)}</div>}
-            {help.program && (
-              <IwwTheme>
-                <Renderer response={restore(help.program, profile, true)} library={library} isStreaming={help.streaming} />
-              </IwwTheme>
-            )}
+            <h2 className="h3">{keyword && chain.ai.streaming ? t("jobs.keywordTitle", { k: keyword }) : t("jobs.nextScreens")}</h2>
+            <ChainView runner={chain} empty={<p className="small muted">{t("jobs.keywordHint")}</p>} />
           </section>
 
           <details className="card">

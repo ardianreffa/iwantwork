@@ -48,12 +48,12 @@ try {
   // detail of the best match
   await page.evaluate((id) => [...document.querySelectorAll('[data-testid="job-card"] a.btn-primary')].find((a) => !id || a.href.includes(id)).click(), process.env.JOB_ID || "");
   const t0 = Date.now();
-  await page.waitForFunction(() => document.querySelector('[data-testid="job-analysis"] [data-keyword], [data-testid="job-analysis"] svg'), { timeout: 90000 });
+  await page.waitForFunction(() => document.querySelector('[data-testid="job-analysis"] [data-gap-write], [data-testid="job-analysis"] svg'), { timeout: 90000 });
   await page.waitForFunction(() => !document.querySelector('[data-testid="job-analysis"] .iww-dot') && [...document.querySelectorAll("button")].some((b) => b.textContent.includes("Analisis ulang")), { timeout: 90000 });
-  console.log("analysis done in", Date.now() - t0, "ms | radar:", !!(await page.$('[data-testid="job-analysis"] svg')), "| keyword chips:", await page.$$eval("[data-keyword]", (b) => b.map((x) => x.dataset.keyword)));
+  console.log("analysis done in", Date.now() - t0, "ms | radar:", !!(await page.$('[data-testid="job-analysis"] svg')), "| gap keywords:", await page.$$eval("[data-gap-write]", (b) => b.map((x) => x.dataset.gapWrite)));
   console.log("checklist:", await page.$eval('[data-testid="job-checklist"]', (e) => e.innerText.replace(/\n+/g, " | ")));
   await page.screenshot({ path: `${process.argv[2]}/b-detail.png`, fullPage: true });
-  const chip = await page.$("[data-keyword]");
+  const chip = await page.$("[data-gap-write]");
   if (chip) {
     await chip.click();
     await page.waitForFunction(() => document.querySelector('[data-testid="keyword-suggestion"], [data-testid="skill-gap"]'), { timeout: 90000 });

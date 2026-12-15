@@ -2,19 +2,16 @@
 
 import "@openuidev/react-ui/styles/index.css";
 
-import { Renderer } from "@openuidev/react-lang";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { IwwTheme } from "@/components/genui/theme";
+import { AiScreenView } from "@/components/ai-screen";
 import { AppShell } from "@/components/app-shell";
-import { PreparingIndicator } from "@/components/preparing-indicator";
 import { classifyExtra, type Cv, emptyCv, newId, type Profile } from "@/lib/cv";
 import { useT } from "@/lib/i18n";
-import { library } from "@/lib/library";
 import { redact, restore } from "@/lib/pii";
 import { type DraftData, useApp, useDraft } from "@/lib/store";
-import { hasRoot, readableError, useAiScreen } from "@/lib/use-ai-screen";
+import { useAiScreen } from "@/lib/use-ai-screen";
 
 export default function CreatePage() {
   return (
@@ -55,12 +52,10 @@ function Create() {
 
   async function generate() {
     useDraft.getState().reset();
-    const program = await ai.run({ task: "cv-draft", lang, text: sentText });
-    if (program) setDraftProgram(program);
+    const res = await ai.run({ task: "cv-draft", lang, text: sentText }, t("create.aiQuestion"));
+    if (res) setDraftProgram(res.program);
   }
 
-  // Personal data goes back in here, in the browser, before anything is shown.
-  const shown = restore(ai.program, profile, true);
 
   return (
     <main className="page page-narrow has-bottom-bar story-page">
@@ -132,11 +127,7 @@ function Create() {
 
       {hasArea && (
         <section className="ai-area" style={{ marginTop: 24 }} ref={areaRef}>
-          {ai.error && <div className="notice notice-danger">{readableError(ai.error)}</div>}
-          {ai.streaming && !ai.error && !hasRoot(ai.program) && <PreparingIndicator />}
-          <IwwTheme>
-            <Renderer response={shown} library={library} isStreaming={ai.streaming} />
-          </IwwTheme>
+          <AiScreenView program={ai.program} streaming={ai.streaming} error={ai.error} meta={ai.meta} />
         </section>
       )}
 

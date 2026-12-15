@@ -7,6 +7,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 
 import type { Cv } from "./cv";
 import type { Job, JobSearch, JobSearchResult } from "./jobs";
+import type { ScreenMeta } from "./use-ai-screen";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -17,6 +18,7 @@ type JobsState = {
   cache: Record<string, { at: number; result: JobSearchResult }>;
   /** AI screen per job id (personal data still as tokens). */
   analysis: Record<string, string>;
+  analysisMeta: Record<string, ScreenMeta>;
   /** Jobs the user bookmarked (newest first). */
   saved: Job[];
   /** Jobs the AI found with its searchJobs tool (real API data), by id. */
@@ -26,7 +28,7 @@ type JobsState = {
   remember: (jobs: Job[]) => void;
   setResult: (search: JobSearch, result: JobSearchResult) => void;
   cached: (search: JobSearch) => JobSearchResult | null;
-  setAnalysis: (jobId: string, program: string) => void;
+  setAnalysis: (jobId: string, program: string, meta?: ScreenMeta) => void;
   find: (id: string) => Job | undefined;
 };
 
@@ -40,6 +42,7 @@ export const useJobs = create<JobsState>()(
       result: null,
       cache: {},
       analysis: {},
+      analysisMeta: {},
       saved: [],
       seen: {},
       toggleSave: (job) =>
@@ -55,8 +58,11 @@ export const useJobs = create<JobsState>()(
         const hit = get().cache[searchKey(search)];
         return hit && Date.now() - hit.at < DAY ? hit.result : null;
       },
-      setAnalysis: (jobId, program) =>
-        set((s) => ({ analysis: Object.fromEntries([...Object.entries(s.analysis), [jobId, program]].slice(-20)) })),
+      setAnalysis: (jobId, program, meta) =>
+        set((s) => ({
+          analysis: Object.fromEntries([...Object.entries(s.analysis), [jobId, program]].slice(-20)),
+          analysisMeta: meta ? Object.fromEntries([...Object.entries(s.analysisMeta), [jobId, meta]].slice(-20)) : s.analysisMeta,
+        })),
       find: (id) =>
         get().saved.find((j) => j.id === id) ??
         get().seen[id] ??
