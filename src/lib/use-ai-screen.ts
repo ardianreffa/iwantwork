@@ -30,6 +30,8 @@ export type ScreenMeta = {
 
 /** error value when every AI model has reached its free limit (shown as a friendly card). */
 export const QUOTA_ERROR = "AI_QUOTA";
+/** The app's own request limit (src/lib/guard.ts) was reached: "AI_LIMIT:minute" or "AI_LIMIT:day". */
+export const LIMIT_ERROR = "AI_LIMIT";
 
 /* ------------------------------- cache in this browser ------------------------------- */
 
@@ -177,6 +179,13 @@ export function useAiScreen(initialProgram = "", initialMeta: ScreenMeta | null 
       });
       if (!res.ok || !res.body) {
         const data = await res.json().catch(() => null);
+        if (data?.error?.type === "rate_limited") {
+          m.technical = data.error.message;
+          setMeta({ ...m });
+          setError(`${LIMIT_ERROR}:${data.error.scope === "minute" ? "minute" : "day"}`);
+          setStreaming(false);
+          return null;
+        }
         throw new Error(data?.error?.message ?? `HTTP ${res.status}`);
       }
       m.model = res.headers.get("X-AI-Model") ?? "";

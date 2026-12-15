@@ -3,6 +3,8 @@
  * .env.local; otherwise the browser's own (free) voice is used. Character limits per session and
  * per day keep the credits from running out. The key never leaves the server.
  */
+import { guard } from "@/lib/guard";
+
 export const runtime = "nodejs";
 
 const PER_REQUEST = 400;
@@ -39,7 +41,14 @@ export async function GET() {
 export async function POST(req: Request) {
   const key = process.env.ELEVENLABS_API_KEY;
   if (!key) return Response.json({ error: "not_configured" }, { status: 404 });
-  const body = (await req.json().catch(() => ({}))) as { text?: unknown; voice?: unknown; session?: unknown; lang?: unknown };
+  const g = await guard(req, "tts");
+  if ("refuse" in g) return g.refuse;
+  let body: { text?: unknown; voice?: unknown; session?: unknown; lang?: unknown } = {};
+  try {
+    body = JSON.parse(g.body) as typeof body;
+  } catch {
+    /* refused below */
+  }
   const text = typeof body.text === "string" ? body.text.trim().slice(0, PER_REQUEST) : "";
   const session = typeof body.session === "string" ? body.session.slice(0, 40) : "";
   if (!text || !session) return Response.json({ error: "bad_request" }, { status: 400 });
@@ -51,8 +60,7 @@ export async function POST(req: Request) {
   const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_64`, {
     method: "POST",
     headers: { "xi-api-key": key, "Content-Type": "application/json", Accept: "audio/mpeg" },
-    // Flash v2.5 is multilingual (32 languages, Indonesian included); language_code makes it read
-    // the text as the session's language instead of guessing.
+    // language_code makes the multilingual model read the text as the session's language.
     body: JSON.stringify({ text, model_id: MODEL, language_code: lang }),
   });
   console.log(`[tts] elevenlabs ${res.status} model=${MODEL} voice=${String(body.voice).slice(0, 12)} lang=${lang} chars=${text.length} session=${used.sessions.get(session)} day=${used.total}`);

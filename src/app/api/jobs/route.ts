@@ -4,12 +4,21 @@
  */
 import { NextResponse } from "next/server";
 
+import { guard } from "@/lib/guard";
 import { cleanSearch, searchJobs } from "@/lib/job-search-server";
 
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
-  const input = cleanSearch((await req.json().catch(() => ({}))) as Record<string, unknown>);
+  const g = await guard(req, "jobs");
+  if ("refuse" in g) return g.refuse;
+  let raw: Record<string, unknown> = {};
+  try {
+    raw = JSON.parse(g.body) as Record<string, unknown>;
+  } catch {
+    /* empty or broken body: cleanSearch refuses it */
+  }
+  const input = cleanSearch(raw);
   if (!input) return NextResponse.json({ error: { message: "keywords wajib diisi" } }, { status: 400 });
   return NextResponse.json(await searchJobs(input, "page"));
 }

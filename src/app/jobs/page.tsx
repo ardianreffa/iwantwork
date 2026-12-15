@@ -105,7 +105,11 @@ function Jobs() {
         // Only keywords and location leave the browser.
         body: JSON.stringify(s),
       });
-      const data = (await res.json()) as JobSearchResult & { error?: { message: string } };
+      const data = (await res.json()) as JobSearchResult & { error?: { message: string; message_id?: string; type?: string } };
+      if (data.error?.type === "rate_limited") {
+        setError((lang === "id" && data.error.message_id) || data.error.message);
+        return;
+      }
       if (!res.ok) throw new Error(data.error?.message ?? `HTTP ${res.status}`);
       setResult(s, data);
       setFromCache(!!data.cached);

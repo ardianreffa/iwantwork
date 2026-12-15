@@ -8,7 +8,7 @@ import { IwwTheme } from "@/components/genui/theme";
 import { library } from "@/lib/library";
 import { restore } from "@/lib/pii";
 import { useApp } from "@/lib/store";
-import { QUOTA_ERROR, type ScreenMeta } from "@/lib/use-ai-screen";
+import { LIMIT_ERROR, QUOTA_ERROR, type ScreenMeta } from "@/lib/use-ai-screen";
 
 const NAMES = new Set(Object.keys(library.components));
 
@@ -61,7 +61,15 @@ export function AiScreenView(props: {
           {!props.streaming && props.meta?.fromCache && <span className="ai-label-cache">{L("saved copy, no AI call", "salinan tersimpan, tanpa panggilan AI")}</span>}
         </div>
       )}
-      {props.error === QUOTA_ERROR ? <AiResting /> : props.error ? <div className="notice notice-danger">{L("The AI could not build this screen. Please try again in a moment.", "AI belum bisa menyusun layar ini. Coba lagi sebentar lagi.")}</div> : null}
+      {props.error === QUOTA_ERROR ? (
+        <AiResting />
+      ) : props.error?.startsWith(LIMIT_ERROR) ? (
+        <div className="notice" data-testid="ai-limit">
+          {props.error.endsWith("minute")
+            ? L("You're going fast! iwantwork limits AI screens per minute to keep the service free for everyone. Please wait a minute and try again.", "Kamu cepat sekali! iwantwork membatasi layar AI per menit supaya layanan tetap gratis untuk semua. Tunggu sekitar satu menit lalu coba lagi.")
+            : L("You've used today's AI screens. Your data and saved screens are still here; please come back tomorrow.", "Jatah layar AI hari ini sudah terpakai. Data dan layar yang tersimpan tetap ada; silakan kembali besok.")}
+        </div>
+      ) : props.error ? <div className="notice notice-danger">{L("The AI could not build this screen. Please try again in a moment.", "AI belum bisa menyusun layar ini. Coba lagi sebentar lagi.")}</div> : null}
       {props.program && (
         <IwwTheme>
           <Renderer

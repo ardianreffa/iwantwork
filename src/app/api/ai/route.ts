@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { mockFor, mockMode } from "@/lib/ai-mock";
 import { getAICandidates } from "@/lib/ai-provider";
+import { guard } from "@/lib/guard";
 import { buildPrompt, parseTaskInput } from "@/lib/ai-tasks";
 import { cleanSearch, searchJobs } from "@/lib/job-search-server";
 import { streamOpenUI } from "@/lib/stream-openui";
@@ -54,7 +55,9 @@ const tools = {
 };
 
 export async function POST(req: Request) {
-  const input = parseTaskInput(await req.json().catch(() => null));
+  const g = await guard(req, "ai");
+  if ("refuse" in g) return g.refuse;
+  const input = parseTaskInput(safeJson(g.body));
   if (typeof input === "string") return Response.json({ error: { message: input } }, { status: 400 });
 
   try {
@@ -65,5 +68,13 @@ export async function POST(req: Request) {
     return streamOpenUI(getAICandidates(), buildPrompt(input), req.signal, input.task === "ask" ? tools : undefined, mock ? mockFor(input) : undefined);
   } catch (error) {
     return Response.json({ error: { message: (error as Error).message } }, { status: 500 });
+  }
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
   }
 }
