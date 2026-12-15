@@ -3,6 +3,8 @@
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod";
 
+import { useApp } from "@/lib/store";
+
 import { card, muted, titleText } from "./styles";
 
 export const InterviewReportCard = defineComponent({
@@ -32,10 +34,11 @@ function InterviewReportCardView(props: {
   weakSentences: string[];
   betterAnswer: string;
 }) {
+  const en = useApp((s) => s.lang) === "en";
   const bars: [string, number][] = [
-    ["Struktur", props.structure],
-    ["Relevansi", props.relevance],
-    ["Kejelasan", props.clarity],
+    [en ? "Structure" : "Struktur", props.structure],
+    [en ? "Relevance" : "Relevansi", props.relevance],
+    [en ? "Clarity" : "Kejelasan", props.clarity],
   ];
   return (
     <div style={card}>
@@ -47,13 +50,13 @@ function InterviewReportCardView(props: {
       ))}
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 16 }}>
-        <SentenceList title="Kalimat kuat" items={props.strongSentences} color="#17663a" bg="#e7f6ec" />
-        <SentenceList title="Kalimat lemah" items={props.weakSentences} color="#a12222" bg="#fde8e8" />
+        <SentenceList title={en ? "Strong sentences" : "Kalimat kuat"} items={props.strongSentences} color="#17663a" bg="#e7f6ec" />
+        <SentenceList title={en ? "Weak sentences" : "Kalimat lemah"} items={props.weakSentences} color="#a12222" bg="#fde8e8" />
       </div>
 
       {props.betterAnswer && (
         <div style={{ marginTop: 16, padding: 14, borderRadius: 10, background: "#f5f7ff", border: "1px solid #dfe4ff" }}>
-          <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6, color: "#0b4f9c" }}>Contoh jawaban yang lebih baik</div>
+          <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6, color: "#0b4f9c" }}>{en ? "A better answer" : "Contoh jawaban yang lebih baik"}</div>
           <div style={{ fontSize: 14, lineHeight: 1.6 }}>{props.betterAnswer}</div>
         </div>
       )}

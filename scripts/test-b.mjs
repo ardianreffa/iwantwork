@@ -27,7 +27,7 @@ try {
   await page.setViewport({ width: 1440, height: 1000 });
   await page.goto(BASE + "/", { waitUntil: "networkidle0" });
   await page.evaluate((s) => { localStorage.clear(); localStorage.setItem("iwantwork-data", JSON.stringify(s)); }, seedState());
-  await page.goto(BASE + "/lowongan", { waitUntil: "networkidle0" }); await sleep(600);
+  await page.goto(BASE + "/jobs", { waitUntil: "networkidle0" }); await sleep(600);
   console.log("suggested chips:", await page.$$eval('[data-testid="job-search"] .chip', (c) => c.map((x) => x.textContent.trim())));
   const clickBtn = (text) => page.evaluate((t) => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === t).click(), text);
   await clickBtn("Cari lowongan"); await sleep(800);
@@ -75,7 +75,7 @@ try {
   console.log("saved versions:", st.tailored.map((x) => `${x.jobTitle} @ ${x.company}`), "| base CV unchanged:", JSON.stringify(st.cv) === baseBefore);
   await page.click('[data-testid="download-tailored"]'); await sleep(2500);
   console.log("design page:", new URL(page.url()).pathname + new URL(page.url()).search, "| banner:", await page.$eval('[data-testid="tailored-banner"]', (e) => e.innerText.split("\n")[0]).catch(() => "none"));
-  await page.goto(BASE + "/lowongan", { waitUntil: "networkidle0" }); await sleep(500);
+  await page.goto(BASE + "/jobs", { waitUntil: "networkidle0" }); await sleep(500);
   page.on("dialog", (d) => d.accept());
   console.log("list shows:", await page.$eval('[data-testid="tailored-list"]', (e) => e.innerText.replace(/\n+/g, " | ")));
   await page.evaluate(() => [...document.querySelectorAll('[data-testid="tailored-list"] button')].find((b) => b.textContent === "Hapus").click()); await sleep(400);

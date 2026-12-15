@@ -12,7 +12,7 @@ try {
   await page.goto(BASE + "/", { waitUntil: "networkidle0" });
   // 1) CV with placeholders -> blocked
   await page.evaluate((s) => localStorage.setItem("iwantwork-data", JSON.stringify(s)), seedState());
-  await page.goto(BASE + "/desain", { waitUntil: "networkidle0" });
+  await page.goto(BASE + "/design", { waitUntil: "networkidle0" });
   await page.waitForSelector('[data-testid="export-blocked"]');
   const items = await page.$$eval('[data-testid="export-blocked"] li', (els) => els.map((e) => e.textContent.replace(/\s+/g, " ").trim()));
   const disabled = await page.$eval('[data-testid="export-blocked"] button', (b) => b.disabled);
@@ -27,7 +27,7 @@ try {
   s.state.cv.experiences[0].period = "Jan - Mar 2023";
   s.state.cv.experiences[0].bullets[1] = "Membantu nasabah membuka rekening tabungan.";
   await page.evaluate((st) => localStorage.setItem("iwantwork-data", JSON.stringify(st)), s);
-  await page.goto(BASE + "/desain", { waitUntil: "networkidle0" });
+  await page.goto(BASE + "/design", { waitUntil: "networkidle0" });
   await page.waitForSelector('[data-testid="export-ready"]');
   await clickText(page, "Unduh PDF", '[data-testid="export-ready"] button');
   let file;

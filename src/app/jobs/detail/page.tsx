@@ -36,7 +36,7 @@ function JobDetailRoute() {
     return (
       <main className="page page-narrow stack gap-16">
         <p className="muted">{t("jobs.notFound")}</p>
-        <Link href="/lowongan" className="btn btn-ghost" style={{ alignSelf: "flex-start" }}>
+        <Link href="/jobs" className="btn btn-ghost" style={{ alignSelf: "flex-start" }}>
           {t("jobs.back")}
         </Link>
       </main>
@@ -133,7 +133,7 @@ function JobDetail({ job }: { job: Job }) {
 
   return (
     <main className="page" style={{ maxWidth: 1240 }}>
-      <Link href="/lowongan" className="small muted">
+      <Link href="/jobs" className="small muted">
         {t("jobs.back")}
       </Link>
       <div className="row gap-16" style={{ alignItems: "flex-end", margin: "16px 0 24px" }}>
@@ -217,7 +217,7 @@ function JobDetail({ job }: { job: Job }) {
               {t("jobs.saveTailored", { t: job.title, c: job.company || "-" })}
             </button>
             {savedId && (
-              <Link href={`/desain?versi=${savedId}`} className="btn btn-ghost" data-testid="download-tailored">
+              <Link href={`/design?version=${savedId}`} className="btn btn-ghost" data-testid="download-tailored">
                 {t("jobs.downloadTailored")}
               </Link>
             )}

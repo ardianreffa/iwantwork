@@ -6,7 +6,7 @@ try {
   await page.goto(BASE + "/", { waitUntil: "networkidle0" });
   // an old saved choice ("header", data version 2) must move to its new template
   await page.evaluate((s) => localStorage.setItem("iwantwork-data", JSON.stringify(s)), { ...seedState({ template: "swiss" }), version: 3 });
-  await page.goto(BASE + "/desain", { waitUntil: "networkidle0" });
+  await page.goto(BASE + "/design", { waitUntil: "networkidle0" });
   await page.waitForSelector('[data-testid="pdf-preview"]', { timeout: 30000 });
   const migrated = await page.evaluate(() => JSON.parse(localStorage.getItem("iwantwork-data")).state.template);
   const thumbs = await page.$$eval(".tpl-card img", (imgs) => imgs.map((i) => i.naturalWidth > 0));

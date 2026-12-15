@@ -82,7 +82,7 @@ function Editor() {
       <main className="page page-narrow stack gap-16">
         <h1 className="h2">{t("edit.title")}</h1>
         <p className="muted">{t("edit.empty")}</p>
-        <Link href="/buat" className="btn btn-accent" style={{ alignSelf: "flex-start" }}>
+        <Link href="/story" className="btn btn-accent" style={{ alignSelf: "flex-start" }}>
           {t("edit.toCreate")}
         </Link>
       </main>
@@ -136,7 +136,7 @@ function Editor() {
         )}
       </aside>
 
-      <Link href="/desain" className="btn btn-primary btn-lg floating-cta" data-testid="to-design">
+      <Link href="/design" className="btn btn-primary btn-lg floating-cta" data-testid="to-design">
         {t("edit.toDesign")} →
       </Link>
       <Toast text={toast} />

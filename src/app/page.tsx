@@ -42,7 +42,7 @@ function Landing() {
 
   function start() {
     if (!consentAt) giveConsent();
-    router.push(hasCv ? "/cv" : "/buat");
+    router.push(hasCv ? "/edit" : "/story");
   }
 
   function goToConsent() {

@@ -43,7 +43,7 @@ function Jobs() {
       <main className="page page-narrow stack gap-16">
         <h1 className="h2">{t("jobs.title")}</h1>
         <p className="muted">{t("edit.empty")}</p>
-        <Link href="/buat" className="btn btn-primary" style={{ alignSelf: "flex-start" }}>
+        <Link href="/story" className="btn btn-primary" style={{ alignSelf: "flex-start" }}>
           {t("edit.toCreate")}
         </Link>
       </main>
@@ -234,7 +234,7 @@ function JobCard({ job, score, labels }: { job: Job; score: number; labels: Retu
         ))}
       </div>
       <div className="row gap-8">
-        <Link href={`/lowongan/detail?id=${encodeURIComponent(job.id)}`} className="btn btn-primary btn-sm">
+        <Link href={`/jobs/detail?id=${encodeURIComponent(job.id)}`} className="btn btn-primary btn-sm">
           {t("jobs.detail")}
         </Link>
         <a href={job.link} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-sm">
@@ -263,7 +263,7 @@ function SavedTailored() {
             </div>
           </div>
           <div className="row gap-8">
-            <Link href={`/desain?versi=${x.id}`} className="btn btn-ghost btn-sm">
+            <Link href={`/design?version=${x.id}`} className="btn btn-ghost btn-sm">
               {t("jobs.open")}
             </Link>
             <button

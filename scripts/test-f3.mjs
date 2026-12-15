@@ -5,7 +5,7 @@ const { page, logs, close } = await launch();
 try {
   await page.goto(BASE + "/", { waitUntil: "networkidle0" });
   await page.evaluate((s) => localStorage.setItem("iwantwork-data", JSON.stringify(s)), seedState());
-  await page.goto(BASE + "/cv", { waitUntil: "networkidle0" });
+  await page.goto(BASE + "/edit", { waitUntil: "networkidle0" });
   console.log("placeholder banner:", await page.$eval('[data-testid="placeholder-count"]', (e) => e.textContent));
   // select the first experience bullet
   await page.evaluate(() => [...document.querySelectorAll(".sentence")].find((e) => e.textContent.includes("40 nasabah per hari di meja")).click());

@@ -144,7 +144,7 @@ function Create() {
         <ConfirmBar
           visible={areaOnScreen}
           hasCv={hasCv}
-          onSaved={() => router.push("/cv")}
+          onSaved={() => router.push("/edit")}
           story={story}
           profile={profile}
           labels={{

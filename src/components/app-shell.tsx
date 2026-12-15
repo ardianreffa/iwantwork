@@ -48,10 +48,10 @@ export function AppShell({ children, requireConsent = true }: { children: React.
   }, [lang]);
 
   const steps = [
-    { n: 1, href: "/buat", label: t("step.story"), enabled: !!consentAt },
-    { n: 2, href: "/cv", label: t("step.edit"), enabled: !!consentAt && hasCv },
-    { n: 3, href: "/desain", label: t("step.design"), enabled: !!consentAt && hasCv },
-    { n: 4, href: "/lowongan", label: t("step.jobs"), enabled: !!consentAt && hasCv },
+    { n: 1, href: "/story", label: t("step.story"), enabled: !!consentAt },
+    { n: 2, href: "/edit", label: t("step.edit"), enabled: !!consentAt && hasCv },
+    { n: 3, href: "/design", label: t("step.design"), enabled: !!consentAt && hasCv },
+    { n: 4, href: "/jobs", label: t("step.jobs"), enabled: !!consentAt && hasCv },
     { n: 5, href: "", label: t("step.interview"), enabled: false },
   ];
   const home = pathname === "/";
@@ -101,7 +101,7 @@ export function AppShell({ children, requireConsent = true }: { children: React.
                 {lang === "id" ? "EN" : "ID"}
               </button>
               {!home && consentAt && (
-                <Link href={hasCv ? "/desain" : "/buat"} className="btn btn-primary btn-sm">
+                <Link href={hasCv ? "/design" : "/story"} className="btn btn-primary btn-sm">
                   {hasCv ? t("nav.download") : t("nav.create")}
                 </Link>
               )}
@@ -132,17 +132,13 @@ export function Logo() {
 
 function SiteFooter({ compact }: { compact: boolean }) {
   const t = useT();
-  const lang = useApp((s) => s.lang);
-  const setLang = useApp((s) => s.setLang);
   const year = new Date().getFullYear();
   const links = (
     <nav className="row gap-24 wrap footer-links">
       <Link href="/#privasi">{t("nav.privacy")}</Link>
-      <Link href="/buat">{t("footer.start")}</Link>
-      <Link href="/lowongan">{t("footer.jobs")}</Link>
-      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setLang(lang === "id" ? "en" : "id")} aria-label="Ganti bahasa / Switch language">
-        {lang === "id" ? "EN" : "ID"}
-      </button>
+      <Link href="/story">{t("footer.start")}</Link>
+      <Link href="/jobs">{t("footer.jobs")}</Link>
+      <LangSwitch />
     </nav>
   );
   if (compact) {
@@ -151,9 +147,7 @@ function SiteFooter({ compact }: { compact: boolean }) {
       <footer className="mini-footer">
         <Link href="/#privasi">{t("nav.privacy")}</Link>
         <span aria-hidden>·</span>
-        <button type="button" onClick={() => setLang(lang === "id" ? "en" : "id")} aria-label="Ganti bahasa / Switch language">
-          {lang === "id" ? "English" : "Bahasa Indonesia"}
-        </button>
+        <LangSwitch />
         <span aria-hidden>·</span>
         <span>{t("footer.built")}</span>
         <span aria-hidden>·</span>
@@ -176,6 +170,24 @@ function SiteFooter({ compact }: { compact: boolean }) {
         </div>
       </div>
     </footer>
+  );
+}
+
+/** "EN / ID": both choices visible, the active one bold and blue. */
+function LangSwitch() {
+  const lang = useApp((s) => s.lang);
+  const setLang = useApp((s) => s.setLang);
+  return (
+    <span className="lang-switch" role="group" aria-label="Language / Bahasa">
+      {(["en", "id"] as const).map((l, i) => (
+        <span key={l}>
+          {i > 0 && <span aria-hidden> / </span>}
+          <button type="button" className={lang === l ? "on" : ""} aria-pressed={lang === l} onClick={() => setLang(l)} data-lang={l}>
+            {l.toUpperCase()}
+          </button>
+        </span>
+      ))}
+    </span>
   );
 }
 

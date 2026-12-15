@@ -73,7 +73,8 @@ function useCvLabels(): CvLabels {
 
 function Design() {
   const t = useT();
-  const versionId = useSearchParams().get("versi");
+  const params = useSearchParams();
+  const versionId = params.get("version") ?? params.get("versi");
   const version = useApp((s) => (versionId ? s.tailored.find((x) => x.id === versionId) : undefined));
   const doc = useDocProps(version ? versionId : null);
   const template = useApp((s) => s.template);
@@ -90,7 +91,7 @@ function Design() {
       <main className="page page-narrow stack gap-16">
         <h1 className="h2">{t("design.title")}</h1>
         <p className="muted">{t("edit.empty")}</p>
-        <Link href="/buat" className="btn btn-primary" style={{ alignSelf: "flex-start" }}>
+        <Link href="/story" className="btn btn-primary" style={{ alignSelf: "flex-start" }}>
           {t("edit.toCreate")}
         </Link>
       </main>
@@ -128,7 +129,7 @@ function Design() {
       <div className="split-design">
         <div className="stack gap-24">
           <div>
-            <Link href="/cv" className="back-link" data-testid="back-to-edit" style={{ marginBottom: 16 }}>
+            <Link href="/edit" className="back-link" data-testid="back-to-edit" style={{ marginBottom: 16 }}>
               ← {t("design.back")}
             </Link>
             <br />
@@ -141,7 +142,7 @@ function Design() {
           {version && (
             <div className="notice notice-ok small stack gap-4" data-testid="tailored-banner">
               <span>{t("jobs.tailoredBanner", { t: version.jobTitle, c: version.company || "-" })}</span>
-              <Link href="/desain" className="link-btn small">
+              <Link href="/design" className="link-btn small">
                 {t("jobs.backToBase")}
               </Link>
             </div>
@@ -230,7 +231,7 @@ function Design() {
           <PdfPreview doc={doc} loadingLabel={t("design.previewLoading")} />
         </div>
       </div>
-      <Link href="/cv" className="btn btn-ghost floating-back" data-testid="back-to-edit-floating">
+      <Link href="/edit" className="btn btn-ghost floating-back" data-testid="back-to-edit-floating">
         ← {t("design.back")}
       </Link>
     </main>
@@ -276,7 +277,7 @@ function ExportSlot({ doc }: { doc: CvDocumentProps }) {
           {noName && (
             <li className="row gap-12">
               <span className="grow small">{t("export.needName")}</span>
-              <Link className="link-btn" href="/buat">
+              <Link className="link-btn" href="/story">
                 {t("export.fix")}
               </Link>
             </li>
@@ -288,7 +289,7 @@ function ExportSlot({ doc }: { doc: CvDocumentProps }) {
                 <br />
                 <span className="muted">{h.placeholders.join(", ")}</span>
               </span>
-              <Link className="link-btn" href={h.ref ? `/cv?focus=${encodeURIComponent(refKey(h.ref))}` : "/cv"}>
+              <Link className="link-btn" href={h.ref ? `/edit?focus=${encodeURIComponent(refKey(h.ref))}` : "/edit"}>
                 {t("export.fix")}
               </Link>
             </li>

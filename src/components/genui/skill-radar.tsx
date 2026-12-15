@@ -3,6 +3,8 @@
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod";
 
+import { useApp } from "@/lib/store";
+
 import { card, muted, titleText } from "./styles";
 
 const USER_COLOR = "#298dff";
@@ -62,6 +64,7 @@ function clamp(n: number) {
 
 function SkillRadarView({ title, points: raw }: { title: string; points: unknown[] }) {
   const points = toPoints(raw);
+  const en = useApp((s) => s.lang) === "en";
   // Wide viewBox with side padding so labels left/right of the chart are never clipped.
   const width = 520;
   const height = 400;
@@ -82,7 +85,7 @@ function SkillRadarView({ title, points: raw }: { title: string; points: unknown
     <div style={card}>
       <div style={titleText}>{title}</div>
       {n < 3 ? (
-        <div style={{ ...muted, padding: "24px 0" }}>Menyiapkan grafik…</div>
+        <div style={{ ...muted, padding: "24px 0" }}>{en ? "Preparing chart…" : "Menyiapkan grafik…"}</div>
       ) : (
         <svg
           viewBox={`0 0 ${width} ${height}`}
@@ -124,8 +127,8 @@ function SkillRadarView({ title, points: raw }: { title: string; points: unknown
         </svg>
       )}
       <div style={{ display: "flex", gap: 16, justifyContent: "center", fontSize: 12, marginTop: 6 }}>
-        <Legend color={USER_COLOR} label="Skill kamu" />
-        <Legend color={JOB_COLOR} label="Diminta lowongan" />
+        <Legend color={USER_COLOR} label={en ? "Your skills" : "Skill kamu"} />
+        <Legend color={JOB_COLOR} label={en ? "Job requires" : "Diminta lowongan"} />
       </div>
     </div>
   );
