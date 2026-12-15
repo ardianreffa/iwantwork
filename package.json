@@ -48,5 +48,6 @@
     "@openuidev/lang-core": true,
     "sharp": true,
     "unrs-resolver": true
-  }
+  },
+  "license": "MIT"
 }

@@ -8,6 +8,8 @@ import { guard } from "@/lib/guard";
 import { cleanSearch, searchJobs } from "@/lib/job-search-server";
 
 export const runtime = "nodejs";
+/** Vercel function time limit in seconds. Two job APIs are asked in turn. */
+export const maxDuration = 60;
 
 export async function POST(req: Request) {
   const g = await guard(req, "jobs");

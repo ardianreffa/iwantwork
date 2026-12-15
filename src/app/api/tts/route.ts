@@ -6,6 +6,8 @@
 import { guard } from "@/lib/guard";
 
 export const runtime = "nodejs";
+/** Vercel function time limit in seconds. One spoken sentence takes a few seconds. */
+export const maxDuration = 60;
 
 const PER_REQUEST = 400;
 const PER_SESSION = Number(process.env.ELEVENLABS_SESSION_CHARS) || 2500;

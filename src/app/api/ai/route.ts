@@ -14,6 +14,8 @@ import { cleanSearch, searchJobs } from "@/lib/job-search-server";
 import { streamOpenUI } from "@/lib/stream-openui";
 
 export const runtime = "nodejs";
+/** Vercel function time limit in seconds. AI screens (including every mock interview turn) stream for a while; 300 s is the Vercel Hobby maximum with Fluid compute. */
+export const maxDuration = 300;
 
 /** AI requests since the server started (logged for the test report). */
 const calls = { total: 0, ask: 0 };

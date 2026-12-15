@@ -156,7 +156,7 @@ All bundled fonts use the SIL Open Font License 1.1:
 - **Arimo, Carlito, Tinos** (ATS-safe PDF templates): `public/fonts/ats/`
 - **Geist Sans / Geist Mono** (interface text), from the `geist` npm package
 
-The code licence is not chosen yet.
+The code is released under the [MIT License](LICENSE), © 2026 Ardian Reffa Ramadhan. The fonts keep their own OFL licences above.
 
 ## Credits
 
