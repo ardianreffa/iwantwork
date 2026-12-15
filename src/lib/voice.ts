@@ -39,7 +39,7 @@ export async function speak(text: string, opts: { lang: "en" | "id"; gender: "ma
       const res = await fetch("/api/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, voice: opts.gender, session: opts.eleven.session }),
+        body: JSON.stringify({ text, voice: opts.gender, session: opts.eleven.session, lang: opts.lang }),
       });
       if (res.ok) {
         const url = URL.createObjectURL(await res.blob());

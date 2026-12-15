@@ -8,6 +8,9 @@ export const runtime = "nodejs";
 const PER_REQUEST = 400;
 const PER_SESSION = Number(process.env.ELEVENLABS_SESSION_CHARS) || 2500;
 const PER_DAY = Number(process.env.ELEVENLABS_DAILY_CHARS) || 20000;
+/** Multilingual model (checked with ElevenLabs' /v1/models: supports "id"). Not the English-only eleven_flash_v2. */
+const MODEL = process.env.ELEVENLABS_MODEL || "eleven_flash_v2_5";
+
 const VOICES = {
   // ElevenLabs' ready-made voices; can be changed in .env.local
   male: process.env.ELEVENLABS_VOICE_MALE || "pNInz6obpgDQGcFmaJgB", // Adam
@@ -34,7 +37,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const key = process.env.ELEVENLABS_API_KEY;
   if (!key) return Response.json({ error: "not_configured" }, { status: 404 });
-  const body = (await req.json().catch(() => ({}))) as { text?: unknown; voice?: unknown; session?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { text?: unknown; voice?: unknown; session?: unknown; lang?: unknown };
   const text = typeof body.text === "string" ? body.text.trim().slice(0, PER_REQUEST) : "";
   const session = typeof body.session === "string" ? body.session.slice(0, 40) : "";
   if (!text || !session) return Response.json({ error: "bad_request" }, { status: 400 });
@@ -44,9 +47,11 @@ export async function POST(req: Request) {
   const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_64`, {
     method: "POST",
     headers: { "xi-api-key": key, "Content-Type": "application/json", Accept: "audio/mpeg" },
-    body: JSON.stringify({ text, model_id: "eleven_flash_v2_5" }),
+    // Flash v2.5 is multilingual (32 languages, Indonesian included); language_code makes it read
+    // the text as the session's language instead of guessing.
+    body: JSON.stringify({ text, model_id: MODEL, language_code: body.lang === "id" ? "id" : "en" }),
   });
-  console.log(`[tts] elevenlabs ${res.status} chars=${text.length} session=${used.sessions.get(session)} day=${used.total}`);
+  console.log(`[tts] elevenlabs ${res.status} model=${MODEL} lang=${body.lang === "id" ? "id" : "en"} chars=${text.length} session=${used.sessions.get(session)} day=${used.total}`);
   if (!res.ok || !res.body) return Response.json({ error: "provider", status: res.status }, { status: 502 });
   return new Response(res.body, { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" } });
 }
