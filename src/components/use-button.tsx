@@ -68,7 +68,7 @@ export function SpellLine({ text, onFix }: { text: string; onFix?: (fixed: strin
   return (
     <div className="stack gap-4" style={{ marginTop: 4 }}>
       {hints.map((h) => (
-        <div key={h.wrong} className="small row gap-8" style={{ color: "var(--warn-ink)" }}>
+        <div key={h.wrong} className="small row gap-8 flag-note">
           <span>{translate(lang, "spell.hint", { wrong: h.wrong, right: h.right })}</span>
           {onFix && (
             <button

@@ -51,7 +51,7 @@ function InterviewReportCardView(props: {
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 16 }}>
         <SentenceList title={en ? "Strong sentences" : "Kalimat kuat"} items={props.strongSentences} color="#17663a" bg="#e7f6ec" />
-        <SentenceList title={en ? "Weak sentences" : "Kalimat lemah"} items={props.weakSentences} color="#a12222" bg="#fde8e8" />
+        <SentenceList title={en ? "Weak sentences" : "Kalimat lemah"} items={props.weakSentences} color="#6b4a00" bg="#fff3c4" />
       </div>
 
       {props.betterAnswer && (

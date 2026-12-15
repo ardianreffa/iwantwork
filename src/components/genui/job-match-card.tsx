@@ -10,7 +10,7 @@ import { card, chip, muted, titleText } from "./styles";
 
 const STATUS = {
   complete: { id: "Informasi lengkap", en: "Complete information", bg: "#eaf3ff", fg: "#0b4f9c" },
-  incomplete: { id: "Informasi kurang", en: "Missing information", bg: "#fff3c4", fg: "#7a5300" },
+  incomplete: { id: "Informasi kurang", en: "Missing information", bg: "#fff3c4", fg: "#6b4a00" },
   red_flags: { id: "Ada tanda waspada", en: "Warning signs", bg: "#fdeeec", fg: "#c4321f" },
 } as const;
 

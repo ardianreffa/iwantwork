@@ -16,8 +16,10 @@
   --accent-ink: #0d74ec;
   --accent-soft: #eaf3ff;
   --accent-light: #8cc4ff;
+  /* ONE style for everything that needs checking or filling in: soft yellow + underline */
   --warn: #fff3c4;
-  --warn-ink: #7a5300;
+  --warn-ink: #6b4a00;
+  --warn-line: #e8b600;
   --danger: #c4321f;
   --danger-soft: #fdeeec;
   --radius: 16px;
@@ -474,6 +476,7 @@ a {
 .notice-warn {
   background: var(--warn);
   color: var(--warn-ink);
+  box-shadow: inset 0 -2px 0 var(--warn-line);
 }
 .notice-ok {
   background: var(--accent-soft);
@@ -493,14 +496,14 @@ a {
 mark.honesty {
   background: var(--warn);
   color: inherit;
-  border-bottom: 2px solid #f0c000;
+  border-bottom: 2px solid var(--warn-line);
   border-radius: 2px;
   padding: 0 1px;
   cursor: help;
 }
 .confirm-pop {
-  border: 1px solid #f0d36b;
-  background: #fffbea;
+  border: 1px solid var(--warn-line);
+  background: var(--warn);
   border-radius: 14px;
   padding: 10px 12px;
   max-width: 300px;
@@ -659,6 +662,7 @@ mark.honesty {
 .badge-warn {
   background: var(--warn);
   color: var(--warn-ink);
+  box-shadow: inset 0 -2px 0 var(--warn-line);
 }
 .badge-gray {
   background: var(--soft);
@@ -1422,4 +1426,14 @@ mark.honesty {
 }
 .stat-label {
   color: var(--ink-2) !important;
+}
+
+/* a short "check / fill this in" note (same yellow family) */
+.flag-note {
+  color: var(--warn-ink);
+  background: var(--warn);
+  box-shadow: inset 0 -2px 0 var(--warn-line);
+  border-radius: 6px;
+  padding: 4px 8px;
+  width: fit-content;
 }

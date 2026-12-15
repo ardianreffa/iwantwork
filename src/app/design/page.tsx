@@ -272,7 +272,7 @@ function ExportSlot({ doc }: { doc: CvDocumentProps }) {
   if (todo.length || noName) {
     return (
       <section className="card stack gap-12" data-testid="export-blocked">
-        <div className="notice notice-danger small">{t("export.blocked")}</div>
+        <div className="notice notice-warn small">{t("export.blocked")}</div>
         <ul className="stack gap-8" style={{ listStyle: "none" }}>
           {noName && (
             <li className="row gap-12">

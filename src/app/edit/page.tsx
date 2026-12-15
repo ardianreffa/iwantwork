@@ -430,7 +430,7 @@ function SentenceRow({ text, selected, onClick }: { text: string; selected: bool
         {text ? (
           parts.map((p, i) =>
             /^\[.*\]$/.test(p) ? (
-              <mark key={i} className="honesty" style={{ background: "#fde8e8", borderColor: "#f3a29a" }}>
+              <mark key={i} className="honesty">
                 {p}
               </mark>
             ) : (
@@ -533,7 +533,7 @@ function SentenceEditor({ cv, target, sentence, onDone }: { cv: Cv; target: Sent
           {t("edit.manual")}
         </div>
         <textarea className="textarea" style={{ minHeight: 110 }} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("edit.selected")} />
-        {hasPlaceholder && <div className="small" style={{ color: "var(--danger)" }}>{t("honesty.placeholder")}</div>}
+        {hasPlaceholder && <div className="small flag-note">{t("honesty.placeholder")}</div>}
         <SpellLine text={text} onFix={(fixed) => setText(fixed)} />
         <div className="row gap-8">
           <button type="button" className="btn btn-sm" disabled={!text.trim() || text.trim() === sentence} onClick={save}>
