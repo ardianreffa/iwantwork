@@ -10,8 +10,8 @@ const PER_SESSION = Number(process.env.ELEVENLABS_SESSION_CHARS) || 2500;
 const PER_DAY = Number(process.env.ELEVENLABS_DAILY_CHARS) || 20000;
 const VOICES = {
   // ElevenLabs' ready-made voices; can be changed in .env.local
-  male: process.env.ELEVENLABS_VOICE_MALE || "pNInz6obpgDQGcFmaJgB",
-  female: process.env.ELEVENLABS_VOICE_FEMALE || "21m00Tcm4TlvDq8MK4LM",
+  male: process.env.ELEVENLABS_VOICE_MALE || "pNInz6obpgDQGcFmaJgB", // Adam
+  female: process.env.ELEVENLABS_VOICE_FEMALE || "hpp4J3VqNfWAUOO0d1Us", // Bella (the old Rachel id no longer exists)
 };
 
 const used = { day: "", total: 0, sessions: new Map<string, number>() };
