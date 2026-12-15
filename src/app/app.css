@@ -1993,3 +1993,22 @@ body:has(.landing) {
 .steps-intro + .step-wrap .step-copy {
   align-self: start;
 }
+
+/* Privacy page: list of third-party services */
+.privacy-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.privacy-table th,
+.privacy-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 10px 0;
+  border-top: 1px solid var(--line, #e6e7ea);
+}
+.privacy-table th {
+  width: 38%;
+  font-weight: 560;
+  padding-right: 16px;
+}

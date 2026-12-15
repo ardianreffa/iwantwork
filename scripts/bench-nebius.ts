@@ -1,4 +1,4 @@
-// Nebius benchmark: same A/B/C prompts as /uji, one run each, with the app's real system prompt.
+// Nebius benchmark: the A/B/C test prompts (the /uji page was removed before deploy), one run each, with the app's real system prompt.
 // Uses real Nebius calls (3 per model). Build and run:
 //   npx esbuild scripts/bench-nebius.ts --bundle --platform=node --format=esm --alias:@=./src \
 //     --loader:.json=json --outfile=/tmp/bench.mjs --banner:js="import{createRequire}from'module';const require=createRequire(import.meta.url);"
@@ -14,7 +14,7 @@ import { streamText } from "ai";
 
 import { checkHonesty } from "@/lib/honesty";
 
-const env = Object.fromEntries(fs.readFileSync("/Users/ardianreffa/iwantwork/.env.local", "utf8").split("\n").filter((l) => /^[A-Z_]+=/.test(l)).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).trim()]));
+const env = Object.fromEntries(fs.readFileSync(".env.local", "utf8").split("\n").filter((l) => /^[A-Z_]+=/.test(l)).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).trim()]));
 const { promptOptions, ...library } = librarySpec as unknown as LibrarySpec & { promptOptions: PromptOptions };
 const system = generateSystemPrompt({ library, promptOptions });
 

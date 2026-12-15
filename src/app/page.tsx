@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -151,6 +152,9 @@ function Landing() {
                   <li>{t("privacy.p3")}</li>
                   <li>{t("privacy.p4")}</li>
                 </ul>
+                <p className="small" style={{ margin: "-4px 0 20px" }}>
+                  <Link href="/privacy">{t("privacy.more")} →</Link>
+                </p>
 
                 {consentAt ? (
                   <div className="stack gap-16">

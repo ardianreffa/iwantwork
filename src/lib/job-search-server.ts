@@ -126,7 +126,7 @@ export async function searchJobs({ keywords, country, location }: SearchInput, b
   const cacheKey = JSON.stringify([keywords.map((k) => k.toLowerCase()), country, location.toLowerCase()]);
   const hit = cache.get(cacheKey);
   if (hit && Date.now() - hit.at < TTL) {
-    console.log(`[jobs:${by}] cache hit "${keywords.join(" ")}"`);
+    console.log(`[jobs:${by}] cache hit (${keywords.length} keywords)`);
     return { ...hit.result, cached: true };
   }
   const q = keywords.join(" ");
@@ -145,6 +145,7 @@ export async function searchJobs({ keywords, country, location }: SearchInput, b
   const result: JobSearchResult = { jobs: mergeJobs(lists).filter((j) => j.title && j.link), notices };
   // Only cache complete answers, so a temporary failure can be retried.
   if (!notices.some((n) => n.kind === "failed" || n.kind === "quota")) cache.set(cacheKey, { at: Date.now(), result });
-  console.log(`[jobs:${by}] ${country} "${q}" -> ${result.jobs.length} jobs, notices=${JSON.stringify(notices)}, calls so far=${JSON.stringify(usage)}`);
+  // no search words in the log: only counts
+  console.log(`[jobs:${by}] ${country} -> ${result.jobs.length} jobs, notices=${JSON.stringify(notices)}, calls so far=${JSON.stringify(usage)}`);
   return result;
 }

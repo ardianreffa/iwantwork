@@ -121,7 +121,7 @@ export function AppShell({ children, requireConsent = true }: { children: React.
                   </button>
                 </>
               )}
-              <Link href="/#privasi" className="nav-link">
+              <Link href="/privacy" className="nav-link">
                 {t("nav.privacy")}
               </Link>
               <button
@@ -172,7 +172,7 @@ function SiteFooter({ compact }: { compact: boolean }) {
   const year = new Date().getFullYear();
   const links = (
     <nav className="row gap-24 wrap footer-links">
-      <Link href="/#privasi">{t("nav.privacy")}</Link>
+      <Link href="/privacy">{t("nav.privacy")}</Link>
       <Link href="/story">{t("footer.start")}</Link>
       <Link href="/jobs">{t("footer.jobs")}</Link>
       <LangSwitch />
@@ -182,7 +182,7 @@ function SiteFooter({ compact }: { compact: boolean }) {
     // Work pages: one small line, no logo, nothing that looks like the header.
     return (
       <footer className="mini-footer">
-        <Link href="/#privasi">{t("nav.privacy")}</Link>
+        <Link href="/privacy">{t("nav.privacy")}</Link>
         <span aria-hidden>·</span>
         <LangSwitch />
         <span aria-hidden>·</span>
