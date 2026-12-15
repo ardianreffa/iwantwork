@@ -2,7 +2,11 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useSyncExternalStore } from "react";
+import { Suspense, useEffect, useSyncExternalStore } from "react";
+
+import dynamic from "next/dynamic";
+
+import { useAsk } from "@/lib/ask-store";
 
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
@@ -28,6 +32,9 @@ export function useHydrated() {
  * Fixed frame of every page: header, navigation, language switch.
  * `requireConsent` sends the user back to the privacy page until they agreed.
  */
+// Loaded only when opened: it pulls in the whole OpenUI library.
+const AskPanel = dynamic(() => import("@/components/ask-panel"), { ssr: false });
+
 export function AppShell({ children, requireConsent = true }: { children: React.ReactNode; requireConsent?: boolean }) {
   const t = useT();
   const pathname = usePathname();
@@ -37,6 +44,22 @@ export function AppShell({ children, requireConsent = true }: { children: React.
   const setLang = useApp((s) => s.setLang);
   const consentAt = useApp((s) => s.consentAt);
   const hasCv = useApp((s) => !!s.cv);
+  const showAsk = useAsk((s) => s.show);
+  const askOpen = useAsk((s) => s.open);
+  const home = pathname === "/";
+  const askOn = hydrated && !home && !!consentAt;
+  // Cmd+K / Ctrl+K opens and closes "Ask iwantwork", Esc closes it.
+  useEffect(() => {
+    if (!askOn) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        useAsk.getState().toggle();
+      } else if (e.key === "Escape") useAsk.getState().hide();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [askOn]);
 
   const blocked = hydrated && requireConsent && !consentAt;
   useEffect(() => {
@@ -54,7 +77,6 @@ export function AppShell({ children, requireConsent = true }: { children: React.
     { n: 4, href: "/jobs", label: t("step.jobs"), enabled: !!consentAt && hasCv },
     { n: 5, href: "", label: t("step.interview"), enabled: false },
   ];
-  const home = pathname === "/";
 
   return (
     <>
@@ -89,6 +111,16 @@ export function AppShell({ children, requireConsent = true }: { children: React.
           <div className="shell-spacer" />
           {hydrated && (
             <>
+              {!home && consentAt && (
+                <>
+                  <Link href="/today" className={`nav-link ${pathname.startsWith("/today") ? "nav-on" : ""}`} data-testid="nav-today">
+                    {t("nav.today")}
+                  </Link>
+                  <button type="button" className="ask-open" onClick={() => showAsk()} data-testid="ask-open">
+                    {t("nav.ask")} <kbd>⌘K</kbd>
+                  </button>
+                </>
+              )}
               <Link href="/#privasi" className="nav-link">
                 {t("nav.privacy")}
               </Link>
@@ -117,6 +149,11 @@ export function AppShell({ children, requireConsent = true }: { children: React.
         children
       )}
       {hydrated && <SiteFooter compact={!home} />}
+      {askOn && askOpen && (
+        <Suspense>
+          <AskPanel />
+        </Suspense>
+      )}
     </>
   );
 }

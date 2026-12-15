@@ -192,3 +192,26 @@ export function plain(html: string) {
     .replace(/\n\s*\n+/g, "\n")
     .trim();
 }
+
+/** English names for the skill groups whose display name is Indonesian. */
+const SKILL_EN: Record<string, string> = {
+  Komunikasi: "Communication",
+  "Bahasa Inggris": "English",
+  Administrasi: "Administration",
+  Akuntansi: "Accounting",
+  Keuangan: "Finance",
+  Perbankan: "Banking",
+  "Analisis Data": "Data Analysis",
+  "Desain Grafis": "Graphic Design",
+  Kepemimpinan: "Leadership",
+  "Kerja Tim": "Teamwork",
+  Negosiasi: "Negotiation",
+  "Manajemen Waktu": "Time Management",
+  Rekrutmen: "Recruitment",
+  Logistik: "Logistics",
+  Riset: "Research",
+  Mengajar: "Teaching",
+};
+
+/** A skill name in the chosen language (the matching itself is language-independent). */
+export const skillName = (name: string, lang: "id" | "en") => (lang === "en" ? (SKILL_EN[name] ?? name) : name);

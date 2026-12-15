@@ -16,7 +16,7 @@ import { useHonestySources } from "@/components/honest-text";
 import { cvToPlainText, splitSentences } from "@/lib/cv";
 import { checkHonesty } from "@/lib/honesty";
 import { useJobs, useTailor } from "@/lib/job-store";
-import { type Job, jobLabels, matchJob } from "@/lib/jobs";
+import { type Job, jobLabels, matchJob, skillName } from "@/lib/jobs";
 import { useApp } from "@/lib/store";
 
 import { card, chip, muted, titleText } from "./styles";
@@ -132,14 +132,16 @@ export const JobCompare = defineComponent({
 
 function JobCompareView({ ids, verdict }: { ids: string[]; verdict?: string }) {
   const L = useL();
+  const lang = useApp((s) => s.lang);
+  const names = (list: string[]) => list.map((k) => skillName(k, lang)).join(", ");
   const cv = useApp((s) => s.cv);
   const all = useJobs((s) => ids.map((id) => s.find(id)));
   const jobs = all.filter((j): j is Job => !!j);
   if (!jobs.length) return <div style={card}>{L("These jobs are not in your data.", "Lowongan ini tidak ada di datamu.")}</div>;
   const rows: [string, (j: Job) => React.ReactNode][] = [
     [L("Match", "Kecocokan"), (j) => (cv ? <b style={{ color: BLUE, fontSize: 18 }}>{matchJob(cv, j).score}</b> : "—")],
-    [L("Skills you have", "Skill yang kamu punya"), (j) => (cv ? matchJob(cv, j).have.join(", ") || "—" : "—")],
-    [L("Missing skills", "Skill yang belum ada"), (j) => (cv ? matchJob(cv, j).missing.slice(0, 6).join(", ") || "—" : "—")],
+    [L("Skills you have", "Skill yang kamu punya"), (j) => (cv ? names(matchJob(cv, j).have) || "—" : "—")],
+    [L("Missing skills", "Skill yang belum ada"), (j) => (cv ? names(matchJob(cv, j).missing.slice(0, 6)) || "—" : "—")],
     [L("Location", "Lokasi"), (j) => j.location || L("Not stated", "Tidak disebut")],
     [L("Salary", "Gaji"), (j) => j.salary || L("Not stated", "Tidak disebut")],
     [
@@ -301,6 +303,20 @@ function ApplicationPackView(props: { jobTitle: string; company: string; whatsap
   );
 }
 
+/**
+ * Ordinary words of an application letter (greetings, thanks, "applying", "attached"…). They say
+ * nothing about the person, so they are not flagged; names, numbers and skills still are.
+ */
+const LETTER_WORDS = `halo hai hello hi dear yth kepada bapak ibu sir madam tim rekrutmen recruitment recruiter hiring hrd hr manager
+perkenalkan perkenalan nama name introduce tertarik interested interest melamar lamaran apply applying application
+posisi position lowongan vacancy opening role terima kasih thank thanks hormat regards sincerely salam best kind
+mohon please berharap harap harapan hope look forward kesempatan opportunity wawancara interview diskusi discuss
+lampirkan melampirkan terlampir lampiran attached attach attachment dokumen document documents pendukung supporting
+siap ready hubungi menghubungi contact reach waktu time mana where which besar great would like love senang glad
+berkontribusi kontribusi contribute bergabung join joining menyampaikan submit mengirimkan send sent semoga
+informasi information info lebih lanjut further detail details berikut following below tersebut that terbiasa
+used accustomed menarik excited excellent sebelumnya previously`;
+
 function PackField({ name, text, sources, rows, id }: { name: string; text: string; sources: string[]; rows: number; id: string }) {
   const L = useL();
   const streaming = useIsStreaming();
@@ -308,7 +324,7 @@ function PackField({ name, text, sources, rows, id }: { name: string; text: stri
   const [confirm, setConfirm] = useState(false);
   const [copied, setCopied] = useState(false);
   const value = edited ?? String(text ?? "");
-  const flagged = streaming ? [] : checkHonesty(value, sources).flagged;
+  const flagged = streaming ? [] : checkHonesty(value, [...sources, LETTER_WORDS]).flagged;
   const placeholders = value.match(/\[[^\]\n]{1,40}\]/g) ?? [];
   async function copy() {
     if ((flagged.length || placeholders.length) && !confirm) {

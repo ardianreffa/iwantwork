@@ -121,7 +121,7 @@ export function buildPrompt(input: TaskInput): string {
       "- saved jobs, recommended jobs → JobList (ids from DATA).",
       "- compare jobs → JobCompare with 2-3 ids (+ a short verdict).",
       "- why is my match score low / what am I missing → SkillRadar and GapList for DATA.currentJob (or the job named), with JobMatchCard if a score is in DATA.",
-      "- write a message, email or cover letter to apply → ApplicationPack for that job.",
+      "- write a message, email or cover letter to apply → ApplicationPack for that job. Write the pack in the language of the job post (an English post gets English texts), unless the user asks otherwise.",
       "- prepare for an interview → InterviewPrepCard (3-5 PrepTopic from the vacancy text).",
       "- practice an interview question → Card with the question (Title + Text), then Form([TextArea(...), Button('Check my answer' / 'Periksa jawabanku', @ToAssistant('<the question>'))]); the app sends the typed answer with the click.",
       "- the user sent an interview answer → InterviewReportCard (scores are your assessment).",
@@ -129,6 +129,14 @@ export function buildPrompt(input: TaskInput): string {
       "- compare CV versions → CvVersionCompare.",
       "- the user lacks a skill → SkillGapAdvice + NextSteps. A CV sentence for a keyword → KeywordSuggestion only with real evidence in DATA.cv; otherwise SkillGapAdvice.",
       "- anything else about CVs, jobs or interviews → the most fitting mix; use HonestNote when data is missing or when your answer is a judgement.",
+      ...(input.page === "today"
+        ? [
+            "PAGE today = 'What should I do today?'. Build a different screen for each situation in DATA:",
+            "  * no CV yet (cvStatus.hasCv false): a short welcome Title + Text, ProgressCard, NextSteps whose first step has href /story. No StatTile, no JobList.",
+            "  * CV but no saved jobs: a Row of 2-3 StatTile (e.g. open blanks to fill, skills listed, tailored CVs) from DATA.counts/cvStatus, ProgressCard, NextSteps (fill the blanks with href /edit; find jobs for my CV with a prompt).",
+            "  * saved jobs: a Row of StatTile (saved jobs, best match score among savedJobs, tailored CVs), JobList of the saved jobs (best match first), NextSteps (compare my saved jobs; prepare an application for the best one; tailor my CV).",
+          ]
+        : []),
       "End the screen with NextSteps (2-3 steps). Each step's prompt is a full, self-contained request in the UI language. Use href instead of prompt to send the user to an app page (/story, /edit, /design, /jobs, /today).",
       `Facts about companies, salaries, locations and vacancies come ONLY from DATA or searchJobs results; if missing write "${notStated}". Never invent jobs or job ids. Counts and scores only from DATA.`,
       "Text for a CV or an application uses only facts from DATA.cv and the vacancy; personal data appears as tokens ([NAMA], [HP], [EMAIL], [ALAMAT]) and may be used as tokens; never guess them.",

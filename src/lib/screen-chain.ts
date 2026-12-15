@@ -11,7 +11,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import type { AskPage } from "./ai-tasks";
 import { cvToPlainText } from "./cv";
 import { useJobs } from "./job-store";
-import { type Job, jobLabels, matchJob } from "./jobs";
+import { type Job, jobLabels, matchJob, skillName } from "./jobs";
 import { redact } from "./pii";
 import { useApp } from "./store";
 import type { ScreenMeta } from "./use-ai-screen";
@@ -68,7 +68,8 @@ const ns = (v: string) => v?.trim() || "not stated";
  * Only what the page needs goes with each request; nothing is stored on the server.
  */
 export function buildAskData(page: AskPage, jobId?: string | null) {
-  const { cv, profile, tailored } = useApp.getState();
+  const { cv, profile, tailored, lang } = useApp.getState();
+  const sk = (list: string[]) => list.map((k) => skillName(k, lang));
   const jobs = useJobs.getState();
   const r = (s: string) => redact(s, profile);
   const summary = (j: Job, long = false) => {
@@ -82,8 +83,8 @@ export function buildAskData(page: AskPage, jobId?: string | null) {
       source: j.platform,
       posted: j.postedAt ? j.postedAt.slice(0, 10) : "not stated",
       matchScore: m?.score ?? null,
-      skillsMatched: m?.have ?? [],
-      skillsMissing: m?.missing.slice(0, 8) ?? [],
+      skillsMatched: sk(m?.have ?? []),
+      skillsMissing: sk(m?.missing.slice(0, 8) ?? []),
       checks: jobLabels(j).filter((l) => !l.ok).map((l) => l.id),
       ...(long ? { description: r(j.description).slice(0, 2500) } : { snippet: r(j.description).slice(0, 200) }),
     };

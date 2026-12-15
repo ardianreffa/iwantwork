@@ -10,7 +10,7 @@ import { ChainView, useChainRunner } from "@/components/screen-chain";
 import { cvToPlainText, newId } from "@/lib/cv";
 import { type I18nKey, useT } from "@/lib/i18n";
 import { useJobs, useTailor } from "@/lib/job-store";
-import { type Job, jobLabels, matchJob } from "@/lib/jobs";
+import { type Job, jobLabels, matchJob, skillName } from "@/lib/jobs";
 import { redact } from "@/lib/pii";
 import { useApp } from "@/lib/store";
 import { useAiScreen } from "@/lib/use-ai-screen";
@@ -89,8 +89,8 @@ function JobDetail({ job }: { job: Job }) {
       job: { id: job.id, title: job.title, company: job.company, location: job.location, description: job.description },
       score: match.score,
       status,
-      have: match.have,
-      missing: match.missing,
+      have: match.have.map((k) => skillName(k, lang)),
+      missing: match.missing.map((k) => skillName(k, lang)),
       context,
       },
       t("jobs.analysisQuestion"),
