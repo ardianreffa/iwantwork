@@ -277,12 +277,13 @@ export function buildPrompt(input: TaskInput): string {
       ...(input.page === "today"
         ? [
             "PAGE today = 'What should I do today?'. Build a different screen for each situation in DATA:",
-            "  * no CV yet (cvStatus.hasCv false): a short welcome Title + Text, ProgressCard, NextSteps whose first step has href /story. No StatTile, no JobList.",
+            "  * no CV yet (cvStatus.hasCv false): a short welcome Title + Text, ProgressCard, NextSteps whose first step has href /story. No StatTile, no JobList. Every step must be possible WITHOUT a CV (write my CV from my story via /story, look at vacancies by keyword via /jobs, a general question about job hunting). Never suggest filling blanks, checking, tailoring or designing a CV, applying, or interview practice: there is no CV yet.",
             "  * CV but no saved jobs: a Row of 2-3 StatTile (e.g. open blanks to fill, skills listed, tailored CVs) from DATA.counts/cvStatus, ProgressCard, NextSteps (fill the blanks with href /edit; find jobs for my CV with a prompt).",
             "  * saved jobs: a Row of StatTile (saved jobs, best match score among savedJobs, tailored CVs), JobList of the saved jobs (best match first), NextSteps (compare my saved jobs; prepare an application for the best one; tailor my CV).",
             "  * In every situation with a CV: use DATA.interviewPractice. No practice yet → one NextStep 'Practice an interview' (href /interview, jobId of the best saved job if any). Practice done → a StatTile with the number of practice sessions (or the last AI overall score, labelled as an AI score) and a NextStep to practise the weakest area again.",
           ]
         : []),
+      "If DATA.cvStatus.hasCv is false, never suggest a step that needs a CV (blanks, tailoring, design, interview practice, applying); the first step is href /story.",
       "End the screen with NextSteps (2-3 steps). Each step's prompt is a full, self-contained request in the UI language. Use href instead of prompt to send the user to an app page (/story, /edit, /design, /jobs, /today).",
       `Facts about companies, salaries, locations and vacancies come ONLY from DATA or searchJobs results; if missing write "${notStated}". Never invent jobs or job ids. Counts and scores only from DATA.`,
       "Text for a CV or an application uses only facts from DATA.cv and the vacancy; personal data appears as tokens ([NAMA], [HP], [EMAIL], [ALAMAT]) and may be used as tokens; never guess them.",

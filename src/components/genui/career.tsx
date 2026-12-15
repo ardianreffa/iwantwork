@@ -18,6 +18,7 @@ import { checkHonesty } from "@/lib/honesty";
 import { useInterviews } from "@/lib/interview-store";
 import { useJobs, useTailor } from "@/lib/job-store";
 import { type Job, jobLabels, matchJob, skillName } from "@/lib/jobs";
+import { stepsForUser } from "@/lib/next-steps";
 import { useApp } from "@/lib/store";
 
 import { card, chip, muted, titleText } from "./styles";
@@ -393,10 +394,12 @@ export const NextSteps = defineComponent({
   component: ({ props }) => <NextStepsView title={props.title} steps={list<{ props?: Record<string, unknown> }>(props.steps).map((s) => (s?.props ?? s) as Record<string, unknown>)} />,
 });
 
-function NextStepsView({ title, steps }: { title?: string; steps: Record<string, unknown>[] }) {
+function NextStepsView({ title, steps: all }: { title?: string; steps: Record<string, unknown>[] }) {
   const L = useL();
   const trigger = useTriggerAction();
   const streaming = useIsStreaming();
+  const hasCv = useApp((s) => !!s.cv);
+  const steps = streaming ? all : stepsForUser(all, hasCv, L);
   return (
     <div style={{ ...card, background: INK, color: "#fff", border: "1px solid #1d1f24" }} data-component="NextSteps">
       <div style={{ ...label, color: "#8b8f98", marginBottom: 10 }}>{title || L("next steps", "langkah berikutnya")}</div>
