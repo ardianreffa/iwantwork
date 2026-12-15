@@ -1,14 +1,14 @@
 "use client";
 
 import { type ActionEvent, Renderer } from "@openuidev/react-lang";
+import Link from "next/link";
 import { useState } from "react";
 
 import { IwwTheme } from "@/components/genui/theme";
-import { PreparingIndicator } from "@/components/preparing-indicator";
 import { library } from "@/lib/library";
 import { restore } from "@/lib/pii";
 import { useApp } from "@/lib/store";
-import { hasRoot, readableError, type ScreenMeta } from "@/lib/use-ai-screen";
+import { QUOTA_ERROR, type ScreenMeta } from "@/lib/use-ai-screen";
 
 const NAMES = new Set(Object.keys(library.components));
 
@@ -17,6 +17,13 @@ export function componentsIn(program: string): string[] {
   const out: string[] = [];
   for (const m of program.matchAll(/\b([A-Z][A-Za-z]+)\(/g)) if (NAMES.has(m[1]) && !out.includes(m[1])) out.push(m[1]);
   return out;
+}
+
+/** How many component instances a program has (for "Built by AI for you · N components"). */
+export function countComponents(program: string): number {
+  let n = 0;
+  for (const m of program.matchAll(/\b([A-Z][A-Za-z]+)\(/g)) if (NAMES.has(m[1])) n++;
+  return n;
 }
 
 /** Program text without the Gateway's stored-message markers (for the code view). */
@@ -39,11 +46,22 @@ export function AiScreenView(props: {
   testid?: string;
 }) {
   const profile = useApp((s) => s.profile);
+  const lang = useApp((s) => s.lang);
+  const L = (en: string, id: string) => (lang === "en" ? en : id);
   const [errors, setErrors] = useState<string[]>([]);
+  const count = countComponents(codeOf(props.program));
+  const showLabel = props.streaming || (!!props.program && !props.error);
   return (
-    <div className="ai-screen stack gap-8" data-testid={props.testid} data-streaming={props.streaming ? "1" : "0"} data-components={componentsIn(props.program).join(",")}>
-      {props.error && <div className="notice notice-danger">{readableError(props.error)}</div>}
-      {props.streaming && !props.error && !hasRoot(codeOf(props.program)) && <PreparingIndicator />}
+    <div className="ai-screen stack gap-8" data-testid={props.testid} data-streaming={props.streaming ? "1" : "0"} data-components={componentsIn(props.program).join(",")} data-cache={props.meta?.fromCache ? "1" : "0"}>
+      {showLabel && (
+        <div className={`ai-label ${props.streaming ? "live" : ""}`} data-testid="ai-label">
+          {props.streaming
+            ? L(`Building your screen… · ${count} components so far`, `Menyusun layarmu… · ${count} komponen sejauh ini`)
+            : L(`Built by AI for you · ${count} components`, `Disusun AI untukmu · ${count} komponen`)}
+          {!props.streaming && props.meta?.fromCache && <span className="ai-label-cache">{L("saved copy, no AI call", "salinan tersimpan, tanpa panggilan AI")}</span>}
+        </div>
+      )}
+      {props.error === QUOTA_ERROR ? <AiResting /> : props.error ? <div className="notice notice-danger">{L("The AI could not build this screen. Please try again in a moment.", "AI belum bisa menyusun layar ini. Coba lagi sebentar lagi.")}</div> : null}
       {props.program && (
         <IwwTheme>
           <Renderer
@@ -55,7 +73,64 @@ export function AiScreenView(props: {
           />
         </IwwTheme>
       )}
-      {(props.program || props.streaming) && <BuiltWith program={props.program} streaming={props.streaming} meta={props.meta ?? null} errors={props.streaming ? [] : errors} />}
+      {props.streaming && !props.error && <Skeleton filled={count} />}
+      {(props.program || props.streaming || props.error) && <BuiltWith program={props.program} streaming={props.streaming} meta={props.meta ?? null} errors={props.streaming ? [] : errors} />}
+    </div>
+  );
+}
+
+/** A provider's JSON error → its message. */
+const readable = (e: string) => {
+  try {
+    const p = JSON.parse(e) as { message?: string; type?: string; error?: { message?: string; type?: string } };
+    const m = p.message ?? p.error?.message;
+    const t = p.type ?? p.error?.type;
+    return m ? `${m}${t ? ` (${t})` : ""}` : e;
+  } catch {
+    return e;
+  }
+};
+
+/** A screen outline that fills in while the AI writes (instead of a single waiting animation). */
+function Skeleton({ filled }: { filled: number }) {
+  const left = Math.max(1, 3 - Math.floor(filled / 3));
+  return (
+    <div className="ai-skeleton" aria-hidden data-testid="ai-skeleton">
+      {Array.from({ length: left }, (_, i) => (
+        <div key={i} className="ai-skel-card">
+          <div className="ai-skel-line w40" />
+          <div className="ai-skel-line w90" />
+          <div className="ai-skel-line w70" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Every AI model has reached its free limit: a friendly card, not the raw error. */
+export function AiResting() {
+  const lang = useApp((s) => s.lang);
+  const L = (en: string, id: string) => (lang === "en" ? en : id);
+  return (
+    <div className="ai-resting" data-testid="ai-resting">
+      <div className="ai-resting-title">{L("The AI is resting.", "AI sedang istirahat.")}</div>
+      <p>
+        {L(
+          "Free AI quota resets at 07:00 WIB (00:00 UTC). Everything else still works.",
+          "Kuota AI gratis direset pukul 07:00 WIB (00:00 UTC). Semua bagian lain tetap bisa dipakai.",
+        )}
+      </p>
+      <div className="row gap-8 wrap">
+        <Link href="/edit" className="btn btn-ghost btn-sm">
+          {L("Edit my CV", "Edit CV-ku")}
+        </Link>
+        <Link href="/design" className="btn btn-ghost btn-sm">
+          {L("Design & download PDF", "Desain & unduh PDF")}
+        </Link>
+        <Link href="/jobs" className="btn btn-ghost btn-sm">
+          {L("Search jobs", "Cari lowongan")}
+        </Link>
+      </div>
     </div>
   );
 }
@@ -77,7 +152,33 @@ export function BuiltWith({ program, streaming, meta, errors }: { program: strin
         <div className="built-panel">
           <dl className="built-facts">
             <dt>{L("model", "model")}</dt>
-            <dd data-built="model">{meta?.model || L("not recorded (made earlier)", "tidak tercatat (dibuat sebelumnya)")}</dd>
+            <dd data-built="model">{meta?.model || (streaming ? "…" : L("not recorded (made earlier)", "tidak tercatat (dibuat sebelumnya)"))}</dd>
+            <dt>{L("source", "sumber")}</dt>
+            <dd data-built="source">
+              {meta?.fromCache
+                ? L(`saved copy from this browser (${meta.cachedAt ? new Date(meta.cachedAt).toLocaleString("en-GB") : ""}) — no AI call`, `salinan tersimpan di browser ini (${meta.cachedAt ? new Date(meta.cachedAt).toLocaleString("id-ID") : ""}) — tanpa panggilan AI`)
+                : L("new, made by the AI just now", "baru, dibuat AI barusan")}
+            </dd>
+            {meta?.tried?.length ? (
+              <>
+                <dt>{L("refused", "ditolak")}</dt>
+                <dd data-built="tried">
+                  {meta.tried.map((t, i) => (
+                    <div key={i}>
+                      {t.model}: {readable(t.error).slice(0, 200)}
+                    </div>
+                  ))}
+                </dd>
+              </>
+            ) : null}
+            {meta?.technical ? (
+              <>
+                <dt>{L("error", "error")}</dt>
+                <dd data-built="technical" style={{ wordBreak: "break-word" }}>
+                  {meta.technical.replace("[[QUOTA]]", "").slice(0, 1200)}
+                </dd>
+              </>
+            ) : null}
             <dt>{L("made at", "dibuat")}</dt>
             <dd>{meta?.startedAt ? new Date(meta.startedAt).toLocaleString(lang === "en" ? "en-GB" : "id-ID") : "—"}</dd>
             <dt>{L("time", "waktu")}</dt>

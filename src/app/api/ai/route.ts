@@ -6,7 +6,8 @@
 import { tool } from "ai";
 import { z } from "zod";
 
-import { getAI } from "@/lib/ai-provider";
+import { mockFor, mockMode } from "@/lib/ai-mock";
+import { getAICandidates } from "@/lib/ai-provider";
 import { buildPrompt, parseTaskInput } from "@/lib/ai-tasks";
 import { cleanSearch, searchJobs } from "@/lib/job-search-server";
 import { streamOpenUI } from "@/lib/stream-openui";
@@ -59,8 +60,9 @@ export async function POST(req: Request) {
   try {
     calls.total++;
     if (input.task === "ask") calls.ask++;
-    console.log(`[ai] ${input.task}${input.task === "ask" ? ` (${input.page})` : ""} — AI calls so far: ${JSON.stringify(calls)}`);
-    return streamOpenUI(getAI(), buildPrompt(input), req.signal, input.task === "ask" ? tools : undefined);
+    const mock = mockMode();
+    console.log(`[ai] ${input.task}${input.task === "ask" ? ` (${input.page})` : ""}${mock ? ` [MOCK ${mock}]` : ""} — AI calls so far: ${JSON.stringify(calls)}`);
+    return streamOpenUI(getAICandidates(), buildPrompt(input), req.signal, input.task === "ask" ? tools : undefined, mock ? mockFor(input) : undefined);
   } catch (error) {
     return Response.json({ error: { message: (error as Error).message } }, { status: 500 });
   }

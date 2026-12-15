@@ -32,18 +32,18 @@ export function useChainRunner(scope: string, page: AskPage, jobId?: string | nu
   const push = useChains((s) => s.push);
   const lang = useApp((s) => s.lang);
 
-  async function run(body: Record<string, unknown>, question: string) {
-    const res = await ai.run(body, question);
+  async function run(body: Record<string, unknown>, question: string, opts?: { fresh?: boolean }) {
+    const res = await ai.run(body, question, opts);
     if (res) push(scope, { id: newId(), program: res.program, meta: res.meta, components: componentsIn(res.program) });
     return res;
   }
 
-  function ask(question: string) {
+  function ask(question: string, opts?: { fresh?: boolean }) {
     // Personal data never leaves the browser, also not inside a typed question or answer.
     const q = redact(question.trim(), useApp.getState().profile).slice(0, 1500);
     const shown = chain ? chain.list.slice(0, chain.at + 1) : [];
     const history = shown.slice(-3).map((s) => ({ q: s.meta.question.slice(0, 300), components: s.components }));
-    return run({ task: "ask", lang, page, question: q, data: buildAskData(page, jobId), history }, q);
+    return run({ task: "ask", lang, page, question: q, data: buildAskData(page, jobId), history }, q, opts);
   }
 
   function onAction(e: ActionEvent) {

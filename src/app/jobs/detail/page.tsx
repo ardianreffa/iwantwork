@@ -81,7 +81,7 @@ function JobDetail({ job }: { job: Job }) {
     start(job.id, baseCv);
   }, [job.id, baseCv, start]);
 
-  async function analyse() {
+  async function analyse(fresh = false) {
     const res = await analysis.run(
       {
       task: "job-match",
@@ -94,6 +94,7 @@ function JobDetail({ job }: { job: Job }) {
       context,
       },
       t("jobs.analysisQuestion"),
+      { fresh },
     );
     if (res) setAnalysis(job.id, res.program, res.meta);
   }
@@ -178,7 +179,7 @@ function JobDetail({ job }: { job: Job }) {
               }}
             />
             {!analysis.streaming && (
-              <button type="button" className="link-btn small" style={{ marginTop: 12 }} onClick={analyse}>
+              <button type="button" className="link-btn small" style={{ marginTop: 12 }} onClick={() => void analyse(true)}>
                 {t("jobs.reanalyse")}
               </button>
             )}

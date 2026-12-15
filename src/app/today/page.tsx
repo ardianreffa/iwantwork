@@ -41,9 +41,9 @@ function Today() {
   const state = JSON.stringify({ day: new Date().toISOString().slice(0, 10), hasCv, saved, tailored, practised, lang });
   const stage = !hasCv ? "new" : saved ? "saved-jobs" : "has-cv";
 
-  function build() {
+  function build(fresh = false) {
     localStorage.setItem(KEY, state);
-    void runner.ask(t("today.question"));
+    void runner.ask(t("today.question"), { fresh });
   }
 
   // Build once per situation; a timer so React's dev double-mount does not send two requests.
@@ -65,7 +65,7 @@ function Today() {
           </h1>
           <p className="muted">{t("today.sub")}</p>
         </div>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={build} disabled={runner.ai.streaming} data-testid="today-refresh">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => build(true)} disabled={runner.ai.streaming} data-testid="today-refresh">
           {t("today.refresh")}
         </button>
       </div>

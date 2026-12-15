@@ -27,7 +27,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    return streamOpenUI(getAI(model), prompt, req.signal);
+    return streamOpenUI([getAI(model)], prompt, req.signal);
   } catch (error) {
     return Response.json({ error: { message: (error as Error).message } }, { status: 500 });
   }
