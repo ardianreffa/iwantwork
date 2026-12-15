@@ -6,6 +6,7 @@ import { AiScreenView } from "@/components/ai-screen";
 import { AppShell } from "@/components/app-shell";
 import { ChainView, useChainRunner } from "@/components/screen-chain";
 import { useT } from "@/lib/i18n";
+import { useInterviews } from "@/lib/interview-store";
 import { useJobs } from "@/lib/job-store";
 import { useChains } from "@/lib/screen-chain";
 import { useApp } from "@/lib/store";
@@ -32,11 +33,12 @@ function Today() {
   const hasCv = useApp((s) => !!s.cv);
   const tailored = useApp((s) => s.tailored.length);
   const saved = useJobs((s) => s.saved.length);
+  const practised = useInterviews((s) => s.sessions.filter((x) => x.turns.some((t) => t.answer)).length);
   const runner = useChainRunner("today", "today");
   const pinned = useChains((s) => s.pinned);
   const unpin = useChains((s) => s.unpin);
   const [openPin, setOpenPin] = useState<string | null>(null);
-  const state = JSON.stringify({ day: new Date().toISOString().slice(0, 10), hasCv, saved, tailored, lang });
+  const state = JSON.stringify({ day: new Date().toISOString().slice(0, 10), hasCv, saved, tailored, practised, lang });
   const stage = !hasCv ? "new" : saved ? "saved-jobs" : "has-cv";
 
   function build() {

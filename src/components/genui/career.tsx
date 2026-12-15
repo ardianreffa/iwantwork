@@ -15,6 +15,7 @@ import { z } from "zod";
 import { useHonestySources } from "@/components/honest-text";
 import { cvToPlainText, splitSentences } from "@/lib/cv";
 import { checkHonesty } from "@/lib/honesty";
+import { useInterviews } from "@/lib/interview-store";
 import { useJobs, useTailor } from "@/lib/job-store";
 import { type Job, jobLabels, matchJob, skillName } from "@/lib/jobs";
 import { useApp } from "@/lib/store";
@@ -299,6 +300,11 @@ function ApplicationPackView(props: { jobTitle: string; company: string; whatsap
       <PackField name={L("Email subject", "Subjek email")} text={props.emailSubject} sources={sources} rows={1} id="subject" />
       <PackField name={L("Email body", "Isi email")} text={props.emailBody} sources={sources} rows={7} id="email" />
       <PackField name={L("Cover letter", "Surat lamaran")} text={props.coverLetter} sources={sources} rows={9} id="cover" />
+      {props.jobId ? (
+        <Link href={`/interview?new=1&job=${encodeURIComponent(props.jobId)}`} style={{ ...btn(true), display: "inline-block", marginTop: 14, textDecoration: "none" }} data-practice-link>
+          {L("Practice interview for this job", "Latihan wawancara untuk lowongan ini")} →
+        </Link>
+      ) : null}
     </div>
   );
 }
@@ -368,14 +374,14 @@ function PackField({ name, text, sources, rows, id }: { name: string; text: stri
 
 /* --------------------------------- NextSteps --------------------------------- */
 
-const APP_LINKS = ["/story", "/edit", "/design", "/jobs", "/today"] as const;
+const APP_LINKS = ["/story", "/edit", "/design", "/jobs", "/today", "/interview"] as const;
 
 export const NextStep = defineComponent({
   name: "NextStep",
   description:
     "One next step inside NextSteps. label: short button text. prompt: the full question to send to iwantwork when clicked (a self-contained request that opens the next AI screen). " +
-    "href: instead of a prompt, open an app page: one of /story, /edit, /design, /jobs, /today. description: optional one line.",
-  props: z.object({ label: z.string(), prompt: z.string().optional(), href: z.enum(APP_LINKS).optional(), description: z.string().optional() }),
+    "href: instead of a prompt, open an app page: one of /story, /edit, /design, /jobs, /today, /interview (mock interview; set jobId to practise for that job). description: optional one line.",
+  props: z.object({ label: z.string(), prompt: z.string().optional(), href: z.enum(APP_LINKS).optional(), description: z.string().optional(), jobId: z.string().optional() }),
   component: () => null,
 });
 
@@ -397,7 +403,9 @@ function NextStepsView({ title, steps }: { title?: string; steps: Record<string,
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {steps.map((s, i) => {
           const text = String(s.label ?? "");
-          const href = APP_LINKS.includes(s.href as (typeof APP_LINKS)[number]) ? String(s.href) : "";
+          const app = APP_LINKS.includes(s.href as (typeof APP_LINKS)[number]) ? String(s.href) : "";
+          // the interview page starts fresh each time it is opened from here
+          const href = app === "/interview" ? `/interview?new=1${s.jobId ? `&job=${encodeURIComponent(String(s.jobId))}` : ""}` : app;
           const inner = (
             <>
               <span style={{ fontFamily: "var(--font-mono, monospace)", color: BLUE, marginRight: 10 }}>{String(i + 1).padStart(2, "0")}</span>
@@ -535,12 +543,12 @@ export const PrepTopic = defineComponent({
 export const InterviewPrepCard = defineComponent({
   name: "InterviewPrepCard",
   description:
-    "Topics an interviewer will likely ask about for ONE vacancy (3-5 PrepTopic), each with a 'Practice this' button that opens a practice screen. Base topics only on the vacancy text and the CV.",
-  props: z.object({ jobTitle: z.string(), topics: z.array(PrepTopic.ref) }),
-  component: ({ props }) => <InterviewPrepView jobTitle={props.jobTitle} topics={list<{ props?: Record<string, unknown> }>(props.topics).map((t) => (t?.props ?? t) as Record<string, unknown>)} />,
+    "Topics an interviewer will likely ask about for ONE vacancy (3-5 PrepTopic), each with a 'Practice this' button, plus a link to the full mock interview. Set jobId (from DATA) when known. Base topics only on the vacancy text and the CV.",
+  props: z.object({ jobTitle: z.string(), topics: z.array(PrepTopic.ref), jobId: z.string().optional() }),
+  component: ({ props }) => <InterviewPrepView jobId={props.jobId} jobTitle={props.jobTitle} topics={list<{ props?: Record<string, unknown> }>(props.topics).map((t) => (t?.props ?? t) as Record<string, unknown>)} />,
 });
 
-function InterviewPrepView({ jobTitle, topics }: { jobTitle: string; topics: Record<string, unknown>[] }) {
+function InterviewPrepView({ jobTitle, topics, jobId }: { jobTitle: string; topics: Record<string, unknown>[]; jobId?: string }) {
   const L = useL();
   const trigger = useTriggerAction();
   const streaming = useIsStreaming();
@@ -548,6 +556,9 @@ function InterviewPrepView({ jobTitle, topics }: { jobTitle: string; topics: Rec
     <div style={card} data-component="InterviewPrepCard">
       <div style={titleText}>{L("Interview prep", "Persiapan wawancara")}</div>
       <div style={{ ...muted, marginBottom: 12 }}>{jobTitle}</div>
+      <Link href={`/interview?new=1${jobId ? `&job=${encodeURIComponent(jobId)}` : ""}`} style={{ ...btn(true), display: "inline-block", marginBottom: 8, textDecoration: "none" }} data-practice-link>
+        {L("Start a mock interview for this job", "Mulai simulasi wawancara untuk lowongan ini")} →
+      </Link>
       {topics.map((t, i) => (
         <div key={i} style={{ padding: "12px 0", borderTop: "1px solid #eef0f3", display: "flex", gap: 12, alignItems: "flex-start" }}>
           <div style={{ flex: 1 }}>
@@ -608,13 +619,14 @@ function ProgressView({ title }: { title?: string }) {
   const cv = useApp((s) => s.cv);
   const tailored = useApp((s) => s.tailored.length);
   const saved = useJobs((s) => s.saved.length);
+  const practised = useInterviews((s) => s.sessions.filter((x) => x.turns.some((t) => t.answer)).length);
   const open = cv ? (cvToPlainText(cv).match(/\[[^\]\n]{1,60}\]/g) ?? []).length : 0;
   const items: [string, boolean, string][] = [
     [L("CV written", "CV ditulis"), !!cv, "/story"],
     [L("No [blanks] left", "Tidak ada [isian] tersisa"), !!cv && open === 0, "/edit"],
     [L("Jobs saved", "Lowongan disimpan"), saved > 0, "/jobs"],
     [L("Tailored CV", "CV khusus"), tailored > 0, "/jobs"],
-    [L("Interview practice", "Latihan wawancara"), false, "/today"],
+    [L("Interview practice", "Latihan wawancara"), practised > 0, "/interview"],
   ];
   const done = items.filter((i) => i[1]).length;
   return (

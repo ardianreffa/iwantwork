@@ -16,6 +16,7 @@ export function pageOf(pathname: string): AskPage {
   if (pathname.startsWith("/edit")) return "edit";
   if (pathname.startsWith("/design")) return "design";
   if (pathname.startsWith("/story")) return "story";
+  if (pathname.startsWith("/interview")) return "interview";
   return "today";
 }
 
@@ -40,6 +41,10 @@ export const CHIPS: Record<AskPage, Record<Lang, string[]>> = {
   "job-detail": {
     en: ["Why is my match score low?", "What should I prepare for this interview?", "Write a WhatsApp message to apply"],
     id: ["Kenapa skor kecocokanku rendah?", "Apa yang perlu kusiapkan untuk wawancara ini?", "Tuliskan pesan WhatsApp untuk melamar"],
+  },
+  interview: {
+    en: ["How did my last practice go?", "What should I practise next?", "Compare my saved jobs"],
+    id: ["Bagaimana latihan terakhirku?", "Apa yang perlu kulatih berikutnya?", "Bandingkan lowongan tersimpanku"],
   },
   today: {
     en: ["What should I do today?", "Compare my saved jobs", "Find admin jobs in Jakarta for my CV"],

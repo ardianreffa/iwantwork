@@ -117,6 +117,7 @@ function JobDetail({ job }: { job: Job }) {
       lang,
       keyword: k,
       jobTitle: job.title,
+      jobId: job.id,
       context,
       experiences: baseCv.experiences.map((e) => redact([e.role, e.organization].filter(Boolean).join(" — "), profile)),
       activities: baseCv.extras.filter((x) => x.kind !== "other").flatMap((x) => x.items).map((i) => redact(i, profile)),
@@ -152,6 +153,9 @@ function JobDetail({ job }: { job: Job }) {
           </h1>
           <div className="muted">{[job.company, job.location].filter(Boolean).join(" · ")}</div>
         </div>
+        <Link href={`/interview?new=1&job=${encodeURIComponent(job.id)}`} className="btn btn-ghost" data-testid="practice-interview">
+          {t("jobs.practiceInterview")}
+        </Link>
         <button type="button" className="btn btn-ghost" onClick={() => toggleSave(job)} data-testid="save-job">
           {saved ? t("jobs.savedJob") : t("jobs.saveJob")}
         </button>

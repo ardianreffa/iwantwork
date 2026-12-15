@@ -11,6 +11,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import type { AskPage } from "./ai-tasks";
 import { cvToPlainText } from "./cv";
 import { useJobs } from "./job-store";
+import { useInterviews } from "./interview-store";
 import { type Job, jobLabels, matchJob, skillName } from "./jobs";
 import { redact } from "./pii";
 import { useApp } from "./store";
@@ -69,6 +70,7 @@ const ns = (v: string) => v?.trim() || "not stated";
  */
 export function buildAskData(page: AskPage, jobId?: string | null) {
   const { cv, profile, tailored, lang } = useApp.getState();
+  const practice = useInterviews.getState().sessions.filter((x) => x.turns.some((t) => t.answer));
   const sk = (list: string[]) => list.map((k) => skillName(k, lang));
   const jobs = useJobs.getState();
   const r = (s: string) => redact(s, profile);
@@ -103,7 +105,15 @@ export function buildAskData(page: AskPage, jobId?: string | null) {
     savedJobs: jobs.saved.slice(0, 8).map((j) => summary(j)),
     recentJobs: page === "jobs" || page === "today" ? recent.map((j) => summary(j)) : [],
     tailoredCvs: tailored.slice(0, 6).map((t) => ({ id: t.id, forJob: r(t.jobTitle), company: ns(t.company), savedOn: t.createdAt.slice(0, 10) })),
-    interviewPractice: [],
-    counts: { savedJobs: jobs.saved.length, tailoredCvs: tailored.length, interviewPractice: 0, openBlanks },
+    // practice sessions: scores are the AI's own judgement of the answers
+    interviewPractice: practice.slice(0, 5).map((p) => ({
+      date: p.startedAt.slice(0, 10),
+      job: p.jobTitle ? `${p.jobTitle}${p.company ? " at " + p.company : ""}` : "general interview",
+      jobId: p.jobId,
+      answers: p.turns.filter((t) => t.answer).length,
+      aiScores: p.scores ?? "not scored",
+      questions: p.turns.filter((t) => t.answer).map((t) => redact(t.question, profile).slice(0, 160)).slice(0, 6),
+    })),
+    counts: { savedJobs: jobs.saved.length, tailoredCvs: tailored.length, interviewPractice: practice.length, openBlanks },
   };
 }

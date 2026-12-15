@@ -75,7 +75,7 @@ export function AppShell({ children, requireConsent = true }: { children: React.
     { n: 2, href: "/edit", label: t("step.edit"), enabled: !!consentAt && hasCv },
     { n: 3, href: "/design", label: t("step.design"), enabled: !!consentAt && hasCv },
     { n: 4, href: "/jobs", label: t("step.jobs"), enabled: !!consentAt && hasCv },
-    { n: 5, href: "", label: t("step.interview"), enabled: false },
+    { n: 5, href: "/interview", label: t("step.interview"), enabled: !!consentAt && hasCv },
   ];
 
   return (
