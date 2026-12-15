@@ -19,7 +19,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" suppressHydrationWarning className={`${GeistSans.variable} ${GeistMono.variable} ${displayFontVars}`}
+    <html lang="en" suppressHydrationWarning className={`${GeistSans.variable} ${GeistMono.variable} ${displayFontVars}`}
       style={{ ["--font-display" as string]: `var(--font-display-${DISPLAY_CHOICE})` }}>
       <body>
         {/* Laptop only: on small screens only this message shows (see app.css). */}

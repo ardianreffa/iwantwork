@@ -88,7 +88,7 @@ type Actions = {
 };
 
 const initial: State = {
-  lang: "id",
+  lang: "en",
   consentAt: null,
   profile: EMPTY_PROFILE,
   userTexts: [],

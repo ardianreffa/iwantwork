@@ -83,7 +83,7 @@ function Landing() {
       </section>
 
       <section className="steps-intro" id="cara">
-        <Reveal>
+        <Reveal dissolve>
           <div className="mono-label">{t("landing.featKicker")}</div>
           <h2 className="big-h" style={{ marginTop: 18, maxWidth: 900 }}>
             <Emph text={t("landing.featTitle")} />
@@ -97,17 +97,38 @@ function Landing() {
       <StepScreen n={2} title={t("landing.f2a")} sub={t("landing.f2b")} text={t("landing.f2c")} flip>
         <MiniTemplates />
       </StepScreen>
-      <StepScreen n={3} title={t("landing.f3a")} sub={t("landing.f3b")} text={t("landing.f3c")}>
+      <StepScreen n={3} title={t("landing.f3a")} sub={t("landing.f3b")} text={t("landing.f3c")} tone="blue">
         <MiniJob />
       </StepScreen>
       <StepScreen n={4} title={t("landing.f4a")} sub={t("landing.f4b")} text={t("landing.f4c")} soon={t("landing.soon")} flip>
         <MiniInterview />
       </StepScreen>
 
-      <div className="landing-dark">
+      <section className="stats-band" aria-label={t("landing.statsKicker")}>
+        <div className="stats-inner">
+          <div className="mono-label">{t("landing.statsKicker")}</div>
+          <div className="stats-grid">
+            {[
+              ["12", t("landing.s1")],
+              ["0", t("landing.s2")],
+              ["100%", t("landing.s3")],
+              ["2", t("landing.s4")],
+            ].map(([n, label], i) => (
+              <Reveal key={n} delay={i * 80}>
+                <div className="stat">
+                  <div className="stat-num">{n}</div>
+                  <div className="stat-label">{label}</div>
+                </div>
+              </Reveal>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <div className="landing-white">
         <div className="landing-inner">
           <div className="privacy-grid" id="privasi" style={{ scrollMarginTop: 96 }}>
-            <Reveal>
+            <Reveal dissolve>
               <div className="mono-label">{t("landing.privKicker")}</div>
               <h2 className="big-h" style={{ marginTop: 18 }}>
                 <Emph text={t("landing.privTitle")} />
@@ -168,43 +189,64 @@ function Landing() {
           </div>
         </div>
       </div>
+      <section className="ribbon" aria-hidden="false">
+        <div className="ribbon-lines" />
+        <Reveal dissolve>
+          <p className="ribbon-text">{t("landing.ribbon")}</p>
+        </Reveal>
+        <button type="button" className="btn btn-white btn-lg" onClick={goToConsent} style={{ position: "relative" }}>
+          {t("landing.cta")}
+        </button>
+      </section>
       <Toast text={toast} />
     </main>
   );
 }
 
 /** One full-screen step: big mono number, title, text and a mini view of the app. */
-function StepScreen(props: { n: number; title: string; sub: string; text: string; soon?: string; flip?: boolean; children: React.ReactNode }) {
+function StepScreen(props: {
+  n: number;
+  title: string;
+  sub: string;
+  text: string;
+  soon?: string;
+  flip?: boolean;
+  tone?: "white" | "blue";
+  children: React.ReactNode;
+}) {
   return (
-    <section className={`step-screen ${props.flip ? "flip" : ""}`} data-step={props.n}>
-      <div className="step-copy">
-        <Reveal>
-          <div className="step-num-big">{String(props.n).padStart(2, "0")}</div>
-          <h3 className="step-title">
-            {props.title}
-            <span>{props.sub}</span>
-          </h3>
-          <p className="step-text">{props.text}</p>
-          {props.soon && <span className="mono-label soon">{props.soon}</span>}
-        </Reveal>
-      </div>
-      <div className="step-visual">
-        <Reveal delay={120}>
-          <div className="step-stage">{props.children}</div>
-        </Reveal>
+    <section className={`step-wrap ${props.tone === "blue" ? "tone-blue" : "tone-white"}`}>
+      <div className={`step-screen ${props.flip ? "flip" : ""}`} data-step={props.n}>
+        <div className="step-copy">
+          <Reveal dissolve>
+            <div className="step-num-big">{String(props.n).padStart(2, "0")}</div>
+            <h3 className="step-title">
+              {props.title}
+              <span>{props.sub}</span>
+            </h3>
+            <p className="step-text">{props.text}</p>
+            {props.soon && <span className="mono-label soon">{props.soon}</span>}
+          </Reveal>
+        </div>
+        <div className="step-visual">
+          <Reveal delay={120}>
+            <div className="step-stage">{props.children}</div>
+          </Reveal>
+        </div>
       </div>
     </section>
   );
 }
 
-/* ---- Mini views of the real app (pure HTML, no images) ---- */
+/* ---- Mini views of the real app (pure HTML, no images), in the chosen language ---- */
 
 function MiniInterview() {
+  const t = useT();
   return (
     <div className="stack gap-8">
       <div className="mini">
-        <div className="mono small muted">pertanyaan 2 / 5</div>
-        <div style={{ fontWeight: 600, fontSize: 14, marginTop: 6 }}>Ceritakan saat kamu menangani nasabah yang kesal.</div>
+        <div className="mono small muted">{t("mini.q")}</div>
+        <div style={{ fontWeight: 600, fontSize: 14, marginTop: 6 }}>{t("mini.qText")}</div>
         <div className="row gap-8" style={{ marginTop: 12 }}>
           <span className="mono" style={{ color: "var(--accent)", fontSize: 18 }}>01:24</span>
           <div className="mini-line" style={{ flex: 1, marginTop: 0, background: "var(--accent-soft)" }} />
@@ -212,7 +254,7 @@ function MiniInterview() {
       </div>
       <div className="mini" style={{ marginLeft: 28 }}>
         <div className="row" style={{ justifyContent: "space-between" }}>
-          <span style={{ fontWeight: 600 }}>Struktur jawaban</span>
+          <span style={{ fontWeight: 600 }}>{t("mini.structure")}</span>
           <span className="mono" style={{ color: "var(--accent)" }}>7 / 10</span>
         </div>
         <div className="mini-line" style={{ width: "85%" }} />
@@ -223,20 +265,21 @@ function MiniInterview() {
 }
 
 function MiniDraft() {
+  const t = useT();
   return (
     <div className="stack gap-8">
       <div className="mini">
         <div style={{ fontWeight: 600 }}>Customer Service Intern</div>
-        <div className="muted">Bank · 3 bulan</div>
+        <div className="muted">{t("mini.roleMeta")}</div>
         <div className="row gap-8" style={{ marginTop: 10, alignItems: "flex-start" }}>
-          <span style={{ flex: 1 }}>Melayani sekitar 40 nasabah per hari.</span>
+          <span style={{ flex: 1 }}>{t("mini.b1")}</span>
           <span className="btn btn-primary btn-sm" style={{ height: 24, fontSize: 11, padding: "0 10px" }}>
             ✓
           </span>
         </div>
         <div className="row gap-8" style={{ marginTop: 8, alignItems: "flex-start" }}>
           <span style={{ flex: 1 }}>
-            Meningkatkan kepuasan <mark className="honesty">25%</mark>.
+            {t("mini.b2")} <mark className="honesty">25%</mark>.
           </span>
           <span className="btn btn-ghost btn-sm" style={{ height: 24, fontSize: 11, padding: "0 10px" }}>
             +
@@ -244,7 +287,7 @@ function MiniDraft() {
         </div>
       </div>
       <div className="mini" style={{ marginLeft: 28 }}>
-        <div className="mono small muted">ringkasan</div>
+        <div className="mono small muted">{t("mini.summary")}</div>
         <div className="mini-line" style={{ width: "90%" }} />
         <div className="mini-line" style={{ width: "70%" }} />
       </div>
@@ -253,6 +296,7 @@ function MiniDraft() {
 }
 
 function MiniTemplates() {
+  const t = useT();
   const page = (accent: string | null, on = false) => (
     <div
       className="mini"
@@ -270,26 +314,27 @@ function MiniTemplates() {
   return (
     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, alignItems: "end", paddingTop: 50 }}>
       {page(null)}
-      {page("#1f5fbf", true)}
-      {page("#0b6e69")}
+      {page("#0a0a0b", true)}
+      {page("#298dff")}
       <span className="badge" style={{ width: "fit-content" }}>
         ATS
       </span>
       <span className="badge badge-gray" style={{ width: "fit-content" }}>
-        Kreatif
+        {t("mini.creative")}
       </span>
     </div>
   );
 }
 
 function MiniJob() {
+  const t = useT();
   return (
     <div className="stack gap-8">
       <div className="mini">
         <div className="row" style={{ justifyContent: "space-between" }}>
           <div>
             <div style={{ fontWeight: 600 }}>Customer Service Officer</div>
-            <div className="muted">Bandung · 2 hari lalu</div>
+            <div className="muted">{t("mini.jobMeta")}</div>
           </div>
           <div className="mono" style={{ fontSize: 20, fontWeight: 500, color: "var(--accent)" }}>
             82%
@@ -306,7 +351,7 @@ function MiniJob() {
       </div>
       <div className="mini" style={{ marginLeft: 28 }}>
         <div style={{ fontWeight: 600 }}>Teller</div>
-        <div className="muted">Jakarta · Gaji tidak disebutkan</div>
+        <div className="muted">{t("mini.job2Meta")}</div>
       </div>
     </div>
   );
