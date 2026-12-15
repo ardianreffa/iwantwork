@@ -10,6 +10,20 @@ import {
   promptOptions as basePromptOptions,
 } from "@openuidev/intelligent-ui-library";
 
+import {
+  ApplicationPack,
+  CvVersionCompare,
+  GapList,
+  HonestNote,
+  InterviewPrepCard,
+  JobCompare,
+  JobList,
+  NextStep,
+  NextSteps,
+  PrepTopic,
+  ProgressCard,
+  StatTile,
+} from "@/components/genui/career";
 import { CvDraft, CvEducation, CvExperience, CvExtra } from "@/components/genui/cv-draft";
 import { RewriteOption } from "@/components/genui/rewrite-option";
 import { InterviewReportCard } from "@/components/genui/interview-report-card";
@@ -33,6 +47,19 @@ export const library = baseLibrary.extend!({
       RewriteOption,
       KeywordSuggestion,
       SkillGapAdvice,
+      // Job-seeker screens (Ask iwantwork, Today, job pages)
+      JobList,
+      JobCompare,
+      GapList,
+      ApplicationPack,
+      NextSteps,
+      NextStep,
+      HonestNote,
+      CvVersionCompare,
+      InterviewPrepCard,
+      PrepTopic,
+      StatTile,
+      ProgressCard,
     ],
   },
 });
@@ -47,6 +74,8 @@ export const promptOptions = {
     "When the answer compares the user's skills with what a job needs, show a SkillRadar with 4-8 SkillPoint items.",
     "When the user gives an answer to an interview question, or asks for feedback on one, show an InterviewReportCard.",
     "NEVER invent numbers, achievements, job titles, employers, dates or experience the user did not give. This applies to CV text, example answers (betterAnswer) and suggestions. Where a fact or number is needed but unknown, write a placeholder in square brackets such as [jumlah], [persentase], [nama perusahaan] or [tahun], and add one short line asking the user to fill in the placeholders. Do not add new duties, results or qualities either: if the user only said they served 40 customers a day, do not add 'with high satisfaction' or 'handled documents'; write '[hasil atau pencapaian]' instead.",
+    "SCREEN COMPOSITION: you choose and arrange the screen. Combine several components in one root Col when that answers the question better (e.g. StatTile row + JobList + NextSteps, or JobCompare + HonestNote + NextSteps). Pick the layout that best fits the question; do not always use the same one. Prefer the job-seeker components over long Text or Markdown. Put StatTiles side by side in a Row.",
+    "FACTS ABOUT JOBS: company, salary, location, requirements and vacancy details may ONLY come from DATA or a searchJobs tool result. Show vacancies with JobList or JobCompare using their ids; the app fills the real facts. If a fact is missing, say 'not stated' (or 'tidak disebut') and add a HonestNote(kind 'missing'). Never invent jobs, ids, companies or salaries.",
     "Scores you compute yourself (matchScore, skill levels, interview scores) are assessments, not facts about the user, and are allowed; base them only on what the user wrote.",
   ],
 };

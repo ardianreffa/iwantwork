@@ -17,6 +17,13 @@ type JobsState = {
   cache: Record<string, { at: number; result: JobSearchResult }>;
   /** AI screen per job id (personal data still as tokens). */
   analysis: Record<string, string>;
+  /** Jobs the user bookmarked (newest first). */
+  saved: Job[];
+  /** Jobs the AI found with its searchJobs tool (real API data), by id. */
+  seen: Record<string, Job>;
+  toggleSave: (job: Job) => void;
+  isSaved: (id: string) => boolean;
+  remember: (jobs: Job[]) => void;
   setResult: (search: JobSearch, result: JobSearchResult) => void;
   cached: (search: JobSearch) => JobSearchResult | null;
   setAnalysis: (jobId: string, program: string) => void;
@@ -33,6 +40,12 @@ export const useJobs = create<JobsState>()(
       result: null,
       cache: {},
       analysis: {},
+      saved: [],
+      seen: {},
+      toggleSave: (job) =>
+        set((s) => ({ saved: s.saved.some((j) => j.id === job.id) ? s.saved.filter((j) => j.id !== job.id) : [job, ...s.saved].slice(0, 30) })),
+      isSaved: (id) => get().saved.some((j) => j.id === id),
+      remember: (jobs) => set((s) => ({ seen: Object.fromEntries([...Object.entries(s.seen), ...jobs.map((j) => [j.id, j] as const)].slice(-60)) })),
       setResult: (search, result) =>
         set((s) => {
           const fresh = Object.fromEntries(Object.entries(s.cache).filter(([, v]) => Date.now() - v.at < DAY).slice(-10));
@@ -44,7 +57,11 @@ export const useJobs = create<JobsState>()(
       },
       setAnalysis: (jobId, program) =>
         set((s) => ({ analysis: Object.fromEntries([...Object.entries(s.analysis), [jobId, program]].slice(-20)) })),
-      find: (id) => get().result?.jobs.find((j) => j.id === id) ?? Object.values(get().cache).flatMap((c) => c.result.jobs).find((j) => j.id === id),
+      find: (id) =>
+        get().saved.find((j) => j.id === id) ??
+        get().seen[id] ??
+        get().result?.jobs.find((j) => j.id === id) ??
+        Object.values(get().cache).flatMap((c) => c.result.jobs).find((j) => j.id === id),
     }),
     {
       name: "iwantwork-jobs",

@@ -252,6 +252,54 @@
     "SkillGapAdvice": {
       "signature": "SkillGapAdvice(keyword: string, advice: string, steps?: string[])",
       "description": "Honest advice when the user's CV shows NO evidence of a keyword: says it is not in the CV yet and how to learn or practise it. Never claims the skill."
+    },
+    "JobList": {
+      "signature": "JobList(jobIds: string[], title?: string)",
+      "description": "Cards for real job vacancies. Pass ONLY job ids that appear in DATA (savedJobs, currentJob, recentJobs) or in a searchJobs tool result; never invent ids. The app fills title, company, location, salary ('Not stated' when missing), source and the CV match score from the real data, so do not repeat these facts in text. Use it to show search results, saved jobs or recommended jobs."
+    },
+    "JobCompare": {
+      "signature": "JobCompare(jobIds: string[], verdict?: string)",
+      "description": "Side-by-side table of 2-3 real vacancies (ids from DATA or searchJobs only). The app computes match score, matched and missing skills, location, salary ('Not stated' when missing) and warning labels from the real data. verdict: optional 1-2 sentences of your own advice on which fits the user better and why, based only on the table and the CV. Use when the user wants to compare jobs."
+    },
+    "GapList": {
+      "signature": "GapList(keywords: string[], jobId?: string, jobTitle?: string)",
+      "description": "Keywords a vacancy asks for that the user's CV does not show yet. Each row has two buttons: 'Write a sentence from my experience' (opens honest CV suggestions) and 'I don't have this yet' (opens a learning tip). jobId: the vacancy id when known. Use after a job analysis or when the user asks what they are missing."
+    },
+    "ApplicationPack": {
+      "signature": "ApplicationPack(jobTitle: string, company: string, whatsapp: string, emailSubject: string, emailBody: string, coverLetter: string, jobId?: string)",
+      "description": "Ready-to-send application texts for ONE vacancy: a short WhatsApp message, an email (subject + body) and a short cover letter (max ~180 words). The user can edit and copy each. Use ONLY facts from the user's CV and the vacancy text; write the user's name as [NAMA] and contact details as [HP]/[EMAIL] (the app fills them in). Never invent achievements, numbers, company facts or salary. jobId: the vacancy id when known."
+    },
+    "NextSteps": {
+      "signature": "NextSteps(steps: NextStep[], title?: string)",
+      "description": "A short list (2-4) of next steps; each is a button that opens the next AI screen (prompt) or an app page (href). Put it at the end of most screens so the user can keep going."
+    },
+    "NextStep": {
+      "signature": "NextStep(label: string, prompt?: string, href?: \"/story\" | \"/edit\" | \"/design\" | \"/jobs\" | \"/today\", description?: string)",
+      "description": "One next step inside NextSteps. label: short button text. prompt: the full question to send to iwantwork when clicked (a self-contained request that opens the next AI screen). href: instead of a prompt, open an app page: one of /story, /edit, /design, /jobs, /today. description: optional one line."
+    },
+    "HonestNote": {
+      "signature": "HonestNote(kind: \"missing\" | \"ai\" | \"source\", text: string)",
+      "description": "A small honest warning box. kind: 'missing' (information is not available, e.g. salary not stated), 'ai' (this is an AI assessment and can be wrong), 'source' (where the data comes from). Use it whenever you could not find a fact, or to say what data a screen is based on. text: one or two sentences."
+    },
+    "CvVersionCompare": {
+      "signature": "CvVersionCompare(versionId?: string)",
+      "description": "Compares the base CV with one saved tailored CV (sentences and skills added or changed). versionId: an id from DATA.tailoredCvs; omit for the newest. The app computes the differences itself."
+    },
+    "InterviewPrepCard": {
+      "signature": "InterviewPrepCard(jobTitle: string, topics: PrepTopic[])",
+      "description": "Topics an interviewer will likely ask about for ONE vacancy (3-5 PrepTopic), each with a 'Practice this' button that opens a practice screen. Base topics only on the vacancy text and the CV."
+    },
+    "PrepTopic": {
+      "signature": "PrepTopic(topic: string, why: string, question: string)",
+      "description": "One likely interview topic inside InterviewPrepCard: topic (2-5 words), why (one line tied to the vacancy text), question (one practice question)."
+    },
+    "StatTile": {
+      "signature": "StatTile(label: string, value: string | number, hint?: string)",
+      "description": "One big number with a label, e.g. saved jobs or average match. value must come from DATA (counts, scores); never invent it. hint: optional short line."
+    },
+    "ProgressCard": {
+      "signature": "ProgressCard(title?: string)",
+      "description": "The user's progress through iwantwork (CV written, CV complete, design chosen, jobs saved, tailored CVs, interview practice), computed by the app from this browser's data. No props needed besides an optional title."
     }
   },
   "componentGroups": [
@@ -777,6 +825,42 @@
       },
       "SkillGapAdvice": {
         "$ref": "#/$defs/SkillGapAdvice"
+      },
+      "JobList": {
+        "$ref": "#/$defs/JobList"
+      },
+      "JobCompare": {
+        "$ref": "#/$defs/JobCompare"
+      },
+      "GapList": {
+        "$ref": "#/$defs/GapList"
+      },
+      "ApplicationPack": {
+        "$ref": "#/$defs/ApplicationPack"
+      },
+      "NextSteps": {
+        "$ref": "#/$defs/NextSteps"
+      },
+      "NextStep": {
+        "$ref": "#/$defs/NextStep"
+      },
+      "HonestNote": {
+        "$ref": "#/$defs/HonestNote"
+      },
+      "CvVersionCompare": {
+        "$ref": "#/$defs/CvVersionCompare"
+      },
+      "InterviewPrepCard": {
+        "$ref": "#/$defs/InterviewPrepCard"
+      },
+      "PrepTopic": {
+        "$ref": "#/$defs/PrepTopic"
+      },
+      "StatTile": {
+        "$ref": "#/$defs/StatTile"
+      },
+      "ProgressCard": {
+        "$ref": "#/$defs/ProgressCard"
       }
     },
     "required": [
@@ -842,7 +926,19 @@
       "CvExtra",
       "RewriteOption",
       "KeywordSuggestion",
-      "SkillGapAdvice"
+      "SkillGapAdvice",
+      "JobList",
+      "JobCompare",
+      "GapList",
+      "ApplicationPack",
+      "NextSteps",
+      "NextStep",
+      "HonestNote",
+      "CvVersionCompare",
+      "InterviewPrepCard",
+      "PrepTopic",
+      "StatTile",
+      "ProgressCard"
     ],
     "additionalProperties": false,
     "$defs": {
@@ -2864,6 +2960,256 @@
         ],
         "additionalProperties": false,
         "description": "Honest advice when the user's CV shows NO evidence of a keyword: says it is not in the CV yet and how to learn or practise it. Never claims the skill."
+      },
+      "JobList": {
+        "type": "object",
+        "properties": {
+          "jobIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "jobIds"
+        ],
+        "additionalProperties": false,
+        "description": "Cards for real job vacancies. Pass ONLY job ids that appear in DATA (savedJobs, currentJob, recentJobs) or in a searchJobs tool result; never invent ids. The app fills title, company, location, salary ('Not stated' when missing), source and the CV match score from the real data, so do not repeat these facts in text. Use it to show search results, saved jobs or recommended jobs."
+      },
+      "JobCompare": {
+        "type": "object",
+        "properties": {
+          "jobIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "verdict": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "jobIds"
+        ],
+        "additionalProperties": false,
+        "description": "Side-by-side table of 2-3 real vacancies (ids from DATA or searchJobs only). The app computes match score, matched and missing skills, location, salary ('Not stated' when missing) and warning labels from the real data. verdict: optional 1-2 sentences of your own advice on which fits the user better and why, based only on the table and the CV. Use when the user wants to compare jobs."
+      },
+      "GapList": {
+        "type": "object",
+        "properties": {
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "jobId": {
+            "type": "string"
+          },
+          "jobTitle": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "keywords"
+        ],
+        "additionalProperties": false,
+        "description": "Keywords a vacancy asks for that the user's CV does not show yet. Each row has two buttons: 'Write a sentence from my experience' (opens honest CV suggestions) and 'I don't have this yet' (opens a learning tip). jobId: the vacancy id when known. Use after a job analysis or when the user asks what they are missing."
+      },
+      "ApplicationPack": {
+        "type": "object",
+        "properties": {
+          "jobTitle": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string"
+          },
+          "whatsapp": {
+            "type": "string"
+          },
+          "emailSubject": {
+            "type": "string"
+          },
+          "emailBody": {
+            "type": "string"
+          },
+          "coverLetter": {
+            "type": "string"
+          },
+          "jobId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "jobTitle",
+          "company",
+          "whatsapp",
+          "emailSubject",
+          "emailBody",
+          "coverLetter"
+        ],
+        "additionalProperties": false,
+        "description": "Ready-to-send application texts for ONE vacancy: a short WhatsApp message, an email (subject + body) and a short cover letter (max ~180 words). The user can edit and copy each. Use ONLY facts from the user's CV and the vacancy text; write the user's name as [NAMA] and contact details as [HP]/[EMAIL] (the app fills them in). Never invent achievements, numbers, company facts or salary. jobId: the vacancy id when known."
+      },
+      "NextSteps": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/NextStep"
+            }
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "steps"
+        ],
+        "additionalProperties": false,
+        "description": "A short list (2-4) of next steps; each is a button that opens the next AI screen (prompt) or an app page (href). Put it at the end of most screens so the user can keep going."
+      },
+      "NextStep": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "href": {
+            "type": "string",
+            "enum": [
+              "/story",
+              "/edit",
+              "/design",
+              "/jobs",
+              "/today"
+            ]
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "additionalProperties": false,
+        "description": "One next step inside NextSteps. label: short button text. prompt: the full question to send to iwantwork when clicked (a self-contained request that opens the next AI screen). href: instead of a prompt, open an app page: one of /story, /edit, /design, /jobs, /today. description: optional one line."
+      },
+      "HonestNote": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "ai",
+              "source"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text"
+        ],
+        "additionalProperties": false,
+        "description": "A small honest warning box. kind: 'missing' (information is not available, e.g. salary not stated), 'ai' (this is an AI assessment and can be wrong), 'source' (where the data comes from). Use it whenever you could not find a fact, or to say what data a screen is based on. text: one or two sentences."
+      },
+      "CvVersionCompare": {
+        "type": "object",
+        "properties": {
+          "versionId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Compares the base CV with one saved tailored CV (sentences and skills added or changed). versionId: an id from DATA.tailoredCvs; omit for the newest. The app computes the differences itself."
+      },
+      "InterviewPrepCard": {
+        "type": "object",
+        "properties": {
+          "jobTitle": {
+            "type": "string"
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/PrepTopic"
+            }
+          }
+        },
+        "required": [
+          "jobTitle",
+          "topics"
+        ],
+        "additionalProperties": false,
+        "description": "Topics an interviewer will likely ask about for ONE vacancy (3-5 PrepTopic), each with a 'Practice this' button that opens a practice screen. Base topics only on the vacancy text and the CV."
+      },
+      "PrepTopic": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic",
+          "why",
+          "question"
+        ],
+        "additionalProperties": false,
+        "description": "One likely interview topic inside InterviewPrepCard: topic (2-5 words), why (one line tied to the vacancy text), question (one practice question)."
+      },
+      "StatTile": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "hint": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "additionalProperties": false,
+        "description": "One big number with a label, e.g. saved jobs or average match. value must come from DATA (counts, scores); never invent it. hint: optional short line."
+      },
+      "ProgressCard": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "description": "The user's progress through iwantwork (CV written, CV complete, design chosen, jobs saved, tailored CVs, interview practice), computed by the app from this browser's data. No props needed besides an optional title."
       }
     },
     "functions": {
@@ -4481,6 +4827,8 @@
       "When the answer compares the user's skills with what a job needs, show a SkillRadar with 4-8 SkillPoint items.",
       "When the user gives an answer to an interview question, or asks for feedback on one, show an InterviewReportCard.",
       "NEVER invent numbers, achievements, job titles, employers, dates or experience the user did not give. This applies to CV text, example answers (betterAnswer) and suggestions. Where a fact or number is needed but unknown, write a placeholder in square brackets such as [jumlah], [persentase], [nama perusahaan] or [tahun], and add one short line asking the user to fill in the placeholders. Do not add new duties, results or qualities either: if the user only said they served 40 customers a day, do not add 'with high satisfaction' or 'handled documents'; write '[hasil atau pencapaian]' instead.",
+      "SCREEN COMPOSITION: you choose and arrange the screen. Combine several components in one root Col when that answers the question better (e.g. StatTile row + JobList + NextSteps, or JobCompare + HonestNote + NextSteps). Pick the layout that best fits the question; do not always use the same one. Prefer the job-seeker components over long Text or Markdown. Put StatTiles side by side in a Row.",
+      "FACTS ABOUT JOBS: company, salary, location, requirements and vacancy details may ONLY come from DATA or a searchJobs tool result. Show vacancies with JobList or JobCompare using their ids; the app fills the real facts. If a fact is missing, say 'not stated' (or 'tidak disebut') and add a HonestNote(kind 'missing'). Never invent jobs, ids, companies or salaries.",
       "Scores you compute yourself (matchScore, skill levels, interview scores) are assessments, not facts about the user, and are allowed; base them only on what the user wrote."
     ],
     "examples": [
