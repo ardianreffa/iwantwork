@@ -1,7 +1,7 @@
 /** Pages that only work once there is a CV. */
 const NEEDS_CV_PAGES = ["/edit", "/design", "/interview"];
 /** Words in a step that ask for something done with the user's CV (EN/ID). */
-const NEEDS_CV_TEXT = /\b(blanks?|isian|tailor|sesuaikan|my cv|cv[- ]?(ku|mu|saya)|cv-?ku|cv-?mu|my resume|template|desain cv|design my|interview|wawancara|apply|lamar)\b/i;
+const NEEDS_CV_TEXT = /\b(blanks?|isian|tailor|sesuaikan|my cv|cv[- ]?(ku|mu|saya)|cv-?ku|cv-?mu|my resume|template|desain cv|design my|interview|wawancara|apply|applications?|lamar|lamaran|melamar|match(es)?|cocok|saved jobs|lowongan tersimpan)\b/i;
 
 /**
  * Next steps that fit what the user has: with no CV yet, steps that need one (fill the blanks,
