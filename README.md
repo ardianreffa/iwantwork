@@ -1,133 +1,170 @@
-This is an [OpenUI](https://openui.com) Cloud project bootstrapped with [`openui-cli`](https://openui.com/docs/chat/quick-start).
+# iwantwork
 
-## OpenUI: guide for coding agents
+**An AI job-seeker partner for Southeast Asia, where every answer is a screen, not a chat bubble.**
 
-This project is built with [OpenUI](https://www.openui.com). Before changing it, read [AGENTS.md](AGENTS.md), the OpenUI guide for coding agents.
+Built for the OpenUI buildathon *Burn The Chat* (Application track). English and Bahasa Indonesia.
 
-## Setup
+## The problem
 
-The CLI writes `.env` for you. If you cloned the generated project elsewhere,
-run `pnpm generate:apiKey` to mint `THESYS_API_KEY`, then add `DEMO_USER_ID`
-and `APP_ID`. All backends use `THESYS_API_KEY`; no `OPENAI_API_KEY` is needed.
+Millions of first-time and early-career job seekers in Southeast Asia apply with no CV, or with
+a CV that hides what they can do. Career advice tools are chat boxes that hand back long text,
+invent achievements, and forget the user between visits. Job boards show hundreds of posts with
+no sense of which ones fit.
 
-## Getting Started
+iwantwork turns the whole path into one flow:
 
-Install dependencies, then run the development server:
+1. **Story**: tell your story in your own words (typed or dictated).
+2. **Edit**: get a CV built only from what you said, with `[blanks]` where facts are missing.
+3. **Design**: pick an ATS-safe template and download a PDF.
+4. **Jobs**: search real vacancies (JSearch, Jooble) and see how well each one fits your CV.
+5. **Interview**: practise a timed mock interview for a real vacancy, with a spoken interviewer.
 
-Use Node.js 24 for the Vercel Eve scaffold.
+## What OpenUI does here
+
+The AI does not answer in text. It writes **OpenUI Lang**, and the browser renders it while it
+streams, using a component library made for job seeking.
+
+- **Component library** (`src/lib/library.ts`, `src/components/genui/`): 41 custom components
+  on top of the OpenUI base library, for example `JobMatchCard`, `SkillRadar`, `GapList`,
+  `CvDraft`, `RewriteOption`, `ApplicationPack`, `InterviewQuestionCard`,
+  `InterviewReportCard`, `CvCheck`, `MissingInfoForm`, `TopMatches`, `PrepBrief`, `NextSteps`
+  and `HonestNote`.
+- **Action chains**: buttons inside an AI screen (`NextSteps`, "Practice this", "Use this
+  sentence") open the next AI screen, so a session is a chain of screens rather than a thread
+  of messages.
+- **Ask iwantwork**: a panel on every page. It knows which page you are on and can call one real
+  tool, `searchJobs`.
+- **Today**: "What should I do today?" builds a different overview for each situation (no CV
+  yet, CV but no saved jobs, saved jobs, interview practice done).
+- **Proactive AI**: each step opens with a screen the user did not have to ask for: the missing
+  facts for the CV as a form, a CV check, template advice, the top matches among the found
+  jobs, and a prep brief before an interview. Counts and data come from code; the AI writes the
+  labels and advice.
+- **Mock interview**: every turn is an AI screen (feedback on the last answer + the next
+  question), ending with a report card and CV suggestions.
+- **"How this screen was built"**: every AI screen can show the model and provider, the tools it
+  called, the models that refused, whether it came from the browser's cache, and the time taken.
+
+## Honesty guards
+
+- The AI may only use facts from the user's own data and the vacancy. Missing facts become
+  `[blanks]` in the user's language, never invented numbers.
+- An honesty check (`src/lib/honesty.ts`) highlights words and numbers in AI sentences that the
+  user never wrote ("Not in your data. Is this true?").
+- AI text never enters the CV until the user presses **Use**.
+- Match scores and counts are computed in code, not guessed by the model. Missing salaries and
+  locations are shown as "not stated".
+- Interviewers are illustrated, clearly labelled as fictional AI interviewers.
+- Next steps that need a CV are removed in code when the user has none (`src/lib/next-steps.ts`).
+
+## Privacy
+
+See the in-app page `/privacy` for the full text. In short:
+
+- All user data lives only in the browser (localStorage). There is no database and no account.
+  Users can download a backup file or delete everything.
+- Before anything is sent to the AI, name, phone, email and address are replaced in the browser
+  by tokens (`[NAMA]`, `[HP]`, `[EMAIL]`, `[ALAMAT]`) and put back afterwards.
+- AI runs on Nebius Token Factory with Zero Data Retention; OpenUI Gateway is the backup.
+- Job APIs receive only keywords, country and location. ElevenLabs receives only the
+  interviewer's text. Chrome dictation sends audio to Google (optional; typing always works).
+  The camera is a mirror only: nothing is recorded or uploaded.
+- Server logs contain counts only, no user text.
+
+## Abuse protection
+
+`src/lib/guard.ts` protects `/api/ai`, `/api/jobs` and `/api/tts` without a database:
+
+- requests must come from the app's own pages (Origin / `Sec-Fetch-Site`),
+- body size caps (AI 300 KB, jobs and voice 4 KB),
+- per-visitor (IP) limits per minute and per day, plus a daily cap per server instance, kept in
+  memory. Defaults: AI 15/min and 200/day, jobs 10/min and 60/day, voice 30/min and 300/day.
+  They can be changed with the `LIMIT_*` variables below.
+
+When a limit is reached the user sees a friendly EN/ID message, and the interviewer falls back
+to the browser's own voice.
+
+## Run it locally
+
+Requirements: Node.js 24 or newer, npm.
 
 ```bash
-pnpm install
-pnpm dev
+npm install
+cp .env.example .env.local   # then fill in the values
+npm run dev                  # http://localhost:3000
 ```
 
-For an npm project, use `npm install` and `npm run dev` instead.
+`npm run dev` first runs `npm run generate`, which writes `src/generated/spec.json` from the
+component library. Production: `npm run build && npm start`.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Without any keys the app still opens; AI screens, job search and the ElevenLabs voice need their
+keys. `AI_MOCK=ok` (in `.env.local` or on the command line) answers AI requests with saved
+fixtures for testing without spending quota.
 
-You can start editing the page by modifying `src/app/api/chat/route.ts` and improving your agent
-by adding system prompts or tools. A LangGraph scaffold puts the implementation in
-`src/agent.ts` instead.
+### Environment variables
 
-## Intelligent UI answers
+Names only; values go in `.env.local` (never committed) or in your host's settings.
 
-`src/lib/library.ts` re-exports `library` and `promptOptions` from
-`@openuidev/intelligent-ui-library` (pinned to `0.0.2`). Answers start with `Col` and
-use components such as `Title`, `Text`, `Table`, `Chart` and `Form`.
+| Variable | Needed | What it is |
+| --- | --- | --- |
+| `NEBIUS_API_KEY` | yes (or `THESYS_API_KEY`) | Nebius Token Factory key |
+| `THESYS_API_KEY` | recommended | OpenUI Gateway key (backup AI) |
+| `AI_PRIMARY` | optional | `nebius` or `openui`: which provider is tried first (default `openui`) |
+| `AI_PROVIDER` | optional | `openui` (default) or `nebius` for Nebius only |
+| `OPENUI_MODEL` | optional | first OpenUI model (default `google/gemini-3.6-flash-free`) |
+| `OPENUI_FALLBACK_MODELS` | optional | comma-separated OpenUI models to try next |
+| `NEBIUS_MODEL` | optional | default `deepseek-ai/DeepSeek-V4.1-Flash-1017` |
+| `NEBIUS_BASE_URL` | optional | default `https://api.tokenfactory.nebius.com/v1` |
+| `NEBIUS_REASONING` | optional | `default` turns the model's reasoning back on |
+| `RAPIDAPI_KEY` | for job search | JSearch on RapidAPI |
+| `JOOBLE_API_KEY` | for job search | Jooble |
+| `ELEVENLABS_API_KEY` | optional | interviewer voice (Text to Speech permission is enough) |
+| `ELEVENLABS_MODEL` | optional | default `eleven_v4_turbo` |
+| `ELEVENLABS_SESSION_CHARS`, `ELEVENLABS_DAILY_CHARS` | optional | voice character limits (default 2,500 per session, 20,000 per day) |
+| `LIMIT_AI_MINUTE`, `LIMIT_AI_DAY`, `LIMIT_AI_ALL_DAY` | optional | AI request limits |
+| `LIMIT_JOBS_MINUTE`, `LIMIT_JOBS_DAY`, `LIMIT_JOBS_ALL_DAY` | optional | job search limits |
+| `LIMIT_TTS_MINUTE`, `LIMIT_TTS_DAY`, `LIMIT_TTS_ALL_DAY` | optional | voice request limits |
+| `AI_MOCK` | testing only | `ok`, `fallback` or `quota`: fake AI answers |
 
-`pnpm generate` runs `openui generate src/lib/library.ts --spec --out src/generated/spec.json`.
-It runs automatically before `pnpm dev`. After changing the library or prompt options,
-run it before `pnpm build` too. The checked-in spec supplies the library and prompt
-options separately to `generateSystemPrompt({ cloud: true, library, promptOptions })` in every backend.
-To add rules, extend the exported `promptOptions` and spread the library's
-`additionalRules`; keep its default `examples`.
+### Tests
 
-The chat still uses `AgentInterface`, adapters, theming and styles from
-`@openuidev/react-ui`. The new library's `ThemeProvider` wraps the chat and receives
-the same `mode`, so answers follow both the system preference and the footer's
-light/dark toggle. Previously saved answers using old component names cannot render
-with this library; start a new chat.
+Browser tests live in `scripts/` (Puppeteer against a running app, `BASE_URL` defaults to
+`http://localhost:3000`), for example `node scripts/test-proactive.mjs`,
+`node scripts/test-quota.mjs`, `node scripts/test-today.mjs`, `node scripts/test-lang.mjs`,
+`npm run test:pdf`. Run them with `AI_MOCK=ok` to avoid real AI calls.
 
-## Deploy
+## Honest limitations
 
-From the project directory, deploy a preview with the pinned OpenUI CLI:
+- Laptop only: small screens show a "please open on a laptop" message.
+- Data lives in one browser. Clearing browser data deletes it unless the user downloaded a backup.
+- AI screens can be wrong or slow; free models have a shared daily allowance. When every model
+  refuses, the app says so and keeps working without AI where it can.
+- Job results depend on JSearch and Jooble coverage and their daily quotas; some posts lack
+  salary or location.
+- Request limits are kept in server memory, so they reset when an instance restarts and two
+  instances count separately. They stop casual abuse, not a determined attacker.
+- Match scores are keyword-based estimates, not a hiring prediction. Interview scores are an AI
+  opinion.
+- Dictation works in Chrome only and sends audio to Google.
 
-```bash
-pnpm run deploy
-pnpm run deploy -- --prod
-```
+## Fonts and licences
 
-When the project uses npm, replace `pnpm run` with `npm run` in both commands. The command deploys
-to Vercel. Allowlisted keys from `.env` / `.env.local` (including `THESYS_API_KEY`) are
-passed to that deployment unless you use `--skip-env`. Persist them on the Vercel project for later
-deploys.
+All bundled fonts use the SIL Open Font License 1.1:
 
-## Framework deployments
+- **Host Grotesk** (logo and headings, web and PDF): `public/fonts/display/OFL-host-grotesk.txt`
+- **Noto Sans / Noto Sans Thai / Noto Serif** (PDF text): `public/fonts/OFL.txt`
+- **Arimo, Carlito, Tinos** (ATS-safe PDF templates): `public/fonts/ats/`
+- **Geist Sans / Geist Mono** (interface text), from the `geist` npm package
 
-The Vercel AI SDK scaffold is a standard Next.js app: `streamText()` owns the
-agent loop and UIMessage stream, so the whole project can be deployed to Vercel.
+The code licence is not chosen yet.
 
-LangGraph is the default backend. LangGraph and Vercel AI SDK use OpenUI Cloud
-Chat Completions and execute application tools inside the framework. These
-starters do not attach Responses-only provider tools.
+## Credits
 
-## Tools
+- [OpenUI](https://www.openui.com) and OpenUI Gateway by Thesys: generative UI language,
+  renderer and model gateway
+- [Nebius Token Factory](https://nebius.com): AI inference
+- [JSearch](https://rapidapi.com) on RapidAPI and [Jooble](https://jooble.org): job vacancies
+- [ElevenLabs](https://elevenlabs.io): interviewer voices
+- Built with Next.js, React, the Vercel AI SDK, zustand and zod
 
-- `get_weather`: current weather from Open-Meteo, the example to copy for your own tools. Every
-  backend ships it.
-- `web_search` and `image_search`: web and image search through the
-  [OpenUI Gateway Search API](https://www.openui.com/docs/gateway/api/web-search), from
-  `openui.search.tools()` in `@openuidev/server`. The LangGraph and Vercel AI SDK backends ship
-  them. Searches use credits, also with BYOK.
-
-`src/lib/tools/` holds `get_weather`'s code; the LangGraph agent, the Vercel AI SDK route and the
-Eve `agent/tools/` folder wrap it.
-
-## Conversation storage
-
-The browser creates and reads conversations through `useOpenuiCloudStorage()`
-with a short-lived token from `/api/frontend-token`. The chat route checks the
-thread is this user's, then loads its earlier turns with
-`openui.langgraph.conversations.items.list` from `@openuidev/server`: only the
-browser's last message, the new question, is used. The LangGraph `afterAgent`
-middleware saves the complete new turn with `items.create` once after a
-successful run: user message, assistant messages, tool calls, and tool results.
-Persistence finishes before the stream ends; failed or stopped runs are not
-persisted.
-
-The model route sends the loaded history to stateless Chat Completions. The
-browser storage adapter does not write messages, so turns are not saved twice.
-Vercel AI SDK and Eve use their own generation paths; this LangGraph persistence
-hook does not apply to those overlays.
-
-Add a LangGraph checkpointer only for graph-specific durable state, interrupts,
-or resumable runs.
-
-## Switching Models
-
-Use the model switcher in the chat header to choose a model for new messages. The starter keeps a
-hardcoded model list in `src/lib/models.tsx`, a curated subset of the
-[OpenUI Gateway models page](https://www.openui.com/cloud/gateway/models), and sends the selected
-`provider/model` id to `/api/chat`, which validates it against the same list. The list starts with
-the free Gemini models (marked with a `Free` badge; Gemini 4 Hydrogen is the default), followed by OpenAI, Anthropic, and Google
-models. Edit the list to add or remove models.
-
-The built-in model ids are available on [models.dev's OpenRouter provider
-list](https://models.dev/providers/openrouter/).
-
-## SDK packages
-
-- `@openuidev/lang-core` — `generateSystemPrompt({ cloud: true })` used by the
-  `/api/chat` route.
-- `@openuidev/intelligent-ui-library` — the answer components, prompt options and answer theme.
-- `@openuidev/react-ui` — the chat UI runtime
-  (`AgentInterface`, `fetchLLM`, `ModelSwitcher`, storage/stream contracts).
-
-A devtools widget is available automatically in development.
-
-## Learn More
-
-To learn more about OpenUI, take a look at the following resources:
-
-- [OpenUI Documentation](https://openui.com/docs) - learn about OpenUI features and API.
-- [OpenUI GitHub repository](https://github.com/thesysdev/openui) - your feedback and contributions are welcome!
+See [AGENTS.md](AGENTS.md) for notes for coding agents working on this project.
