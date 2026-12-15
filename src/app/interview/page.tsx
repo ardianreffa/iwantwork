@@ -11,7 +11,7 @@ import { InterviewerAvatar } from "@/components/interviewer-avatar";
 import { ProactivePanel } from "@/components/proactive-panel";
 import { useAsk } from "@/lib/ask-store";
 import { cvToPlainText, newId } from "@/lib/cv";
-import { INTERVIEWERS, type InterviewerId, type InterviewSettings, scoresOf, type Turn, useInterviews, useLiveInterview } from "@/lib/interview-store";
+import { type Gender, INTERVIEWERS, interviewerFor, interviewerOf, type InterviewSettings, scoresOf, type Turn, useInterviews, useLiveInterview } from "@/lib/interview-store";
 import { useJobs, useTailor } from "@/lib/job-store";
 import { redact, restore } from "@/lib/pii";
 import { useApp } from "@/lib/store";
@@ -79,7 +79,8 @@ function Setup({ jobParam, onStart, onOpen }: { jobParam: string | null; onStart
   const [cvId, setCvId] = useState<string>(forJob?.id ?? "base");
   const [lang, setLang] = useState<"en" | "id">(appLang);
   const [minutes, setMinutes] = useState<5 | 10>(5);
-  const [interviewer, setInterviewer] = useState<InterviewerId>("female");
+  // The interviewers depend on the session language (EN: Mike / Eryn, ID: Agus / Arunika).
+  const [gender, setGender] = useState<Gender>("female");
   const [input, setInput] = useState<"voice" | "type">("type");
   const [readAloud, setReadAloud] = useState(true);
   const [eleven, setEleven] = useState<{ available: boolean; perSession: number }>({ available: false, perSession: 0 });
@@ -130,7 +131,8 @@ function Setup({ jobParam, onStart, onOpen }: { jobParam: string | null; onStart
       cvLabel: cvId === "base" ? L("Main CV", "CV utama") : `${tailored.find((t) => t.id === cvId)?.jobTitle ?? ""}`,
       lang,
       minutes,
-      interviewer,
+      interviewer: interviewerFor(lang, gender),
+      interviewerName: INTERVIEWERS[interviewerFor(lang, gender)].name,
     };
     const id = newId();
     add({ ...settings, id, startedAt: new Date().toISOString(), endedAt: null, turns: [], summary: null, summaryMeta: null, scores: null, ttsChars: 0 });
@@ -212,8 +214,10 @@ function Setup({ jobParam, onStart, onOpen }: { jobParam: string | null; onStart
           <section className="card stack gap-12">
             <h2 className="h3">{L("Interviewer", "Pewawancara")}</h2>
             <div className="row gap-12">
-              {(Object.keys(INTERVIEWERS) as InterviewerId[]).map((id) => (
-                <button key={id} type="button" className={`iv-person ${interviewer === id ? "on" : ""}`} onClick={() => setInterviewer(id)} data-interviewer={id}>
+              {(["male", "female"] as const).map((g) => {
+                const id = interviewerFor(lang, g);
+                return (
+                <button key={id} type="button" className={`iv-person ${gender === g ? "on" : ""}`} onClick={() => setGender(g)} data-interviewer={g} data-interviewer-id={id}>
                   <InterviewerAvatar id={id} size={72} />
                   <span className="stack" style={{ textAlign: "left" }}>
                     <strong>{INTERVIEWERS[id].name}</strong>
@@ -221,7 +225,8 @@ function Setup({ jobParam, onStart, onOpen }: { jobParam: string | null; onStart
                     <span className="iv-fictional">{L("AI interviewer (fictional)", "Pewawancara AI (fiktif)")}</span>
                   </span>
                 </button>
-              ))}
+                );
+              })}
             </div>
           </section>
 
@@ -288,11 +293,11 @@ function Setup({ jobParam, onStart, onOpen }: { jobParam: string | null; onStart
           <h2 className="h3">{L("Past practice", "Riwayat latihan")}</h2>
           {sessions.map((s) => (
             <div key={s.id} className="card row gap-12" style={{ padding: "12px 16px", alignItems: "center" }} data-session={s.id}>
-              <InterviewerAvatar id={s.interviewer} size={36} />
+              <InterviewerAvatar id={interviewerOf(s).id} name={interviewerOf(s).name} size={36} />
               <div className="grow">
                 <div>{s.jobTitle || L("General interview", "Wawancara umum")}</div>
                 <div className="small muted">
-                  {new Date(s.startedAt).toLocaleString(appLang === "en" ? "en-GB" : "id-ID", { dateStyle: "medium", timeStyle: "short" })} · {s.turns.filter((t) => t.answer).length} {L("answers", "jawaban")} · {s.lang.toUpperCase()}
+                  {new Date(s.startedAt).toLocaleString(appLang === "en" ? "en-GB" : "id-ID", { dateStyle: "medium", timeStyle: "short" })} · {s.turns.filter((t) => t.answer).length} {L("answers", "jawaban")} · {s.lang.toUpperCase()} · {interviewerOf(s).name}
                 </div>
               </div>
               {s.scores && (
@@ -368,7 +373,7 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
   const started = useRef(false);
   const finishing = useRef(false);
   const lang = session?.lang ?? "en";
-  const who = session ? INTERVIEWERS[session.interviewer] ?? INTERVIEWERS.female : INTERVIEWERS.female;
+  const who = useMemo(() => (session ? interviewerOf(session) : { ...INTERVIEWERS["en-female"], id: "en-female" as const }), [session]);
   const dictation = useDictation(lang, (t) => setAnswer((a) => `${a}${a && !a.endsWith(" ") ? " " : ""}${t}`));
 
   const cvId = session?.cvId ?? "base";
@@ -504,7 +509,7 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
     }
     if (!options.readAloud) return;
     setSpeaking(true);
-    void speak(text, { lang, gender: who.gender, eleven: options.useEleven ? { session: session.id } : null }).then((chars) => {
+    void speak(text, { lang, gender: who.gender, voice: who.id, eleven: options.useEleven ? { session: session.id } : null }).then((chars) => {
       setSpeaking(false);
       if (chars) update(session.id, (s) => ({ ...s, ttsChars: s.ttsChars + chars }));
     });
@@ -608,7 +613,7 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
       <div className="iv-grid">
         <aside className="iv-side stack gap-12">
           <div className="iv-person on" style={{ cursor: "default" }}>
-            <InterviewerAvatar id={session.interviewer} size={88} speaking={speaking} />
+            <InterviewerAvatar id={who.id} name={who.name} size={88} speaking={speaking} />
             <span className="stack">
               <strong>{who.name}</strong>
               <span className="small muted">{who.role[lang]}</span>

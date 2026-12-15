@@ -5,18 +5,39 @@ import { persist } from "zustand/middleware";
 
 import type { ScreenMeta } from "./use-ai-screen";
 
-/** By voice, so the names can follow the chosen ElevenLabs voices. Old sessions ("raka"/"laras") are migrated. */
-export type InterviewerId = "male" | "female";
+export type Gender = "male" | "female";
+/** One interviewer per session language and gender; each name is the name of its ElevenLabs voice. */
+export type InterviewerId = "en-male" | "en-female" | "id-male" | "id-female";
 export type QuestionKind = "behavioral" | "technical" | "motivation" | "followup" | "case";
 
+type Interviewer = { name: string; gender: Gender; lang: "en" | "id"; role: { en: string; id: string } };
+
 /**
- * Two FICTIONAL interviewers. Their faces are drawn by us (src/components/interviewer-avatar.tsx).
- * Each name is the name of its voice (ElevenLabs), and works in English and Indonesian.
+ * Four FICTIONAL interviewers. Their faces are drawn by us (src/components/interviewer-avatar.tsx);
+ * their voices are ElevenLabs voices of the same name (src/app/api/tts/route.ts).
  */
-export const INTERVIEWERS: Record<InterviewerId, { name: string; gender: "male" | "female"; role: { en: string; id: string } }> = {
-  male: { name: "Raka", gender: "male", role: { en: "Hiring manager", id: "Manajer perekrutan" } },
-  female: { name: "Bella", gender: "female", role: { en: "HR recruiter", id: "Rekruter HR" } },
+export const INTERVIEWERS: Record<InterviewerId, Interviewer> = {
+  "en-male": { name: "Mike", gender: "male", lang: "en", role: { en: "Hiring manager", id: "Manajer perekrutan" } },
+  "en-female": { name: "Eryn", gender: "female", lang: "en", role: { en: "HR recruiter", id: "Rekruter HR" } },
+  "id-male": { name: "Agus", gender: "male", lang: "id", role: { en: "Hiring manager", id: "Manajer perekrutan" } },
+  "id-female": { name: "Arunika", gender: "female", lang: "id", role: { en: "HR recruiter", id: "Rekruter HR" } },
 };
+
+export const interviewerFor = (lang: "en" | "id", gender: Gender) => `${lang}-${gender}` as InterviewerId;
+
+/**
+ * Who led a saved session. Sessions from before (Raka, Laras, Bella) keep the name they were
+ * saved with; their face is the current one of the same language and gender.
+ */
+export function interviewerOf(s: { interviewer: string; interviewerName?: string; lang: "en" | "id" }): Interviewer & { id: InterviewerId } {
+  if (s.interviewer in INTERVIEWERS) {
+    const id = s.interviewer as InterviewerId;
+    return { ...INTERVIEWERS[id], id, name: s.interviewerName || INTERVIEWERS[id].name };
+  }
+  const gender: Gender = /^(raka|male)$/.test(s.interviewer) ? "male" : "female";
+  const id = interviewerFor(s.lang === "en" ? "en" : "id", gender);
+  return { ...INTERVIEWERS[id], id, name: s.interviewerName || (gender === "male" ? "Raka" : "Bella") };
+}
 
 export type Turn = {
   /** The AI screen of this turn (feedback on the previous answer + the next question). */
@@ -37,7 +58,10 @@ export type InterviewSettings = {
   cvLabel: string;
   lang: "en" | "id";
   minutes: 5 | 10;
-  interviewer: InterviewerId;
+  /** An InterviewerId; older sessions may hold raka/laras/male/female (see interviewerOf). */
+  interviewer: string;
+  /** The interviewer's name when the session was made (shown as saved). */
+  interviewerName?: string;
 };
 
 export type Session = InterviewSettings & {
@@ -73,12 +97,16 @@ export const useInterviews = create<State>()(
     }),
     {
       name: "iwantwork-interviews",
-      version: 2,
-      // v1 named the interviewers raka/laras; they are now male/female (names follow the voices).
+      version: 3,
+      // v1: raka/laras; v2: male/female (Raka/Bella). From v3 each session keeps its interviewer's name.
       migrate: (state, version) => {
-        const s = (state ?? { sessions: [] }) as { sessions?: { interviewer?: string }[] };
-        if (version < 2) for (const x of s.sessions ?? []) x.interviewer = x.interviewer === "raka" ? "male" : "female";
-        return s as State;
+        const st = (state ?? { sessions: [] }) as { sessions?: { interviewer?: string; interviewerName?: string }[] };
+        for (const x of st.sessions ?? []) {
+          if (x.interviewerName) continue;
+          if (version < 2) x.interviewerName = x.interviewer === "raka" ? "Raka" : "Laras";
+          else x.interviewerName = x.interviewer === "male" ? "Raka" : "Bella";
+        }
+        return st as State;
       },
     },
   ),

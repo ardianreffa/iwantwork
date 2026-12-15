@@ -8,13 +8,15 @@ export const runtime = "nodejs";
 const PER_REQUEST = 400;
 const PER_SESSION = Number(process.env.ELEVENLABS_SESSION_CHARS) || 2500;
 const PER_DAY = Number(process.env.ELEVENLABS_DAILY_CHARS) || 20000;
-/** Multilingual model (checked with ElevenLabs' /v1/models: supports "id"). Not the English-only eleven_flash_v2. */
-const MODEL = process.env.ELEVENLABS_MODEL || "eleven_flash_v2_5";
+/** Newest multilingual model (90+ languages, Indonesian included; 0.5 credit per character). */
+const MODEL = process.env.ELEVENLABS_MODEL || "eleven_v4_turbo";
 
-const VOICES = {
-  // ElevenLabs' ready-made voices; can be changed in .env.local
-  male: process.env.ELEVENLABS_VOICE_MALE || "pNInz6obpgDQGcFmaJgB", // Adam
-  female: process.env.ELEVENLABS_VOICE_FEMALE || "hpp4J3VqNfWAUOO0d1Us", // Bella (the old Rachel id no longer exists)
+/** One voice per interviewer (src/lib/interview-store.ts); each interviewer is named after their voice. */
+const VOICES: Record<string, string> = {
+  "en-male": "sEvGe9OwdHzYMnAxOHZM", // Mike Mills - Natural Conversations
+  "en-female": "RaFzMbMIfqBcIurH6XF9", // Eryn - Informative, Neutral and Measured
+  "id-male": "EmWzygjpSfsuwlUodV1v", // Gus Agus - Friendly Indonesian
+  "id-female": "o5s6XRBkPSTD4syv6mZg", // Arunika - National TV Voice Over
 };
 
 const used = { day: "", total: 0, sessions: new Map<string, number>() };
@@ -43,15 +45,17 @@ export async function POST(req: Request) {
   if (!text || !session) return Response.json({ error: "bad_request" }, { status: 400 });
   const limit = count(session, text.length);
   if (limit) return Response.json({ error: `limit_${limit}` }, { status: 429 });
-  const voice = body.voice === "male" ? VOICES.male : VOICES.female;
+  const lang = body.lang === "id" ? "id" : "en";
+  // an interviewer id, or (older pages) just male/female for the session's language
+  const voice = VOICES[String(body.voice)] ?? VOICES[`${lang}-${body.voice === "male" ? "male" : "female"}`];
   const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_64`, {
     method: "POST",
     headers: { "xi-api-key": key, "Content-Type": "application/json", Accept: "audio/mpeg" },
     // Flash v2.5 is multilingual (32 languages, Indonesian included); language_code makes it read
     // the text as the session's language instead of guessing.
-    body: JSON.stringify({ text, model_id: MODEL, language_code: body.lang === "id" ? "id" : "en" }),
+    body: JSON.stringify({ text, model_id: MODEL, language_code: lang }),
   });
-  console.log(`[tts] elevenlabs ${res.status} model=${MODEL} lang=${body.lang === "id" ? "id" : "en"} chars=${text.length} session=${used.sessions.get(session)} day=${used.total}`);
+  console.log(`[tts] elevenlabs ${res.status} model=${MODEL} voice=${String(body.voice).slice(0, 12)} lang=${lang} chars=${text.length} session=${used.sessions.get(session)} day=${used.total}`);
   if (!res.ok || !res.body) return Response.json({ error: "provider", status: res.status }, { status: 502 });
   return new Response(res.body, { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" } });
 }

@@ -54,7 +54,7 @@ function interviewBase(b: Record<string, unknown>, lang: AiLang): InterviewBase 
     lang,
     job: j && typeof j.title === "string" && j.title.trim() ? { title: s(j.title, 200), company: s(j.company, 120), description: s(j.description, 3000) } : null,
     cv: s(b.cv, MAX.context),
-    interviewer: { name: s(iv.name, 30) || "Bella", role: s(iv.role, 60) || "Recruiter" },
+    interviewer: { name: s(iv.name, 30) || "Eryn", role: s(iv.role, 60) || "Recruiter" },
     history: (Array.isArray(b.history) ? b.history : []).slice(-14).map((h) => {
       const x = (h ?? {}) as Record<string, unknown>;
       return { question: s(x.question, 600), kind: KINDS.includes(x.kind as string) ? (x.kind as string) : "behavioral", answer: s(x.answer, 2000) };

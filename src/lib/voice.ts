@@ -31,7 +31,7 @@ export function stopSpeaking() {
 }
 
 /** Reads text aloud; resolves when done. Returns how many characters went to ElevenLabs (0 if none). */
-export async function speak(text: string, opts: { lang: "en" | "id"; gender: "male" | "female"; eleven: { session: string } | null }): Promise<number> {
+export async function speak(text: string, opts: { lang: "en" | "id"; gender: "male" | "female"; voice?: string; eleven: { session: string } | null }): Promise<number> {
   stopSpeaking();
   if (!text.trim()) return 0;
   if (opts.eleven) {
@@ -39,7 +39,7 @@ export async function speak(text: string, opts: { lang: "en" | "id"; gender: "ma
       const res = await fetch("/api/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, voice: opts.gender, session: opts.eleven.session, lang: opts.lang }),
+        body: JSON.stringify({ text, voice: opts.voice ?? opts.gender, session: opts.eleven.session, lang: opts.lang }),
       });
       if (res.ok) {
         const url = URL.createObjectURL(await res.blob());
