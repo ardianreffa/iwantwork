@@ -1250,19 +1250,19 @@ mark.honesty {
   padding-bottom: 200px;
 }
 
-/* ---------- Story page on black ---------- */
-.app-root:has(.story-page) {
+/* ---------- Work pages (Story, Edit, Design, Jobs) on black ---------- */
+/* The light panel, cards, forms, the CV paper and the PDF preview stay light and high contrast. */
+.app-root:has(main.page) {
   background: #000;
 }
-.app-root:has(.story-page) .mini-footer,
-.app-root:has(.landing) .mini-footer {
-  color: #6b6f78;
+.app-root:has(main.page) .mini-footer {
+  color: #8b8f98;
 }
-.app-root:has(.story-page) .mini-footer a,
-.app-root:has(.story-page) .mini-footer button {
-  color: #a5a8b0;
+.app-root:has(main.page) .mini-footer a,
+.app-root:has(main.page) .mini-footer button:not(.on) {
+  color: #c9ccd3;
 }
-.story-page {
+main.page {
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 
@@ -1436,4 +1436,15 @@ mark.honesty {
   border-radius: 6px;
   padding: 4px 8px;
   width: fit-content;
+}
+body:has(main.page),
+body:has(.landing) {
+  background: #000;
+}
+.app-root {
+  min-height: 100vh;
+}
+.lang-switch > span {
+  display: inline-flex;
+  align-items: center;
 }
