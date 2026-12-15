@@ -146,17 +146,18 @@ function SiteFooter({ compact }: { compact: boolean }) {
     </nav>
   );
   if (compact) {
+    // Work pages: one small line, no logo, nothing that looks like the header.
     return (
-      <footer className="site-footer compact">
-        <div className="footer-inner row gap-24 wrap">
-          <span className="brand">
-            <Logo />
-          </span>
-          <span className="footer-note">{t("footer.built")}</span>
-          <span className="grow" />
-          {links}
-          <span className="footer-note">© {year}</span>
-        </div>
+      <footer className="mini-footer">
+        <Link href="/#privasi">{t("nav.privacy")}</Link>
+        <span aria-hidden>·</span>
+        <button type="button" onClick={() => setLang(lang === "id" ? "en" : "id")} aria-label="Ganti bahasa / Switch language">
+          {lang === "id" ? "English" : "Bahasa Indonesia"}
+        </button>
+        <span aria-hidden>·</span>
+        <span>{t("footer.built")}</span>
+        <span aria-hidden>·</span>
+        <span>© {year}</span>
       </footer>
     );
   }

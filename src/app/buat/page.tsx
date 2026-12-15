@@ -4,7 +4,7 @@ import "@openuidev/react-ui/styles/index.css";
 
 import { Renderer } from "@openuidev/react-lang";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { IwwTheme } from "@/components/genui/theme";
 import { AppShell } from "@/components/app-shell";
@@ -37,6 +37,18 @@ function Create() {
   const hasCv = useApp((s) => !!s.cv);
   const ai = useAiScreen(savedProgram);
   const [showSent, setShowSent] = useState(false);
+  // The "Save to CV" bar floats at the bottom only while the draft is on screen, so it never
+  // covers "Draft again" / "See what is sent" near the top of the page.
+  const areaRef = useRef<HTMLElement>(null);
+  const [areaOnScreen, setAreaOnScreen] = useState(false);
+  const hasArea = !!(ai.program || ai.streaming || ai.error);
+  useEffect(() => {
+    const el = areaRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setAreaOnScreen(e.isIntersecting), { rootMargin: "0px 0px -35% 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasArea]);
 
   const sentText = useMemo(() => redact(story, profile), [story, profile]);
   const canGenerate = profile.fullName.trim().length >= 2 && story.trim().length >= 40 && !ai.streaming;
@@ -51,7 +63,7 @@ function Create() {
   const shown = restore(ai.program, profile, true);
 
   return (
-    <main className="page page-narrow has-bottom-bar">
+    <main className="page page-narrow has-bottom-bar story-page">
       <h1 className="h1" style={{ fontSize: 36 }}>
         {t("create.title")}
       </h1>
@@ -118,8 +130,8 @@ function Create() {
         )}
       </section>
 
-      {(ai.program || ai.streaming || ai.error) && (
-        <section className="ai-area" style={{ marginTop: 24 }}>
+      {hasArea && (
+        <section className="ai-area" style={{ marginTop: 24 }} ref={areaRef}>
           {ai.error && <div className="notice notice-danger">{readableError(ai.error)}</div>}
           {ai.streaming && !ai.error && !hasRoot(ai.program) && <PreparingIndicator />}
           <IwwTheme>
@@ -130,6 +142,7 @@ function Create() {
 
       {ai.program && !ai.streaming && !ai.error && (
         <ConfirmBar
+          visible={areaOnScreen}
           hasCv={hasCv}
           onSaved={() => router.push("/cv")}
           story={story}
@@ -215,6 +228,7 @@ function buildCvFromDraft(
 
 function ConfirmBar(props: {
   hasCv: boolean;
+  visible: boolean;
   story: string;
   profile: Profile;
   onSaved: () => void;
@@ -239,7 +253,7 @@ function ConfirmBar(props: {
   }
 
   return (
-    <div className="bottom-bar row gap-16">
+    <div className={`bottom-bar row gap-16 ${props.visible ? "" : "bar-hidden"}`} data-testid="confirm-bar" aria-hidden={!props.visible}>
       <div className="grow">
         <div className="h3">{props.labels.title}</div>
         <div className="small muted" data-testid="confirm-summary">

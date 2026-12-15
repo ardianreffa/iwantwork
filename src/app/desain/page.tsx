@@ -128,7 +128,11 @@ function Design() {
       <div className="split-design">
         <div className="stack gap-24">
           <div>
-            <div className="mono-label">{t("step.design").toLowerCase()}</div>
+            <Link href="/cv" className="back-link" data-testid="back-to-edit" style={{ marginBottom: 16 }}>
+              ← {t("design.back")}
+            </Link>
+            <br />
+            <div className="mono-label" style={{ marginTop: 14 }}>{t("step.design").toLowerCase()}</div>
             <h1 className="h1" style={{ fontSize: 40, margin: "14px 0 8px" }}>
               {t("design.title")}
             </h1>
@@ -223,6 +227,9 @@ function Design() {
           <PdfPreview doc={doc} loadingLabel={t("design.previewLoading")} />
         </div>
       </div>
+      <Link href="/cv" className="btn btn-ghost floating-back" data-testid="back-to-edit-floating">
+        ← {t("design.back")}
+      </Link>
     </main>
   );
 }
