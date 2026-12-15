@@ -17,8 +17,12 @@ const found = {};
 try {
   await page.goto(BASE + "/", { waitUntil: "networkidle0" });
   await page.evaluate((s) => localStorage.setItem("iwantwork-data", JSON.stringify(s)), seedState({ lang: "en", cv: enCv, profile: { fullName: "Rina Wijaya", email: "rina@example.com", phone: "0812 3456 7890", city: "Bandung", address: "", birthDate: "", photo: "" }, userTexts: [], storyDraft: "", template: "classic" }));
-  for (const path of ["/", "/story", "/edit", "/design", "/jobs"]) {
-    await page.goto(BASE + path, { waitUntil: "networkidle0" }); await sleep(1500);
+  for (const path of ["/", "/story", "/edit", "/design", "/jobs", "/today", "/jobs#ask"]) {
+    await page.goto(BASE + path.replace("#ask", ""), { waitUntil: "networkidle0" }); await sleep(1500);
+    if (path === "/today") await page.waitForFunction(() => document.querySelector('[data-testid="chain-screen"]')?.dataset.streaming === "0", { timeout: 90000, polling: 500 }).catch(() => {});
+    if (path.endsWith("#ask")) {
+      for (let i = 0; i < 10 && !(await page.$('[data-testid="ask-panel"]')); i++) { await page.evaluate(() => document.querySelector('[data-testid="ask-open"]')?.click()); await sleep(800); }
+    }
     const text = await page.evaluate(() => document.querySelector(".app-root").innerText);
     const hits = WORDS.filter((w) => new RegExp(`(^|[^\\p{L}])${w}([^\\p{L}]|$)`, "u").test(text));
     if (hits.length) found[path] = hits;

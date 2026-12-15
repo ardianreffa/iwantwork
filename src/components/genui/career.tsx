@@ -315,7 +315,9 @@ lampirkan melampirkan terlampir lampiran attached attach attachment dokumen docu
 siap ready hubungi menghubungi contact reach waktu time mana where which besar great would like love senang glad
 berkontribusi kontribusi contribute bergabung join joining menyampaikan submit mengirimkan send sent semoga
 informasi information info lebih lanjut further detail details berikut following below tersebut that terbiasa
-used accustomed menarik excited excellent sebelumnya previously`;
+used accustomed menarik excited excellent sebelumnya previously writing write express have having has had
+eager keen bring background how fully consideration additionally furthermore moreover believe confident would could
+will can may ingin berminat seleksi tahap selanjutnya next step steps`;
 
 function PackField({ name, text, sources, rows, id }: { name: string; text: string; sources: string[]; rows: number; id: string }) {
   const L = useL();
