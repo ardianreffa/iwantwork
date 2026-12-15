@@ -721,10 +721,13 @@ mark.honesty {
   position: relative;
   overflow: hidden;
   text-align: center;
-  padding: 136px 32px 170px;
-  background:
-    radial-gradient(95% 70% at 50% -12%, rgba(41, 141, 255, 0.62) 0%, rgba(41, 141, 255, 0.26) 34%, rgba(41, 141, 255, 0.08) 58%, rgba(0, 0, 0, 0) 78%),
-    var(--black);
+  min-height: calc(100vh - 64px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 64px 32px;
+  background: #000;
 }
 .hero .mono-label {
   color: #c9ccd3;
@@ -874,10 +877,6 @@ mark.honesty {
   opacity: 0.09;
   mix-blend-mode: overlay;
   pointer-events: none;
-}
-.hero > * {
-  position: relative;
-  z-index: 1;
 }
 .landing .mono-label {
   color: #c9ccd3;
@@ -1312,4 +1311,115 @@ mark.honesty {
 }
 .footer-links .lang-switch {
   font-size: 14px;
+}
+
+/* ---------- Moving blue light (hero, numbers) ---------- */
+.glow {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.glow span {
+  position: absolute;
+  border-radius: 50%;
+  will-change: transform;
+}
+.glow .g1 {
+  width: 90vw;
+  height: 75vh;
+  left: 5vw;
+  top: -38vh;
+  background: radial-gradient(closest-side, rgba(41, 141, 255, 0.78), rgba(41, 141, 255, 0.28) 55%, rgba(41, 141, 255, 0));
+  animation: glow-a 16s ease-in-out infinite alternate;
+}
+.glow .g2 {
+  width: 60vw;
+  height: 60vh;
+  left: -18vw;
+  top: 18vh;
+  background: radial-gradient(closest-side, rgba(13, 116, 236, 0.5), rgba(13, 116, 236, 0));
+  animation: glow-b 22s ease-in-out infinite alternate;
+}
+.glow .g3 {
+  width: 55vw;
+  height: 55vh;
+  right: -16vw;
+  top: 28vh;
+  background: radial-gradient(closest-side, rgba(140, 196, 255, 0.32), rgba(140, 196, 255, 0));
+  animation: glow-c 28s ease-in-out infinite alternate;
+}
+.glow .gf {
+  width: 46vw;
+  height: 46vw;
+  left: calc(var(--mx, 50%) - 23vw);
+  top: calc(var(--my, 40%) - 23vw);
+  background: radial-gradient(closest-side, rgba(41, 141, 255, 0.22), rgba(41, 141, 255, 0));
+  transition:
+    left 1.6s var(--ease),
+    top 1.6s var(--ease);
+}
+@keyframes glow-a {
+  from {
+    transform: translate(-6vw, 0) scale(1);
+  }
+  to {
+    transform: translate(6vw, 6vh) scale(1.12);
+  }
+}
+@keyframes glow-b {
+  from {
+    transform: translate(0, 0) scale(0.95);
+  }
+  to {
+    transform: translate(14vw, -8vh) scale(1.15);
+  }
+}
+@keyframes glow-c {
+  from {
+    transform: translate(0, 0) scale(1.05);
+  }
+  to {
+    transform: translate(-16vw, -10vh) scale(0.9);
+  }
+}
+.stats-band .glow .g1 {
+  top: -30%;
+  opacity: 0.8;
+}
+.stats-inner,
+.hero > *:not(.glow) {
+  position: relative;
+  z-index: 1;
+}
+/* numbers as light cards, like the step views */
+.stat {
+  position: relative;
+  overflow: hidden;
+  background: var(--panel) !important;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 28px !important;
+  padding: 32px 28px 28px !important;
+  min-height: 240px !important;
+}
+.stat::before {
+  content: "";
+  position: absolute;
+  inset: 45% -25% -45% -25%;
+  background: radial-gradient(closest-side, rgba(41, 141, 255, 0.24), rgba(41, 141, 255, 0));
+  pointer-events: none;
+}
+.stat > * {
+  position: relative;
+}
+.stat-num {
+  color: var(--ink);
+}
+.stat-num span {
+  color: var(--accent);
+}
+.stat-label {
+  color: var(--ink-2) !important;
 }

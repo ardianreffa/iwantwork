@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { AppShell, Toast } from "@/components/app-shell";
 import { BackupPanel } from "@/components/backup-panel";
+import { Glow } from "@/components/glow";
 import { Reveal } from "@/components/reveal";
 import { useT } from "@/lib/i18n";
 import { useApp, wipeAllData } from "@/lib/store";
@@ -61,6 +62,7 @@ function Landing() {
   return (
     <main className="landing">
       <section className="hero">
+        <Glow follow />
         <div className="mono-label">{t("landing.kicker")}</div>
         <h1 className="hero-title">
           <span>{t("landing.titleA")}</span>
@@ -97,7 +99,7 @@ function Landing() {
       <StepScreen n={2} title={t("landing.f2a")} sub={t("landing.f2b")} text={t("landing.f2c")} flip>
         <MiniTemplates />
       </StepScreen>
-      <StepScreen n={3} title={t("landing.f3a")} sub={t("landing.f3b")} text={t("landing.f3c")} tone="blue">
+      <StepScreen n={3} title={t("landing.f3a")} sub={t("landing.f3b")} text={t("landing.f3c")}>
         <MiniJob />
       </StepScreen>
       <StepScreen n={4} title={t("landing.f4a")} sub={t("landing.f4b")} text={t("landing.f4c")} soon={t("landing.soon")} flip>
@@ -105,6 +107,7 @@ function Landing() {
       </StepScreen>
 
       <section className="stats-band" aria-label={t("landing.statsKicker")}>
+        <Glow />
         <div className="stats-inner">
           <div className="mono-label">{t("landing.statsKicker")}</div>
           <div className="stats-grid">
@@ -116,7 +119,10 @@ function Landing() {
             ].map(([n, label], i) => (
               <Reveal key={n} delay={i * 80}>
                 <div className="stat">
-                  <div className="stat-num">{n}</div>
+                  <div className="stat-num">
+                    {n.replace("%", "")}
+                    {n.endsWith("%") && <span>%</span>}
+                  </div>
                   <div className="stat-label">{label}</div>
                 </div>
               </Reveal>
