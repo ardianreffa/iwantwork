@@ -908,6 +908,8 @@ mark.honesty {
 }
 .steps-intro {
   padding: 140px 32px 40px;
+  /* grid counted from the bottom edge, so it meets the next section's grid with no double line */
+  background-position: center bottom;
 }
 /* bigger heading, ~2 grid squares above the "01"; line-height leaves room for y/p/g tails */
 .steps-intro .big-h {

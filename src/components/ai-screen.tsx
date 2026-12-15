@@ -152,7 +152,7 @@ export function BuiltWith({ program, streaming, meta, errors }: { program: strin
         <div className="built-panel">
           <dl className="built-facts">
             <dt>{L("model", "model")}</dt>
-            <dd data-built="model">{meta?.model || (streaming ? "…" : L("not recorded (made earlier)", "tidak tercatat (dibuat sebelumnya)"))}</dd>
+            <dd data-built="model">{meta?.model ? `${meta.model}${meta.provider === "nebius" ? " · Nebius Token Factory" : meta.provider === "openui" ? " · OpenUI Gateway" : ""}` : (streaming ? "…" : L("not recorded (made earlier)", "tidak tercatat (dibuat sebelumnya)"))}</dd>
             <dt>{L("source", "sumber")}</dt>
             <dd data-built="source">
               {meta?.fromCache

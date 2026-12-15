@@ -3,7 +3,15 @@
  *
  * Set AI_PROVIDER in .env.local:
  *   AI_PROVIDER=openui   (default) → OpenUI Gateway, free models, streaming error-correction
- *   AI_PROVIDER=nebius             → Nebius (OpenAI-compatible API), using NEBIUS_API_KEY
+ *   AI_PROVIDER=nebius             → Nebius only (OpenAI-compatible API), using NEBIUS_API_KEY
+ *
+ * With both keys, AI_PRIMARY chooses which one is tried first (the other is the reserve):
+ *   AI_PRIMARY=openui (default)    → free Gateway models first, Nebius only when all are refused
+ *                                     (good for local work: costs nothing until the free quota is used)
+ *   AI_PRIMARY=nebius              → Nebius first, free Gateway models as reserve
+ *                                     (good for the online version: judges never meet the free quota)
+ * NEBIUS_MODEL defaults to deepseek-ai/DeepSeek-V4.1-Flash-1017 (the buildathon cookbook's default,
+ * chosen again by scripts/bench-nebius.ts).
  *
  * Server-only: never import this file from a "use client" component.
  */
@@ -48,18 +56,28 @@ export function getAICandidates(): AICandidate[] {
   if (getProviderName() === "nebius") return [getAI()];
   const first = process.env.OPENUI_MODEL || DEFAULT_MODEL;
   const list = (process.env.OPENUI_FALLBACK_MODELS?.split(",").map((s) => s.trim()).filter(Boolean) ?? FREE_MODELS).filter((m) => m !== first);
-  const out: AICandidate[] = [first, ...list].map((m) => getAI(m));
-  if (process.env.NEBIUS_API_KEY) out.push(nebiusAI());
-  return out;
+  const free: AICandidate[] = process.env.THESYS_API_KEY ? [first, ...list].map((m) => getAI(m)) : [];
+  if (!process.env.NEBIUS_API_KEY) return free;
+  return process.env.AI_PRIMARY === "nebius" ? [nebiusAI(), ...free] : [...free, nebiusAI()];
 }
 
 function nebiusAI(): AICandidate {
   const nebius = createOpenAI({
     apiKey: need("NEBIUS_API_KEY"),
-    // From Nebius' docs (docs.tokenfactory.nebius.com): an OpenAI-compatible API at /v1.
+    // From Nebius' docs (docs.tokenfactory.nebius.com) and the buildathon cookbook: an
+    // OpenAI-compatible API at /v1. The global address also serves the regional models (GLM-5.4…).
     baseURL: process.env.NEBIUS_BASE_URL || "https://api.tokenfactory.nebius.com/v1",
+    // As in the cookbook: answer directly, without hidden reasoning (faster, fewer tokens).
+    fetch: async (url, init) => {
+      if (typeof init?.body === "string" && process.env.NEBIUS_REASONING !== "default") {
+        const body = JSON.parse(init.body);
+        body.reasoning_effort ??= "none";
+        init = { ...init, body: JSON.stringify(body) };
+      }
+      return fetch(url, init);
+    },
   });
-  const modelId = process.env.NEBIUS_MODEL || "meta-llama/Meta-Llama-3.1-70B-Instruct";
+  const modelId = process.env.NEBIUS_MODEL || "deepseek-ai/DeepSeek-V4.1-Flash-1017";
   return {
     provider: "nebius",
     modelId,

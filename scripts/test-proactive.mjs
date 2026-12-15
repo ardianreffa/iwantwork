@@ -40,9 +40,12 @@ async function panel(id, timeout = 120000) {
   }, sel);
 }
 
+let p;
+const ONLY = process.env.ONLY; // "a1": only the Story part (2 AI calls)
 try {
   await page.setViewport({ width: 1440, height: 1000 });
   await seedUser(page, "saved-jobs");
+  if (ONLY !== "a1") {
 
   /* ---------------- A2: Edit → CV check ---------------- */
   // watch for the streaming skeleton + label (A6)
@@ -53,7 +56,7 @@ try {
     }).observe(document, { subtree: true, childList: true, characterData: true });
   });
   await page.goto(`${BASE}/edit`, { waitUntil: "networkidle0" });
-  let p = await panel("edit-check");
+  p = await panel("edit-check");
   check("A2 CV check built on open", /CvCheck/.test(p.components), p.components);
   check("A6 label 'Built by AI for you · N components'", /Built by AI for you · \d+ components/.test(p.label), p.label);
   check("A6 skeleton with 'Building your screen…' while streaming", await page.evaluate(() => window.__sawBuilding));
@@ -135,10 +138,11 @@ try {
   p = await panel("jobs-retry");
   check("A4 few results → 'Try these searches'", /SearchIdeas/.test(p.components), p.components);
   await page.screenshot({ path: `${out}/a4-jobs-retry.png` });
+  const ideaLoc = await page.$eval('[data-idea="0"]', (e) => (e.innerText.split("—")[1] ?? "").split("·")[0].split(",").slice(1).join(",").trim());
   await page.click('[data-run-idea="0"]');
   await sleep(1500);
   const loc = await page.$eval("#job-loc", (i) => i.value);
-  check("A4 an idea's button runs that search", n.jobsApi > jobsBefore + 1 && loc === "", `job searches +${n.jobsApi - jobsBefore}, location now "${loc}"`);
+  check("A4 an idea's button runs that search", n.jobsApi > jobsBefore + 1 && loc.toLowerCase() === ideaLoc.toLowerCase(), `job searches +${n.jobsApi - jobsBefore}, location "${loc}" (idea: "${ideaLoc}")`);
 
   /* ---------------- A5: Interview prep brief ---------------- */
   await page.goto(`${BASE}/interview?new=1&job=${JOBS[0].id}`, { waitUntil: "networkidle0" });
@@ -149,6 +153,7 @@ try {
   await sleep(1500);
   check("A5 'Start interview' starts the practice", !(await page.$('[data-testid="interview-setup"]')));
 
+  }
   /* ---------------- A1: Story → generative form ---------------- */
   await page.goto(`${BASE}/story`, { waitUntil: "networkidle0" });
   await page.evaluate(() => [...document.querySelectorAll("button.btn-accent")].find((b) => !b.disabled)?.click());
@@ -156,13 +161,24 @@ try {
   check("A1 form after the draft", /MissingInfoForm/.test(p.components), p.components);
   const oldNotice = await page.evaluate(() => /Missing information|Info yang masih kurang/.test(document.querySelector('[data-testid="cv-draft"]')?.innerText ?? ""));
   check("A1 old 'missing info' notice replaced", !oldNotice);
+  const blanks = (t) => (JSON.stringify(t).match(/\[[^\]"]+\]/g) || []).length;
+  const before1 = await page.evaluate(() => JSON.parse(localStorage.getItem("iwantwork-draft")).state.data);
   const inputs = await page.$$('[data-testid="screen-story-missing"] [data-field] input');
-  await inputs[0].type("35");
-  await page.click('[data-testid="fill-cv"]');
-  await sleep(400);
+  const fieldInfo = await page.$$eval('[data-testid="screen-story-missing"] [data-field]', (els) => els.map((e) => `${e.dataset.field}: ${e.querySelector("label")?.innerText}`));
+  console.log("   form fields:", fieldInfo.join(" | "));
+  if (inputs.length) {
+    const type = await page.evaluate((el) => el.type, inputs[0]);
+    await inputs[0].type(type === "month" ? "2023-02" : "35");
+    await page.click('[data-testid="fill-cv"]');
+    await sleep(400);
+  }
   const draft = await page.evaluate(() => JSON.parse(localStorage.getItem("iwantwork-draft")).state.data);
   const dtext = JSON.stringify(draft);
-  check("A1 'Fill my CV' fills the draft; empty fields stay [blanks]", /35 customers/.test(dtext) && /\[periode\]/.test(dtext), (dtext.match(/\[[^\]]+\]/g) || []).join(" "));
+  check(
+    "A1 'Fill my CV' fills one blank; the empty fields stay [blanks]",
+    inputs.length > 0 && blanks(draft) === blanks(before1) - 1 && (inputs.length < 2 || blanks(draft) > 0) && /35|2023/.test(dtext),
+    `blanks ${blanks(before1)} → ${blanks(draft)}: ${(dtext.match(/\[[^\]"]+\]/g) || []).join(" ")}`,
+  );
   const later = await page.evaluate(() => /also missing/.test(document.querySelector('[data-testid="screen-story-missing"]').innerText));
   check("A1 gaps without a blank listed separately", later);
   await page.screenshot({ path: `${out}/a1-story.png`, fullPage: true });

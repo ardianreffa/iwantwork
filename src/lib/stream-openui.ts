@@ -77,6 +77,11 @@ export function streamOpenUI(candidates: AICandidate[], prompt: string, signal: 
               send(event("TOOL", { name: part.toolName, input: part.input, results: Array.isArray(out?.jobs) ? out.jobs.length : null }));
               if (Array.isArray(out?.forBrowser)) send(event("JOBS", out.forBrowser));
             }
+            if (part.type === "finish") {
+              const u = part.totalUsage;
+              // token counts only (no content), for cost estimates in the server log
+              console.log(`[ai] ${c.modelId} tokens in=${u.inputTokens ?? "?"} cached=${u.inputTokenDetails?.cacheReadTokens ?? 0} out=${u.outputTokens ?? "?"}`);
+            }
             if (part.type === "tool-error") send(event("TOOL", { name: part.toolName, input: part.input, error: String(part.error) }));
           }
           controller.close();

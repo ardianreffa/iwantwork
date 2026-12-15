@@ -19,6 +19,8 @@ export type ScreenMeta = {
   tools: ToolEvent[];
   /** Models that were refused before this one answered (limits), with their own messages. */
   tried?: { model: string; error: string }[];
+  /** openui (Gateway) or nebius. */
+  provider?: string;
   /** Shown again from this browser's cache: no AI call. */
   fromCache?: boolean;
   cachedAt?: string;
@@ -191,8 +193,9 @@ export function useAiScreen(initialProgram = "", initialMeta: ScreenMeta | null 
         for (const e of events.slice(seenEvents)) {
           if (e.kind === "TOOL") m.tools = [...m.tools, e.data as ToolEvent];
           if (e.kind === "MODEL") {
-            const d = e.data as { model?: string; tried?: ScreenMeta["tried"] };
+            const d = e.data as { model?: string; provider?: string; tried?: ScreenMeta["tried"] };
             m.model = d.model ?? m.model;
+            m.provider = d.provider;
             if (d.tried?.length) m.tried = d.tried;
           }
           if (e.kind === "JOBS" && Array.isArray(e.data)) jobsRef.current?.(e.data as Job[]);
