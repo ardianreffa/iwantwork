@@ -67,7 +67,7 @@ try {
     await page.goto(`${BASE}/interview?job=${job.id}`, { waitUntil: "networkidle0" });
     await page.waitForSelector('[data-testid="iv-setup"], [data-testid="interview-setup"]');
     await page.click(`[data-testid="iv-lang-${lang}"]`);
-    await page.click(`[data-interviewer="${lang === "en" ? "raka" : "laras"}"]`);
+    await page.click(`[data-interviewer="${lang === "en" ? "male" : "female"}"]`);
     await page.click('[data-testid="iv-read-aloud"]'); // no speech in the test
     console.log(`\n=== ${lang.toUpperCase()} session — job: ${await page.$eval('[data-testid="iv-job"]', (s) => s.selectedOptions[0].textContent)}`);
     await page.click('[data-testid="iv-start"]');

@@ -5,13 +5,17 @@ import { persist } from "zustand/middleware";
 
 import type { ScreenMeta } from "./use-ai-screen";
 
-export type InterviewerId = "raka" | "laras";
+/** By voice, so the names can follow the chosen ElevenLabs voices. Old sessions ("raka"/"laras") are migrated. */
+export type InterviewerId = "male" | "female";
 export type QuestionKind = "behavioral" | "technical" | "motivation" | "followup" | "case";
 
-/** Two FICTIONAL interviewers. Their faces are drawn by us (src/components/interviewer-avatar.tsx). */
+/**
+ * Two FICTIONAL interviewers. Their faces are drawn by us (src/components/interviewer-avatar.tsx).
+ * Each name is the name of its voice (ElevenLabs), and works in English and Indonesian.
+ */
 export const INTERVIEWERS: Record<InterviewerId, { name: string; gender: "male" | "female"; role: { en: string; id: string } }> = {
-  raka: { name: "Raka", gender: "male", role: { en: "Hiring manager", id: "Manajer perekrutan" } },
-  laras: { name: "Laras", gender: "female", role: { en: "HR recruiter", id: "Rekruter HR" } },
+  male: { name: "Raka", gender: "male", role: { en: "Hiring manager", id: "Manajer perekrutan" } },
+  female: { name: "Bella", gender: "female", role: { en: "HR recruiter", id: "Rekruter HR" } },
 };
 
 export type Turn = {
@@ -67,7 +71,16 @@ export const useInterviews = create<State>()(
       update: (id, fn) => set((st) => ({ sessions: st.sessions.map((s) => (s.id === id ? fn(s) : s)) })),
       remove: (id) => set((st) => ({ sessions: st.sessions.filter((s) => s.id !== id) })),
     }),
-    { name: "iwantwork-interviews", version: 1 },
+    {
+      name: "iwantwork-interviews",
+      version: 2,
+      // v1 named the interviewers raka/laras; they are now male/female (names follow the voices).
+      migrate: (state, version) => {
+        const s = (state ?? { sessions: [] }) as { sessions?: { interviewer?: string }[] };
+        if (version < 2) for (const x of s.sessions ?? []) x.interviewer = x.interviewer === "raka" ? "male" : "female";
+        return s as State;
+      },
+    },
   ),
 );
 

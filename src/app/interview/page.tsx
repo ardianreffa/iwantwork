@@ -79,7 +79,7 @@ function Setup({ jobParam, onStart, onOpen }: { jobParam: string | null; onStart
   const [cvId, setCvId] = useState<string>(forJob?.id ?? "base");
   const [lang, setLang] = useState<"en" | "id">(appLang);
   const [minutes, setMinutes] = useState<5 | 10>(5);
-  const [interviewer, setInterviewer] = useState<InterviewerId>("laras");
+  const [interviewer, setInterviewer] = useState<InterviewerId>("female");
   const [input, setInput] = useState<"voice" | "type">("type");
   const [readAloud, setReadAloud] = useState(true);
   const [eleven, setEleven] = useState<{ available: boolean; perSession: number }>({ available: false, perSession: 0 });
@@ -368,7 +368,7 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
   const started = useRef(false);
   const finishing = useRef(false);
   const lang = session?.lang ?? "en";
-  const who = session ? INTERVIEWERS[session.interviewer] : INTERVIEWERS.laras;
+  const who = session ? INTERVIEWERS[session.interviewer] ?? INTERVIEWERS.female : INTERVIEWERS.female;
   const dictation = useDictation(lang, (t) => setAnswer((a) => `${a}${a && !a.endsWith(" ") ? " " : ""}${t}`));
 
   const cvId = session?.cvId ?? "base";
