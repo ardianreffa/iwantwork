@@ -1306,6 +1306,15 @@ main.page {
 .floating-back {
   background: #fff;
 }
+/* Design: the next step, bottom right (Back to edit is bottom left) */
+.floating-next {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 26;
+  max-width: calc(50vw - 40px);
+  box-shadow: 0 14px 40px rgba(41, 141, 255, 0.35);
+}
 
 /* ---------- EN / ID switch ---------- */
 .lang-switch {

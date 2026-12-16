@@ -296,6 +296,9 @@ function Design() {
       <Link href="/edit" className="btn btn-ghost floating-back" data-testid="back-to-edit-floating">
         ← {t("design.back")}
       </Link>
+      <Link href="/jobs" className="btn btn-primary floating-next" data-testid="to-jobs">
+        {t("design.toJobs")}
+      </Link>
     </main>
   );
 }
