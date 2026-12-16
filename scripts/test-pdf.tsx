@@ -178,7 +178,8 @@ async function check(template: string, format: "id" | "intl", accent: string, fx
     });
   }
   const flat = text.replace(/\s+/g, " ");
-  const missing = fx.must.filter((m) => !flat.includes(m));
+  // the Professional template prints the name in capitals
+  const missing = fx.must.filter((m) => !flat.includes(m) && !flat.includes(m.toUpperCase()));
   const hyphenated = (flat.match(/\b\p{L}{2,}- \p{L}{2,}/gu) ?? []).filter((h) => !/^(Jan|Mar)/.test(h));
   const personal = fx.personal.filter((m) => flat.includes(m));
   const okPersonal = format === "id" ? personal.length === fx.personal.length : personal.length === 0;
@@ -186,7 +187,7 @@ async function check(template: string, format: "id" | "intl", accent: string, fx
   const okPages = fx.name === "long" ? pdf.numPages <= 3 : pdf.numPages === 1;
   const width = (await pdf.getPage(1)).view[2];
   const okSize = Math.abs(width - PAGE_W) < 1;
-  const at = fx.order.map((w) => text.indexOf(w));
+  const at = fx.order.map((w) => (text.indexOf(w) >= 0 ? text.indexOf(w) : text.indexOf(w.toUpperCase())));
   const okOrder = !ATS_IDS.includes(template) || at.every((v, i) => v >= 0 && (i === 0 || v > at[i - 1]));
   const ok = okSize && okOrder && missing.length === 0 && okPersonal && okPhoto && hyphenated.length === 0 && ligatures.size === 0 && stacked.length === 0 && okPages && emptyPages.length === 0;
   if (!ok) failures++;

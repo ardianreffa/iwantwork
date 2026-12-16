@@ -18,11 +18,12 @@ import { type Cv, displayPhone, type Extra, type Profile, type SectionKey } from
 import type { CvFormat, TemplateId } from "@/lib/store";
 
 import { type CvCustom, DENSITY, type FontPairId, type PaperId, SIZE_DELTA } from "@/lib/cv-style";
-import { filledLinks, hrefOf, shortUrl } from "@/lib/links";
+import { filledLinks, hrefOf, shortUrl, LINK_LABELS } from "@/lib/links";
 
 import { ARIMO, CARLITO, DISPLAY_PDF, SANS, SERIF, TINOS } from "./fonts";
 
-export type CvLabels = Record<SectionKey | "contact" | "birthDate", string>;
+/** Section names, plus the contact labels the Professional template prints ("Phone:", "Email:"…). */
+export type CvLabels = Record<SectionKey | "contact" | "birthDate", string> & Partial<Record<"phone" | "email" | "address", string>>;
 
 export type CvDocumentProps = {
   cv: Cv;
@@ -221,6 +222,8 @@ type Look = {
   stacked?: boolean;
   /** Skills one per line instead of "a · b · c". */
   skillList?: boolean;
+  /** Dates in a narrow left column (pt), title / organisation / bullets on the right. */
+  dateCol?: number;
   indent?: number;
   gap: number;
   entryGap?: number;
@@ -237,6 +240,20 @@ function Entry({ e, look }: { e: EntryData; look: Look }) {
   const meta = look.meta ?? look.size - 1;
   const lh = look.lh ?? 1.35;
   const when = dates(e.period);
+  if (look.dateCol) {
+    return (
+      <View style={{ marginBottom: look.entryGap ?? look.gap / 2, flexDirection: "row", alignItems: "flex-start" }}>
+        <Text style={{ width: look.dateCol, paddingRight: 8, fontSize: meta, fontFamily: font, color, lineHeight: 1.3 }}>{when}</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: title, fontFamily: look.titleFont ?? font, fontWeight: 700, color, lineHeight: 1.3 }}>{e.title}</Text>
+          {e.sub || e.place ? <Text style={{ fontSize: look.size, fontFamily: font, color: muted, lineHeight: 1.3, marginTop: 1 }}>{[e.sub, e.place].filter(Boolean).join(", ")}</Text> : null}
+          {e.items.map((b, i) => (
+            <BulletRow key={i} text={b} size={look.size} font={font} color={color} lh={lh} />
+          ))}
+        </View>
+      </View>
+    );
+  }
   return (
     <View style={{ marginBottom: look.entryGap ?? look.gap / 2 }}>
       {look.stacked ? (
@@ -424,6 +441,69 @@ function AtsPage(props: CvDocumentProps & { s: AtsStyle }) {
         </View>
         {wantsPhoto(props) ? <Photo src={profile.photo} w={62} h={78} style={{ marginLeft: 14 }} /> : null}
       </View>
+      {cv.order.map((k) => (
+        <SectionBody key={k} cv={cv} k={k} labels={labels} heading={heading} look={look} />
+      ))}
+    </Page>
+  );
+}
+
+/**
+ * Professional (ATS): name in capitals centred, title below, contact line with bold labels
+ * between two thin rules, left-aligned capital headings, dates in a narrow left column.
+ * One reading order from top to bottom.
+ */
+function ProfessionalPage(props: CvDocumentProps) {
+  const { cv, profile, labels } = props;
+  const c = props.custom ?? {};
+  const f = props.fit ?? 1;
+  const dz = SIZE_DELTA[c.size ?? "m"];
+  const dn = DENSITY[c.density ?? "normal"];
+  const atsFont: Partial<Record<FontPairId, string[]>> = { tinos: TINOS, arimo: ARIMO, carlito: CARLITO };
+  const font = (c.font && atsFont[c.font]) || CARLITO;
+  const body = (10.5 + dz) * f;
+  const gap = 14 * dn.gap * f;
+  const lh = 1.3 + dn.lh;
+  const align = c.nameAlign ?? "center";
+  const margin = 2 * CM * Math.min(1, 0.5 + f / 2);
+  // contact: "Phone: …   Email: …   Address: …   LinkedIn: …" (labels bold, plain text for ATS)
+  const place = props.format === "id" ? profile.address || profile.city : profile.city;
+  const idLabels = labels.contact === "Kontak";
+  const pairs: [string, string][] = [
+    [labels.phone ?? "Phone", displayPhone(profile.phone)],
+    [labels.email ?? "Email", profile.email],
+    [labels.address ?? "Address", place],
+    ...filledLinks(profile.links).map((l): [string, string] => [LINK_LABELS[l.kind][idLabels ? 1 : 0].replace(/ \/.*$/, ""), shortUrl(l.url)]),
+  ];
+  if (birthLine(props)) pairs.push([labels.birthDate, profile.birthDate]);
+  const items = pairs.filter(([, v]) => v.trim());
+  const heading = (text: string) => (
+    <Text style={{ fontFamily: font, fontWeight: 700, fontSize: body + 1.5, letterSpacing: 0.4, marginTop: gap, marginBottom: gap * 0.45 }}>{text.toUpperCase()}</Text>
+  );
+  const look: Look = { size: body, title: body + 0.5, meta: body - 0.5, lh, font, gap, entryGap: gap * 0.6, muted: "#4a4a4a", dateCol: 96 * Math.max(0.85, f) };
+  const photo = wantsPhoto(props);
+  return (
+    <Page size={sizeOf(props)} style={pageStyle({ fontFamily: font, fontSize: body, padding: margin })}>
+      <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
+        {photo && align === "center" ? <View style={{ width: 60 }} /> : null}
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontWeight: 700, fontSize: (22 + dz * 1.5) * f, textAlign: align, letterSpacing: 0.6, lineHeight: 1.1 }}>{profile.fullName.toUpperCase()}</Text>
+          {cv.headline ? <Text style={{ fontSize: body + 1.5, textAlign: align, marginTop: 4, color: "#333333" }}>{cv.headline}</Text> : null}
+        </View>
+        {photo ? <Photo src={profile.photo} w={60} h={80} style={{ marginLeft: 0 }} /> : null}
+      </View>
+      {items.length ? (
+        <View style={{ marginTop: 12, paddingVertical: 6, borderTopWidth: 0.6, borderBottomWidth: 0.6, borderColor: "#b5b5b5" }}>
+          <Text style={{ fontSize: body - 1, lineHeight: 1.5, color: "#333333" }}>
+            {items.map(([k, v], i) => (
+              <Fragment key={k}>
+                <Text style={{ fontWeight: 700, color: INK }}>{`${k}: `}</Text>
+                {`${v}${i < items.length - 1 ? "     " : ""}`}
+              </Fragment>
+            ))}
+          </Text>
+        </View>
+      ) : null}
       {cv.order.map((k) => (
         <SectionBody key={k} cv={cv} k={k} labels={labels} heading={heading} look={look} />
       ))}
@@ -807,7 +887,7 @@ function CenterPage(props: CvDocumentProps) {
 export const TEMPLATE_RENDERERS: Record<TemplateId, (p: CvDocumentProps) => React.ReactNode> = {
   classic: (p) => <AtsPage {...p} s={ATS.classic} />,
   modern: (p) => <AtsPage {...p} s={ATS.modern} />,
-  professional: (p) => <AtsPage {...p} s={ATS.professional} />,
+  professional: (p) => <ProfessionalPage {...p} />,
   compact: (p) => <AtsPage {...p} s={ATS.compact} />,
   editorial: (p) => <EditorialPage {...p} />,
   poster: (p) => <PosterPage {...p} />,

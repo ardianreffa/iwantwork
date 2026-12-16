@@ -265,6 +265,9 @@ const id = {
   "edit.addItem": "+ Tambah item",
   "section.contact": "Kontak",
   "section.birthDate": "Tanggal lahir",
+  "section.phone": "Telepon",
+  "section.email": "Email",
+  "section.address": "Alamat",
 
   // design + export
   "design.title": "Pilih desain",
@@ -614,6 +617,9 @@ const en: Record<I18nKey, string> = {
   "edit.addItem": "+ Add item",
   "section.contact": "Contact",
   "section.birthDate": "Date of birth",
+  "section.phone": "Phone",
+  "section.email": "Email",
+  "section.address": "Address",
 
   "design.title": "Choose a design",
   "design.lead": "The preview on the right is exactly the PDF you download.",

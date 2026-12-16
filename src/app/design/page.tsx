@@ -74,6 +74,9 @@ function useCvLabels(): CvLabels {
     activities: t("section.activities"),
     contact: t("section.contact"),
     birthDate: t("section.birthDate"),
+    phone: t("section.phone"),
+    email: t("section.email"),
+    address: t("section.address"),
   };
 }
 
