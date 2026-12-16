@@ -1,6 +1,6 @@
 // Design: the floating "Find jobs that fit your CV →" button (bottom right) goes to /jobs and
 // never overlaps "Back to edit" (bottom left), on large and small laptops, in EN and ID.
-import { launch, BASE, sleep } from "./browser.mjs";
+import { launch, BASE } from "./browser.mjs";
 import { seedUser } from "./ask-helpers.mjs";
 const out = process.argv[2];
 const { page, close } = await launch();

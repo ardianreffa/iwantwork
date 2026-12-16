@@ -16,6 +16,7 @@ import { useJobs, useTailor } from "@/lib/job-store";
 import { redact, restore } from "@/lib/pii";
 import { useApp } from "@/lib/store";
 import { useAiScreen } from "@/lib/use-ai-screen";
+import { closeMedia, openMedia, stopAllMedia, stopMediaOnPageExit } from "@/lib/media";
 import { speak, stopSpeaking, useDictation } from "@/lib/voice";
 
 export default function InterviewPage() {
@@ -39,6 +40,9 @@ function Interview() {
   const L = useL();
   const params = useSearchParams();
   const [phase, setPhase] = useState<Phase>({ kind: "setup" });
+  // leaving the page (also while the camera is still opening) or closing the tab:
+  // camera, microphone and dictation all off
+  useEffect(() => stopMediaOnPageExit(), []);
   const reset = params.get("new");
   // A NextStep "practice another interview" links here again with a new ?new= value.
   useEffect(() => {
@@ -105,21 +109,19 @@ function Setup({ jobParam, onStart, onOpen }: { jobParam: string | null; onStart
       .then((r) => r.json())
       .then((d) => setEleven({ available: !!d.elevenlabs, perSession: d.perSession ?? 0 }))
       .catch(() => {});
-    return () => streamRef.current?.getTracks().forEach((t) => t.stop());
+    return () => closeMedia(streamRef.current);
   }, []);
 
   async function askDevices() {
     setCamera("asking");
-    try {
-      // Microphone permission is asked now too, so dictation does not interrupt later.
-      const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: input === "voice" });
-      s.getAudioTracks().forEach((t) => t.stop());
-      streamRef.current = s;
-      if (videoRef.current) videoRef.current.srcObject = s;
-      setCamera("on");
-    } catch {
-      setCamera("denied");
-    }
+    // Microphone permission is asked now too, so dictation does not interrupt later.
+    const s = await openMedia({ video: true, audio: input === "voice" });
+    if (!s) return setCamera("denied");
+    s.getAudioTracks().forEach((t) => t.stop());
+    closeMedia(streamRef.current);
+    streamRef.current = s;
+    if (videoRef.current) videoRef.current.srcObject = s;
+    setCamera("on");
   }
 
   function start() {
@@ -136,7 +138,8 @@ function Setup({ jobParam, onStart, onOpen }: { jobParam: string | null; onStart
     };
     const id = newId();
     add({ ...settings, id, startedAt: new Date().toISOString(), endedAt: null, turns: [], summary: null, summaryMeta: null, scores: null, ttsChars: 0 });
-    streamRef.current?.getTracks().forEach((t) => t.stop());
+    closeMedia(streamRef.current);
+    streamRef.current = null;
     sessionStorage.setItem("iwantwork-interview-options", JSON.stringify({ input, readAloud, useEleven: useEleven && eleven.available, camera: camera === "on" }));
     onStart(id);
   }
@@ -407,19 +410,26 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
     return () => clearInterval(t);
   }, [stage, viewOnly]);
 
-  // camera mirror (local only)
+  // camera mirror (local only); off as soon as the interview ends
+  const ended = stage === "summary";
   useEffect(() => {
-    if (!options.camera || viewOnly) return;
+    if (!options.camera || viewOnly || ended) return;
     let stream: MediaStream | null = null;
-    navigator.mediaDevices
-      ?.getUserMedia({ video: true })
-      .then((s) => {
-        stream = s;
-        if (videoRef.current) videoRef.current.srcObject = s;
-      })
-      .catch(() => {});
-    return () => stream?.getTracks().forEach((t) => t.stop());
-  }, [options.camera, viewOnly]);
+    let gone = false;
+    const video = videoRef.current;
+    void openMedia({ video: true }).then((s) => {
+      // the interview ended or the page was left while the camera was opening
+      if (gone) return closeMedia(s);
+      stream = s;
+      if (video && s) video.srcObject = s;
+    });
+    return () => {
+      gone = true;
+      closeMedia(stream);
+      if (video) video.srcObject = null;
+    };
+  }, [options.camera, viewOnly, ended]);
+
 
   // The AI question cards say what is being asked; Practice again uses the summary button.
   useEffect(() => {
@@ -455,7 +465,8 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
     async (reason: "time" | "ended") => {
       if (!session || finishing.current) return;
       finishing.current = true;
-      dictation.stop();
+      dictation.cancel();
+      stopAllMedia();
       stopSpeaking();
       // keep an answer that was typed but not sent yet
       let turns = session.turns;

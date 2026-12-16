@@ -8,6 +8,7 @@
  *   so typing is always offered too.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { abortRecognizer, trackRecognizer, untrackRecognizer } from "./media";
 
 const MALE = /\b(male|daniel|alex|fred|aaron|arthur|gordon|rishi|thomas|guy|david|mark|george|ryan|eric|andrew|brian|christopher|roger|reed|rocko|eddy|ardi)\b/i;
 const FEMALE = /\b(female|samantha|karen|moira|tessa|victoria|zira|susan|serena|martha|kate|fiona|damayanti|gadis|aria|jenny|sonia|libby|natasha|flo|shelley|sandy|google bahasa indonesia)\b/i;
@@ -78,6 +79,7 @@ type Recognition = {
   interimResults: boolean;
   start: () => void;
   stop: () => void;
+  abort?: () => void;
   onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
   onend: (() => void) | null;
   onerror: ((e: { error: string }) => void) | null;
@@ -98,7 +100,8 @@ export function useDictation(lang: "en" | "id", onFinal: (text: string) => void)
     const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
     // eslint-disable-next-line react-hooks/set-state-in-effect -- feature check after mount
     setSupported(!!(w.SpeechRecognition || w.webkitSpeechRecognition));
-    return () => rec.current?.stop();
+    // leaving the page: the microphone goes off at once
+    return () => abortRecognizer(rec.current);
   }, []);
 
   const start = useCallback(() => {
@@ -121,14 +124,23 @@ export function useDictation(lang: "en" | "id", onFinal: (text: string) => void)
     r.onend = () => {
       setListening(false);
       setInterim("");
+      untrackRecognizer(r);
     };
     r.onerror = (e) => setError(e.error);
+    abortRecognizer(rec.current);
     rec.current = r;
+    trackRecognizer(r);
     setError(null);
     r.start();
     setListening(true);
   }, [lang]);
 
   const stop = useCallback(() => rec.current?.stop(), []);
-  return { supported, listening, interim, error, start, stop };
+  /** Stop now, without waiting for the last words (end of the interview, leaving the page). */
+  const cancel = useCallback(() => {
+    abortRecognizer(rec.current);
+    setListening(false);
+    setInterim("");
+  }, []);
+  return { supported, listening, interim, error, start, stop, cancel };
 }
