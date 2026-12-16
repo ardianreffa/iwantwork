@@ -46,6 +46,13 @@ export const CvExtra = defineComponent({
   component: () => null,
 });
 
+export const CvSkillGroup = defineComponent({
+  name: "CvSkillGroup",
+  description: "A category of skills inside CvDraft.skillGroups, e.g. name 'Iklan digital' / 'Digital ads', skills ['Meta Ads', 'Google Ads']. Use the same skill names as in skills.",
+  props: z.object({ name: z.string(), skills: z.array(z.string()) }),
+  component: () => null,
+});
+
 export const CvDraft = defineComponent({
   name: "CvDraft",
   description:
@@ -60,6 +67,7 @@ export const CvDraft = defineComponent({
     skills: z.array(z.string()),
     missingInfo: z.array(z.string()),
     extras: z.array(CvExtra.ref).optional(),
+    skillGroups: z.array(CvSkillGroup.ref).optional(),
   }),
   component: ({ props }) => <CvDraftView raw={props as unknown as Record<string, unknown>} />,
 });
@@ -74,6 +82,13 @@ const propsOf = (node: unknown): Obj => {
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const strs = (v: unknown) => (Array.isArray(v) ? v.map(str).filter(Boolean) : []);
 const list = (v: unknown) => (Array.isArray(v) ? v : []);
+
+/** CvSkillGroup list → skill → category name. */
+function catsOf(v: unknown): Record<string, string> | undefined {
+  const out: Record<string, string> = {};
+  for (const g of list(v).map(propsOf)) for (const s of strs(g.skills)) if (str(g.name)) out[s] = str(g.name);
+  return Object.keys(out).length ? out : undefined;
+}
 
 export function normalizeDraft(p: Obj): DraftData {
   return {
@@ -94,6 +109,7 @@ export function normalizeDraft(p: Obj): DraftData {
       .map((e) => ({ degree: str(e.degree), school: str(e.school), period: str(e.period), details: strs(e.details) }))
       .filter((e) => e.degree || e.school),
     skills: [...new Set(strs(p.skills))],
+    skillCats: catsOf(p.skillGroups),
     missing: strs(p.missingInfo),
     extras: list(p.extras)
       .map(propsOf)

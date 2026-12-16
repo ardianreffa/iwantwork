@@ -24,7 +24,7 @@ import {
   ProgressCard,
   StatTile,
 } from "@/components/genui/career";
-import { CvDraft, CvEducation, CvExperience, CvExtra } from "@/components/genui/cv-draft";
+import { CvDraft, CvEducation, CvExperience, CvExtra, CvSkillGroup } from "@/components/genui/cv-draft";
 import { DictationChange, DictationReview } from "@/components/genui/dictation-review";
 import { RewriteOption } from "@/components/genui/rewrite-option";
 import { CaseCard, CaseFact, FollowUpCard, InterviewQuestionCard, InterviewSummary, InterviewTransition } from "@/components/genui/interview";
@@ -67,6 +67,7 @@ export const library = baseLibrary.extend!({
       CvExperience,
       CvEducation,
       CvExtra,
+      CvSkillGroup,
       RewriteOption,
       KeywordSuggestion,
       SkillGapAdvice,

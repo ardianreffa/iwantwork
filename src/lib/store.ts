@@ -188,6 +188,8 @@ export type DraftData = {
   experiences: { role: string; organization: string; period: string; location: string; bullets: string[] }[];
   education: { degree: string; school: string; period: string; details: string[] }[];
   skills: string[];
+  /** Skill → category, when the AI grouped the skills. */
+  skillCats?: Record<string, string>;
   missing: string[];
   extras: { title: string; items: string[] }[];
 };

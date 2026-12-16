@@ -15,7 +15,7 @@ import { Document, Image, Link, Page, Rect, Svg, Text, View } from "@react-pdf/r
 import qrcode from "qrcode-generator";
 import { Fragment } from "react";
 
-import { type Cv, displayPhone, type Extra, type Profile, type SectionKey, splitLanguages } from "@/lib/cv";
+import { type Cv, displayPhone, type Extra, type Profile, type SectionKey, SKILL_GROUP_MIN, skillGroups, splitLanguages } from "@/lib/cv";
 import type { CvFormat, TemplateId } from "@/lib/store";
 
 import { type CvCustom, DENSITY, type FontPairId, type PaperId, SIZE_DELTA } from "@/lib/cv-style";
@@ -24,7 +24,7 @@ import { filledLinks, hrefOf, shortUrl, LINK_LABELS } from "@/lib/links";
 import { ARIMO, CARLITO, DISPLAY_PDF, SANS, SERIF, TINOS } from "./fonts";
 
 /** Section names, plus the contact labels the Professional template prints ("Phone:", "Email:"…). */
-export type CvLabels = Record<SectionKey | "contact" | "birthDate", string> & Partial<Record<"phone" | "email" | "address", string>>;
+export type CvLabels = Record<SectionKey | "contact" | "birthDate", string> & Partial<Record<"phone" | "email" | "address" | "page", string>>;
 
 export type CvDocumentProps = {
   cv: Cv;
@@ -243,7 +243,8 @@ type Look = {
    * Date (and place) on a line above the title, in this colour. split: date left / place right,
    * then title left / organisation right (Accent Grid); otherwise date, title, organisation (Side Profile).
    */
-  metaTop?: { color: string; split?: boolean; subColor?: string };
+  /** placeBelow: only the date on top; "organisation · place" on the line under the title. */
+  metaTop?: { color: string; split?: boolean; subColor?: string; placeBelow?: boolean };
   /** "TITLE  place / dates" on one line, the organisation bold below (Bold Name). */
   inlineMeta?: boolean;
   /** Stacked text right-aligned, details without bullets (Minimal Designer education). */
@@ -279,7 +280,13 @@ function Entry({ e, look }: { e: EntryData; look: Look }) {
     // an entry is short: it moves to the next page whole (a split entry here made lines overlap)
     return (
       <View wrap={false} style={{ ...space }}>
-        {m.split ? (
+        {m.placeBelow ? (
+          <>
+            {when ? <Text style={{ fontSize: meta, fontFamily: font, color: m.color }}>{when}</Text> : null}
+            <Text style={{ fontSize: title + 1.5, fontFamily: look.titleFont ?? font, color, lineHeight: 1.2, marginTop: 1 }}>{e.title}</Text>
+            {e.sub || e.place ? <Text style={{ fontSize: look.size, fontFamily: font, color: sub, lineHeight: 1.35, marginTop: 1 }}>{[e.sub, e.place].filter(Boolean).join(" · ")}</Text> : null}
+          </>
+        ) : m.split ? (
           <>
             {when || e.place ? (
               <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
@@ -431,7 +438,40 @@ function SectionBody(props: { cv: Cv; k: SectionKey; labels: CvLabels; heading: 
       const list = cv.education.map((e) => <Entry key={e.id} look={look} e={{ id: e.id, title: e.degree, sub: e.school, place: "", period: e.period, items: e.details }} />);
       return keep(labels.education, list[0], list.slice(1));
     }
-    case "skills":
+    case "skills": {
+      const groups = skillGroups(cv, labels.extras);
+      if (groups)
+        // many skills: one line per category, "Digital ads: Meta Ads, Google Ads" (plain text, ATS-safe)
+        return keep(
+          labels.skills,
+          <View style={{ marginLeft: indent }}>
+            {groups.map((g) => (
+              <Text key={g.name} style={{ fontSize: look.size, lineHeight: lh + 0.05, fontFamily: font, color, marginTop: look.size * 0.25 }}>
+                <Text style={{ fontWeight: 700 }}>{g.name}: </Text>
+                {g.items.join(", ")}
+              </Text>
+            ))}
+          </View>,
+        );
+      if (look.skillList && cv.skills.length > SKILL_GROUP_MIN)
+        // many skills without categories in a creative template: two columns, not one long list
+        return keep(
+          labels.skills,
+          <View style={{ marginLeft: indent, flexDirection: "row" }}>
+            {[cv.skills.slice(0, Math.ceil(cv.skills.length / 2)), cv.skills.slice(Math.ceil(cv.skills.length / 2))].map((col, i) => (
+              <View key={i} style={{ width: "50%", paddingRight: i === 0 ? 6 : 0 }}>
+                {col.map((sk) => (
+                  <Text key={sk} style={{ fontSize: look.size, lineHeight: lh + 0.1, fontFamily: font, color }}>
+                    {sk}
+                  </Text>
+                ))}
+              </View>
+            ))}
+          </View>,
+        );
+      if (!look.skillList && cv.skills.length > SKILL_GROUP_MIN)
+        // ATS: plain text separated by commas
+        return keep(labels.skills, <Text style={{ fontSize: look.size, lineHeight: lh + 0.05, fontFamily: font, marginLeft: indent, color }}>{cv.skills.join(", ")}</Text>);
       return keep(
         labels.skills,
         look.skillList ? (
@@ -449,6 +489,7 @@ function SectionBody(props: { cv: Cv; k: SectionKey; labels: CvLabels; heading: 
           </View>
         ),
       );
+    }
     default: {
       const lists = extrasOf(cv, k);
       return (
@@ -554,6 +595,7 @@ function AtsPage(props: CvDocumentProps & { s: AtsStyle }) {
   const look: Look = { size: s.body, title: s.body, meta: s.body - 0.5, lh: s.lh, font: s.font, gap: s.gap, entryGap: s.gap * 0.55, muted: "#444444" };
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: s.font, fontSize: s.body, padding: s.margin * CM })}>
+      <RunningHead p={props} />
       <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
         <View style={{ flex: 1 }}>
           <Text style={{ fontWeight: 700, fontSize: s.name, textAlign: s.nameAlign, color: s.accentName ? accent : INK, lineHeight: 1.15 }}>{profile.fullName}</Text>
@@ -605,6 +647,7 @@ function ProfessionalPage(props: CvDocumentProps) {
   const photo = wantsPhoto(props);
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: font, fontSize: body, padding: margin })}>
+      <RunningHead p={props} />
       <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
         {photo && align === "center" ? <View style={{ width: 60 }} /> : null}
         <View style={{ flex: 1 }}>
@@ -659,6 +702,7 @@ function GridPage(props: CvDocumentProps) {
   );
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, padding: 38 })}>
+      <RunningHead p={props} />
       <View style={{ flexDirection: "row", borderBottomWidth: 0.6, borderBottomColor: rule, paddingBottom: 16 + 8 * t.k }}>
         <View style={{ flex: 1 }}>
           <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: 50 + 10 * t.k, letterSpacing: -1.8, lineHeight: 1 }}>
@@ -706,10 +750,11 @@ function SidebarPhotoPage(props: CvDocumentProps) {
   const side = cv.order.filter((k) => ["skills", "education"].includes(k));
   const main = cv.order.filter((k) => !["skills", "education"].includes(k));
   return (
-    <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, flexDirection: flip(props) ? "row-reverse" : "row", paddingBottom: 32 })}>
+    <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, flexDirection: flip(props) ? "row-reverse" : "row", paddingTop: 28, paddingBottom: 32 })}>
+      <RunningHead p={props} inset={flip(props) ? { left: 40, right: W + 30 } : { left: W + 30, right: 40 }} />
       <View fixed style={{ position: "absolute", top: 0, bottom: 0, width: W, backgroundColor: dark, ...(flip(props) ? { right: 0 } : { left: 0 }) }} />
       <View style={{ width: W }}>
-        {wantsPhoto(props) ? <Photo src={profile.photo} w={W - 44} h={((W - 44) * 4) / 3} style={{ marginTop: 26, marginLeft: 22 }} /> : <View style={{ height: 30 }} />}
+        {wantsPhoto(props) ? <Photo src={profile.photo} w={W - 44} h={((W - 44) * 4) / 3} style={{ marginLeft: 22 }} /> : <View style={{ height: 2 }} />}
         <View style={{ paddingHorizontal: 22, paddingTop: 22, flexGrow: 1 }}>
           <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: 22 + 4 * t.k, color: "#ffffff", lineHeight: 1.05, letterSpacing: -0.5 }}>{profile.fullName}</Text>
           {cv.headline ? <Text style={{ fontFamily: F.head, fontWeight: 500, fontSize: t.body, color: soft, marginTop: 8, lineHeight: 1.3 }}>{cv.headline}</Text> : null}
@@ -730,7 +775,7 @@ function SidebarPhotoPage(props: CvDocumentProps) {
           ))}
         </View>
       </View>
-      <View style={{ flex: 1, paddingTop: 34, paddingHorizontal: 30 }}>
+      <View style={{ flex: 1, paddingTop: 6, paddingHorizontal: 30 }}>
         {spread(cv, main, (k, i) => (
           <SectionBody
             cv={cv}
@@ -760,6 +805,7 @@ function HighlightPage(props: CvDocumentProps) {
   );
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 46, paddingLeft: 50, paddingRight: 70 })}>
+      <RunningHead p={props} />
       <View style={{ position: "absolute", top: 130, right: -12, transform: "rotate(90deg)" }}>
         <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: 12, letterSpacing: 6, color: tint(accent, 0.35) }}>RESUME</Text>
       </View>
@@ -848,6 +894,7 @@ function MinimalPage(props: CvDocumentProps) {
   const main = cv.order.filter((k) => !["education", "skills"].includes(k));
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 46, paddingHorizontal: 44 })}>
+      <RunningHead p={props} />
       <View style={{ flexDirection: "row" }}>
         <View style={{ width: L, paddingRight: PADR, alignItems: "flex-end" }}>
           {/* the title never leaves the left column: its size shrinks to fit at most 4 lines */}
@@ -884,6 +931,43 @@ function MinimalPage(props: CvDocumentProps) {
       ) : null}
     </Page>
   );
+}
+
+/**
+ * Small running head on page 2 and later: "Name · Page 2" (plain text, also in ATS templates),
+ * in the top margin so it never touches the content.
+ */
+function RunningHead({ p, inset = { left: 40, right: 40 } }: { p: CvDocumentProps; inset?: { left: number; right: number } }) {
+  const word = p.labels.page ?? (p.format === "id" ? "Halaman" : "Page");
+  const name = p.profile.fullName.trim();
+  return (
+    <Text
+      fixed
+      style={{ position: "absolute", top: 14, left: inset.left, right: inset.right, fontSize: 7.5, color: "#8a8f98", textAlign: "right", fontFamily: SANS }}
+      render={({ pageNumber }) => (pageNumber > 1 ? `${name ? `${name} · ` : ""}${word} ${pageNumber}` : "")}
+    />
+  );
+}
+
+/** Rough number of text lines a section takes in a column about `cpl` characters wide. */
+function estLines(cv: Cv, k: SectionKey, cpl: number, other: string): number {
+  if (!hasSection(cv, k)) return 0;
+  const n = (s: string) => Math.max(1, Math.ceil(s.length / cpl));
+  const sum = (xs: string[]) => xs.reduce((a, x) => a + n(x), 0);
+  switch (k) {
+    case "summary":
+      return 2 + n(cv.summary);
+    case "experience":
+      return 2 + cv.experiences.reduce((a, e) => a + 3 + sum(e.bullets), 0);
+    case "education":
+      return 2 + cv.education.reduce((a, e) => a + 2 + n(e.degree) + sum(e.details), 0);
+    case "skills": {
+      const g = skillGroups(cv, other);
+      return 2 + (g ? sum(g.map((x) => `${x.name}: ${x.items.join(", ")}`)) : cv.skills.length > SKILL_GROUP_MIN ? Math.ceil(cv.skills.length / 2) : cv.skills.length);
+    }
+    default:
+      return extrasOf(cv, k).reduce((a, x) => a + 2 + sum(x.items), 0);
+  }
 }
 
 /** Rough height check for Minimal Designer's bottom row (Education | Skills). */
@@ -933,6 +1017,7 @@ function SwissCleanPage(props: CvDocumentProps) {
   const photo = wantsPhoto(props);
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 40, paddingHorizontal: 42 })}>
+      <RunningHead p={props} />
       <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
         <View style={{ flex: 1, paddingRight: 24 }}>
           <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: 15 + 2 * t.k, letterSpacing: 0.3 }}>{profile.fullName.toUpperCase()}</Text>
@@ -976,24 +1061,35 @@ function AccentGridPage(props: CvDocumentProps) {
   const heading = (text: string) => (
     <Text style={{ fontFamily: F.head, fontSize: t.meta + 0.5, color: accent, letterSpacing: 0.8, marginTop: t.gap * 1.3, marginBottom: t.gap * 0.55 }}>{text.toUpperCase()}</Text>
   );
-  const look: Look = { font: F.body, size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, titleFont: F.head, metaTop: { color: accent, split: true } };
-  const exp = cv.experiences.map((e) => ({ id: e.id, title: e.role, sub: e.organization, place: e.location, period: e.period, items: e.bullets }));
-  const pairs = exp.reduce<(typeof exp)[]>((acc, e, i) => (i % 2 ? (acc[acc.length - 1].push(e), acc) : [...acc, [e]]), []);
-  const pairRow = (p: typeof exp, i: number) => (
-    <View key={i} style={{ flexDirection: "row" }}>
-      {p.map((e, j) => (
-        <View key={e.id} style={{ width: "50%", paddingRight: j === 0 ? 14 : 0, paddingLeft: j === 1 ? 14 : 0 }}>
-          <Entry e={e} look={look} />
+  const look: Look = { font: F.body, size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, titleFont: F.head, metaTop: { color: accent, placeBelow: true } };
+  // Skills, Languages, Certificates, Activities… in a two-column grid, balanced by height
+  const blocks: { key: string; cv: Cv; k: SectionKey }[] = [];
+  for (const k of cv.order.filter((x) => ["skills", "projects", "activities", "extras"].includes(x))) {
+    if (k === "skills") {
+      if (hasSection(cv, "skills")) blocks.push({ key: k, cv, k });
+    } else for (const x of extrasOf(cv, k)) blocks.push({ key: x.id, cv: { ...cv, extras: [x] }, k });
+  }
+  const cols: (typeof blocks)[] = [[], []];
+  const used = [0, 0];
+  for (const b of blocks) {
+    const i = used[0] <= used[1] ? 0 : 1;
+    cols[i].push(b);
+    used[i] += estLines(b.cv, b.k, 44, labels.extras);
+  }
+  const grid = blocks.length ? (
+    <View wrap={Math.max(...used) > 40} style={{ flexDirection: "row" }}>
+      {cols.map((col, i) => (
+        <View key={i} style={{ width: "50%", paddingRight: i === 0 ? 14 : 0, paddingLeft: i === 1 ? 14 : 0 }}>
+          {col.map((b) => (
+            <SectionBody key={b.key} cv={b.cv} k={b.k} labels={labels} heading={heading} look={{ ...look, skillList: true }} />
+          ))}
         </View>
       ))}
     </View>
-  );
-  const others = cv.order.filter((k) => ["projects", "activities", "extras"].includes(k));
-  const bottom = [...(hasSection(cv, "skills") ? (["skills"] as SectionKey[]) : []), ...others].map((k) => (
-    <SectionBody key={k} cv={cv} k={k} labels={labels} heading={heading} look={{ ...look, skillList: true }} />
-  ));
+  ) : null;
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 38, paddingHorizontal: 40 })}>
+      <RunningHead p={props} />
       <View style={{ flexDirection: "row", alignItems: "stretch" }}>
         <View style={{ flex: 1, justifyContent: "flex-end" }}>
           <Text style={{ fontFamily: F.head, fontWeight: 500, fontSize: nameSize, lineHeight: 1, letterSpacing: -0.6 }}>{first.toUpperCase()}</Text>
@@ -1020,33 +1116,10 @@ function AccentGridPage(props: CvDocumentProps) {
         </View>
       </View>
       <SectionBody cv={cv} k="summary" labels={labels} heading={heading} look={look} />
-      {pairs.length ? (
-        <>
-          <View wrap={false}>
-            {heading(labels.experience)}
-            {pairRow(pairs[0], 0)}
-          </View>
-          {pairs.slice(1).map((p, i) => pairRow(p, i + 1))}
-        </>
-      ) : null}
-      {isShortCv(cv) ? (
-        // short CV (one page): Education and Skills side by side at the bottom
-        <>
-          <View style={{ flexGrow: 1, maxHeight: 30 }} />
-          <View style={{ flexDirection: "row" }}>
-            <View style={{ width: "50%", paddingRight: 14 }}>
-              <SectionBody cv={cv} k="education" labels={labels} heading={heading} look={look} />
-            </View>
-            <View style={{ width: "50%", paddingLeft: 14 }}>{bottom}</View>
-          </View>
-        </>
-      ) : (
-        // long CV: stacked, so nothing is split side by side across a page break
-        <>
-          <SectionBody cv={cv} k="education" labels={labels} heading={heading} look={look} />
-          {bottom}
-        </>
-      )}
+      {/* one full-width column: accent date, title, then organisation · place */}
+      <SectionBody cv={cv} k="experience" labels={labels} heading={heading} look={look} />
+      <SectionBody cv={cv} k="education" labels={labels} heading={heading} look={look} />
+      {grid}
     </Page>
   );
 }
@@ -1070,10 +1143,28 @@ function BoldNamePage(props: CvDocumentProps) {
   );
   const left = cv.order.filter((k) => ["summary", "education", "skills", "extras"].includes(k));
   const right = cv.order.filter((k) => ["experience", "projects", "activities"].includes(k));
+  // When the narrow left column runs much longer than the right one (it would spill onto page 2
+  // while the right column still has room), small lists (Certificates, Languages…) move to the
+  // end of the right column, smallest first, until the columns are about even.
+  const moved: Extra[] = [];
+  if (!isShortCv(cv)) {
+    const lines = (c: Cv, ks: SectionKey[], cpl: number) => ks.reduce((a, k) => a + estLines(c, k, cpl, labels.extras), 0);
+    const small = extrasOf(cv, "extras")
+      .filter((x) => x.items.length <= SHORT_LIST)
+      .sort((a, b) => a.items.join("").length - b.items.join("").length);
+    for (const x of small) {
+      const l = lines({ ...cv, extras: cv.extras.filter((e) => !moved.includes(e)) }, left, 30);
+      const r = lines(cv, right, 66) + lines({ ...cv, extras: moved }, ["extras"], 66);
+      if (l <= r + 4) break;
+      moved.push(x);
+    }
+  }
+  const leftCv = moved.length ? { ...cv, extras: cv.extras.filter((e) => !moved.includes(e)) } : cv;
   const top = cv.skills.slice(0, 4).map((s) => s.toUpperCase());
   const nameStyle = { fontFamily: F.head, fontWeight: 700 as const, fontSize: size, lineHeight: 0.92, letterSpacing: -size * 0.035 };
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 40, paddingHorizontal: 42 })}>
+      <RunningHead p={props} />
       <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
         <View style={{ flex: 1 }}>
           <Text style={nameStyle}>{first.toUpperCase()}</Text>
@@ -1095,13 +1186,14 @@ function BoldNamePage(props: CvDocumentProps) {
       <View style={{ flexDirection: flip(props) ? "row-reverse" : "row", marginTop: 6 }}>
         <View style={flip(props) ? { width: "32%", paddingLeft: 18 } : { width: "32%", paddingRight: 18 }}>
           {left.map((k) => (
-            <SectionBody key={k} cv={cv} k={k} labels={labels} heading={heading} look={{ font: F.body, size: t.body - 0.3, title: t.body, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, stacked: true, skillList: true }} />
+            <SectionBody key={k} cv={leftCv} k={k} labels={labels} heading={heading} look={{ font: F.body, size: t.body - 0.3, title: t.body, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, stacked: true, skillList: true }} />
           ))}
         </View>
         <View style={{ width: "68%" }}>
           {right.map((k) => (
             <SectionBody key={k} cv={cv} k={k} labels={labels} heading={heading} look={{ font: F.body, size: t.body, title: t.title - 0.3, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, inlineMeta: true }} />
           ))}
+          {moved.length ? <SectionBody cv={{ ...cv, extras: moved }} k="extras" labels={labels} heading={heading} look={{ font: F.body, size: t.body, title: t.title - 0.3, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap }} /> : null}
         </View>
       </View>
     </Page>
@@ -1149,6 +1241,7 @@ function SideProfilePage(props: CvDocumentProps) {
   );
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 44, paddingHorizontal: 44 })}>
+      <RunningHead p={props} />
       <View style={{ flexDirection: flip(props) ? "row-reverse" : "row" }}>
         <View style={flip(props) ? { width: "40%", paddingLeft: 26 } : { width: "40%", paddingRight: 26 }}>
           {wantsPhoto(props) ? <Photo src={profile.photo} w={60} h={80} style={{ marginBottom: 22 }} /> : null}
@@ -1162,7 +1255,19 @@ function SideProfilePage(props: CvDocumentProps) {
           <View style={{ marginTop: G }}>{contact}</View>
         </View>
         <View style={{ flex: 1 }}>
-          {cv.skills.length || langList ? (
+          {cv.skills.length > SKILL_GROUP_MIN ? (
+            // many skills: full width, grouped by category (or two columns), Languages below
+            <>
+              <SectionBody cv={cv} k="skills" labels={labels} heading={(x) => <View style={{ marginTop: -G }}>{heading(x)}</View>} look={{ ...look, size: t.meta + 0.5, skillList: true }} />
+              {langList ? (
+                <View wrap={false}>
+                  {heading(langList.title)}
+                  <View style={{ height: 4 }} />
+                  {langList.items.map(small)}
+                </View>
+              ) : null}
+            </>
+          ) : cv.skills.length || langList ? (
             <View style={{ flexDirection: "row", marginTop: -G }}>
               {cv.skills.length
                 ? skillCols.map((col, i) => (

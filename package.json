@@ -21,7 +21,8 @@
     "test:name-redact": "esbuild scripts/test-name-redact.ts --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-build/tnr.mjs --log-level=error && node .test-build/tnr.mjs",
     "test:languages": "esbuild scripts/test-languages.ts --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-build/tlang.mjs --log-level=error && node .test-build/tlang.mjs",
     "test:skills-onepage": "node scripts/test-skills-onepage.mjs",
-    "test:advice-card": "node scripts/test-advice-card.mjs"
+    "test:advice-card": "node scripts/test-advice-card.mjs",
+    "test:bima": "node scripts/test-bima.mjs"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.72",

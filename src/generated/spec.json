@@ -250,7 +250,7 @@
       "description": "End-of-interview summary. overall, structure, relevance, clarity: integers 0-100 (AI judgement of the answers given). strengths: exactly 3 short points; toPractice: exactly 3 short points; weakestQuestion: the exact text of the question answered weakest; weakestWhy: one line why. It shows a 'Practice again' button for the weakest question."
     },
     "CvDraft": {
-      "signature": "CvDraft(headline: string, summary: string, experiences: CvExperience[], education: CvEducation[], skills: string[], missingInfo: string[], extras?: CvExtra[])",
+      "signature": "CvDraft(headline: string, summary: string, experiences: CvExperience[], education: CvEducation[], skills: string[], missingInfo: string[], extras?: CvExtra[], skillGroups?: CvSkillGroup[])",
       "description": "A CV draft for the user to review. The app shows each sentence with a 'Use' button and the skills as unticked checkboxes. headline: short target role. summary: 2-3 sentences. skills: short skill names. missingInfo: what the user's text lacks. Never put personal data or tokens like [NAMA] in it."
     },
     "CvExperience": {
@@ -264,6 +264,10 @@
     "CvExtra": {
       "signature": "CvExtra(title: string, items: string[])",
       "description": "Another CV list section inside CvDraft, e.g. title 'Sertifikasi' / 'Certifications', 'Proyek', 'Bahasa', 'Organisasi'."
+    },
+    "CvSkillGroup": {
+      "signature": "CvSkillGroup(name: string, skills: string[])",
+      "description": "A category of skills inside CvDraft.skillGroups, e.g. name 'Iklan digital' / 'Digital ads', skills ['Meta Ads', 'Google Ads']. Use the same skill names as in skills."
     },
     "RewriteOption": {
       "signature": "RewriteOption(kind: \"stronger\" | \"shorter\" | \"numbers\", text: string, note?: string)",
@@ -915,6 +919,9 @@
       "CvExtra": {
         "$ref": "#/$defs/CvExtra"
       },
+      "CvSkillGroup": {
+        "$ref": "#/$defs/CvSkillGroup"
+      },
       "RewriteOption": {
         "$ref": "#/$defs/RewriteOption"
       },
@@ -1070,6 +1077,7 @@
       "CvExperience",
       "CvEducation",
       "CvExtra",
+      "CvSkillGroup",
       "RewriteOption",
       "KeywordSuggestion",
       "SkillGapAdvice",
@@ -3119,6 +3127,12 @@
             "items": {
               "$ref": "#/$defs/CvExtra"
             }
+          },
+          "skillGroups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/CvSkillGroup"
+            }
           }
         },
         "required": [
@@ -3209,6 +3223,26 @@
         ],
         "additionalProperties": false,
         "description": "Another CV list section inside CvDraft, e.g. title 'Sertifikasi' / 'Certifications', 'Proyek', 'Bahasa', 'Organisasi'."
+      },
+      "CvSkillGroup": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "skills"
+        ],
+        "additionalProperties": false,
+        "description": "A category of skills inside CvDraft.skillGroups, e.g. name 'Iklan digital' / 'Digital ads', skills ['Meta Ads', 'Google Ads']. Use the same skill names as in skills."
       },
       "RewriteOption": {
         "type": "object",

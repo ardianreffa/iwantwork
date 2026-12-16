@@ -100,9 +100,32 @@ export type Cv = {
   experiences: Experience[];
   education: Education[];
   skills: string[];
+  /** Skill → its category ("Iklan digital"), made by the AI in the draft, editable in Edit. */
+  skillCats?: Record<string, string>;
   extras: Extra[];
   order: SectionKey[];
 };
+
+/** More skills than this are shown grouped by category, one line per category. */
+export const SKILL_GROUP_MIN = 8;
+
+/**
+ * Skills grouped by category in the order they first appear, or null when there are 8 skills or
+ * fewer or none has a category. Skills without one go under `other`.
+ */
+export function skillGroups(cv: Cv, other: string): { name: string; items: string[] }[] | null {
+  const cats = cv.skillCats ?? {};
+  if (cv.skills.length <= SKILL_GROUP_MIN || !cv.skills.some((s) => cats[s]?.trim())) return null;
+  const groups: { name: string; items: string[] }[] = [];
+  for (const s of cv.skills) {
+    const name = cats[s]?.trim() || other;
+    const g = groups.find((x) => x.name.toLowerCase() === name.toLowerCase());
+    if (g) g.items.push(s);
+    else groups.push({ name, items: [s] });
+  }
+  // "other" last
+  return [...groups.filter((g) => g.name !== other), ...groups.filter((g) => g.name === other)];
+}
 
 export type Profile = {
   fullName: string;

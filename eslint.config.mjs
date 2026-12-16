@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // bundled test scripts (generated, git-ignored)
+    ".test-build/**",
   ]),
 ]);
 

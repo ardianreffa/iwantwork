@@ -15,6 +15,7 @@ import { fitCv } from "../src/components/pdf/fit";
 import { normalizeCv, type Cv } from "../src/lib/cv";
 import { allCustoms, type CvCustom } from "../src/lib/cv-style";
 import { ACCENTS } from "../src/lib/templates";
+import { bimaCv, bimaProfile } from "./fixtures/bima.mjs";
 import { seedState } from "./seed.mjs";
 
 registerCvFonts(path.resolve("public/fonts"));
@@ -26,8 +27,8 @@ const PAGE_W = PAPER === "letter" ? 612 : 595.28;
 const out = process.argv[2] || ".test-build/pdf";
 fs.mkdirSync(out, { recursive: true });
 const { cv, profile } = seedState().state;
-// a tiny 1x1 JPEG as the photo
-const photo =
+// a tiny 1x1 JPEG as the photo (PHOTO=sample: the 600x600 sample face, for looking at the PDFs)
+const photo = process.env.PHOTO === "sample" ? `data:image/png;base64,${fs.readFileSync("scripts/assets/sample-photo.png").toString("base64")}` :
   "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=";
 const filled = normalizeCv({
   ...cv,
@@ -117,6 +118,9 @@ const big = normalizeCv({
 // Just over one page: a few lines spill onto page 2 (the "leftover" case).
 const spill = normalizeCv({ ...long, experiences: long.experiences.slice(0, 3), extras: long.extras.slice(0, 1) } as Cv);
 
+// The tester's long CV "Bima" (shared with the browser test)
+const bima = normalizeCv(bimaCv as unknown as Cv);
+
 /** Text items whose boxes overlap (= text drawn on top of other text). */
 function overlaps(items: { str: string; transform: number[]; width: number; height: number }[]) {
   const boxes = items
@@ -144,7 +148,7 @@ const templates = process.env.TEMPLATES ? process.env.TEMPLATES.split(",") : Obj
 const accents = (process.env.ALL_ACCENTS ? ACCENTS.map((a) => a.hex) : [ACCENTS[0].hex]);
 const ATS_IDS = ["classic", "modern", "professional", "compact"];
 
-type Fixture = { name: "short" | "jd" | "jd2" | "long" | "big" | "spill"; cv: Cv; profile: typeof profile; must: string[]; order: string[]; personal: string[] };
+type Fixture = { name: "short" | "jd" | "jd2" | "long" | "big" | "spill" | "bima"; cv: Cv; profile: typeof profile; must: string[]; order: string[]; personal: string[] };
 const FIXTURES: Record<Fixture["name"], Fixture> = {
   short: {
     name: "short", cv: filled, profile,
@@ -161,6 +165,10 @@ const FIXTURES: Record<Fixture["name"], Fixture> = {
   },
   jd2: { name: "jd2", cv: jd2, profile: { ...jdProfile, address: "Jl. Contoh No. 1, Jakarta", birthDate: "1 January 1999" }, must: ["John Doe", "Mentored first-year students"], order: [], personal: ["Jl. Contoh No. 1", "1 January 1999"] },
   long: { name: "long", cv: long, profile, must: [], order: [], personal: ["12 Maret 1999", "Jl. Merdeka"] },
+  bima: {
+    name: "bima", cv: bima, profile: bimaProfile, order: [], personal: ["3 Mei 1998", "Jl. Kenanga"],
+    must: ["Bima Aditya Pratama", "Iklan digital:", "Meta Ads, Google Ads", "Looker Studio", "Data Analyst Intern", "RevoU", "Google Analytics Certification", "TOEIC 820", "Relawan pengajar"],
+  },
   spill: { name: "spill", cv: spill, profile, must: ["Staf Administrasi 1"], order: [], personal: ["12 Maret 1999", "Jl. Merdeka"] },
   big: {
     name: "big", cv: big, profile, order: [], personal: ["12 Maret 1999", "Jl. Merdeka"],
@@ -218,10 +226,11 @@ async function check(template: string, format: "id" | "intl", accent: string, fx
   const okPersonal = format === "id" ? personal.length === fx.personal.length : personal.length === 0;
   const okPhoto = format === "id" ? images >= 1 : images === 0;
   // "Fit to 1 page": one page, or the honest "cannot" note
-  const okPages = custom?.onePage ? pdf.numPages === 1 || !!onePageMissed : ["long", "big", "spill"].includes(fx.name) ? pdf.numPages <= 3 : pdf.numPages === 1;
+  const okPages = custom?.onePage ? pdf.numPages === 1 || !!onePageMissed : ["long", "big", "spill", "bima"].includes(fx.name) ? pdf.numPages <= 3 : pdf.numPages === 1;
   const width = (await pdf.getPage(1)).view[2];
   const okSize = Math.abs(width - PAGE_W) < 1;
-  const at = fx.order.map((w) => (text.indexOf(w) >= 0 ? text.indexOf(w) : text.indexOf(w.toUpperCase())));
+  // first place the word appears, as written or in capitals (Professional prints the name in capitals)
+  const at = fx.order.map((w) => Math.min(...[text.indexOf(w), text.indexOf(w.toUpperCase())].map((i) => (i < 0 ? Infinity : i)))).map((i) => (i === Infinity ? -1 : i));
   const okOrder = !ATS_IDS.includes(template) || at.every((v, i) => v >= 0 && (i === 0 || v > at[i - 1]));
   const ok = okSize && okOrder && missing.length === 0 && okPersonal && okPhoto && hyphenated.length === 0 && ligatures.size === 0 && stacked.length === 0 && okPages && emptyPages.length === 0;
   if (!ok) failures++;

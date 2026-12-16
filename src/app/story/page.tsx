@@ -257,6 +257,7 @@ function buildCvFromDraft(
     details: e.details.filter((_, j) => used[`edu.${i}.d.${j}`]).map(r),
   }));
   cv.skills = data.skills.filter((s) => skills[s]).map(r);
+  if (data.skillCats) cv.skillCats = Object.fromEntries(data.skills.filter((s) => skills[s] && data.skillCats![s]).map((s) => [r(s), data.skillCats![s]]));
   cv.extras = data.extras
     .map((x, i) => ({
       id: newId(),

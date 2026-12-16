@@ -207,6 +207,10 @@ const id = {
   "draft.education": "Pendidikan",
   "draft.skills": "Skill: centang yang benar-benar kamu kuasai",
   "skills.noneTicked": "Belum ada keahlian yang dipilih. Centang keahlian yang kamu kuasai.",
+  "edit.skillCat": "Kategori",
+  "edit.skillCatNone": "Tanpa kategori",
+  "edit.skillCatPlaceholder": "Kategori (opsional)",
+  "edit.skillCatHint": "Lebih dari 8 keahlian ditampilkan per kategori di PDF, satu baris per kategori. Ganti nama kategori atau pindahkan keahlian di sini.",
   "skills.noneEdit": "Belum ada keahlian di CV ini. Tambahkan keahlian yang kamu kuasai.",
   "skills.goTo": "Ke bagian Keahlian",
   "draft.missing": "Info yang masih kurang",
@@ -271,6 +275,7 @@ const id = {
   "section.phone": "Telepon",
   "section.email": "Email",
   "section.address": "Alamat",
+  "section.page": "Halaman",
 
   // design + export
   "design.title": "Pilih desain",
@@ -368,6 +373,14 @@ const id = {
   "export.fix": "Perbaiki",
   "export.ready": "Siap diunduh. PDF berisi teks asli yang bisa dibaca ATS.",
   "export.needName": "Isi nama lengkap di halaman Buat CV.",
+  "export.todo": "Masih ada bagian yang perlu kamu isi (teks dalam [kurung siku]).",
+  "export.toEdit": "Ke Edit",
+  "export.anyway": "Tetap unduh PDF",
+  "condense.title": "Saran: ringkas pekerjaan lama",
+  "condense.desc": "CV kamu {n} halaman. Pekerjaan selain 2 yang terbaru bisa diringkas menjadi 2 poin saja. Lihat dulu perubahannya; tidak ada yang berubah sebelum kamu setuju.",
+  "condense.preview": "Lihat perubahan",
+  "condense.count": "{a} poin → {b} poin",
+  "condense.apply": "Ya, ringkas",
 };
 
 export type I18nKey = keyof typeof id;
@@ -570,6 +583,10 @@ const en: Record<I18nKey, string> = {
   "draft.education": "Education",
   "draft.skills": "Skills: tick the ones you really have",
   "skills.noneTicked": "No skills selected yet. Tick the skills you really have.",
+  "edit.skillCat": "Category",
+  "edit.skillCatNone": "No category",
+  "edit.skillCatPlaceholder": "Category (optional)",
+  "edit.skillCatHint": "More than 8 skills are shown by category in the PDF, one line each. Rename a category or move skills here.",
   "skills.noneEdit": "This CV has no skills yet. Add the skills you really have.",
   "skills.goTo": "Go to Skills",
   "draft.missing": "Still missing",
@@ -630,6 +647,7 @@ const en: Record<I18nKey, string> = {
   "section.phone": "Phone",
   "section.email": "Email",
   "section.address": "Address",
+  "section.page": "Page",
 
   "design.title": "Choose a design",
   "design.lead": "The preview on the right is exactly the PDF you download.",
@@ -726,6 +744,14 @@ const en: Record<I18nKey, string> = {
   "export.fix": "Fix",
   "export.ready": "Ready to download. The PDF contains real text that ATS software can read.",
   "export.needName": "Fill in your full name on the Create CV page.",
+  "export.todo": "There are still parts you need to fill in (text in [square brackets]).",
+  "export.toEdit": "Go to Edit",
+  "export.anyway": "Download PDF anyway",
+  "condense.title": "Suggestion: shorten older jobs",
+  "condense.desc": "Your CV is {n} pages. Jobs other than your 2 newest can be cut to 2 points each. See the change first; nothing changes until you agree.",
+  "condense.preview": "See the change",
+  "condense.count": "{a} points → {b} points",
+  "condense.apply": "Yes, shorten",
 };
 
 const dict: Record<Lang, Record<I18nKey, string>> = { id, en };

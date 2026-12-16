@@ -383,7 +383,7 @@ function CvDocument(props: {
         </button>
       </>
     ),
-    skills: <SkillsEditor skills={cv.skills} onChange={(skills) => updateCv((c) => ({ ...c, skills }))} />,
+    skills: <SkillsEditor skills={cv.skills} cats={cv.skillCats ?? {}} onChange={(skills, skillCats) => updateCv((c) => ({ ...c, skills, skillCats }))} />,
     projects: <ExtraLists cv={cv} kind="projects" row={row} onAdd={addAndSelect} />,
     activities: <ExtraLists cv={cv} kind="activities" row={row} onAdd={addAndSelect} />,
     extras: <ExtraLists cv={cv} kind="other" row={row} onAdd={addAndSelect} />,
@@ -531,35 +531,91 @@ function EntryInput({ label, value, onChange }: { label: string; value: string; 
   return <input className="input" aria-label={label} placeholder={label} value={value} onChange={(e) => onChange(e.target.value)} />;
 }
 
-function SkillsEditor({ skills, onChange }: { skills: string[]; onChange: (s: string[]) => void }) {
+function SkillsEditor({ skills, cats, onChange }: { skills: string[]; cats: Record<string, string>; onChange: (s: string[], c: Record<string, string>) => void }) {
   const t = useT();
   const [draft, setDraft] = useState("");
+  const [cat, setCat] = useState("");
+  const none = t("edit.skillCatNone");
+  // categories in the order they first appear; skills without one last
+  const names = [...new Set(skills.map((s) => cats[s]?.trim()).filter(Boolean))] as string[];
+  const grouped = names.length > 0;
+  const groups = grouped ? [...names.map((n) => ({ name: n, items: skills.filter((s) => cats[s]?.trim() === n) })), { name: "", items: skills.filter((s) => !cats[s]?.trim()) }].filter((g) => g.items.length) : [{ name: "", items: skills }];
+  const without = (c: Record<string, string>, s: string) => Object.fromEntries(Object.entries(c).filter(([k]) => k !== s));
   const add = () => {
     const v = draft.trim();
-    if (v && !skills.includes(v)) onChange([...skills, v]);
+    if (v && !skills.includes(v)) onChange([...skills, v], cat.trim() ? { ...cats, [v]: cat.trim() } : cats);
     setDraft("");
   };
+  const rename = (from: string, to: string) => onChange(skills, Object.fromEntries(Object.entries(cats).map(([k, v]) => [k, v === from ? to : v])));
+  const move = (s: string, to: string) => onChange(skills, to ? { ...cats, [s]: to } : without(cats, s));
   return (
-    <div className="stack gap-12" style={{ padding: "0 12px" }}>
+    <div className="stack gap-12" style={{ padding: "0 12px" }} data-testid="skills-editor">
+      {skills.length > 8 && <p className="small muted">{t("edit.skillCatHint")}</p>}
+      {groups.map((g) => (
+        <div key={g.name || "_none"} className="stack gap-8" data-skill-group={g.name}>
+          {grouped &&
+            (g.name ? (
+              <input
+                className="input"
+                style={{ maxWidth: 260, fontWeight: 600 }}
+                defaultValue={g.name}
+                aria-label={t("edit.skillCat")}
+                onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== g.name && rename(g.name, e.target.value.trim())}
+                onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+                data-testid="skill-cat-name"
+              />
+            ) : (
+              <span className="small muted">{none}</span>
+            ))}
+          <div className="row gap-8 wrap">
+            {g.items.map((s) => (
+              <span key={s} className="chip on" data-skill={s}>
+                {s}
+                {grouped && (
+                  <select
+                    aria-label={`${t("edit.skillCat")}: ${s}`}
+                    value={cats[s]?.trim() ?? ""}
+                    onChange={(e) => move(s, e.target.value)}
+                    style={{ border: 0, background: "transparent", fontSize: 12, maxWidth: 110 }}
+                  >
+                    {names.map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                    <option value="">{none}</option>
+                  </select>
+                )}
+                <button
+                  type="button"
+                  aria-label={`${t("common.delete")} ${s}`}
+                  onClick={() => onChange(skills.filter((x) => x !== s), without(cats, s))}
+                  style={{ border: 0, background: "none", cursor: "pointer" }}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      ))}
       <div className="row gap-8 wrap">
-        {skills.map((s) => (
-          <span key={s} className="chip on">
-            {s}
-            <button type="button" aria-label={`${t("common.delete")} ${s}`} onClick={() => onChange(skills.filter((x) => x !== s))} style={{ border: 0, background: "none", cursor: "pointer" }}>
-              ×
-            </button>
-          </span>
-        ))}
-      </div>
-      <div className="row gap-8">
+        <input className="input" style={{ maxWidth: 220 }} value={draft} placeholder={t("edit.addSkill")} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
         <input
           className="input"
-          style={{ maxWidth: 260 }}
-          value={draft}
-          placeholder={t("edit.addSkill")}
-          onChange={(e) => setDraft(e.target.value)}
+          style={{ maxWidth: 200 }}
+          value={cat}
+          list="skill-cats"
+          placeholder={t("edit.skillCatPlaceholder")}
+          onChange={(e) => setCat(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && add()}
+          data-testid="skill-cat-new"
         />
+        <datalist id="skill-cats">
+          {names.map((n) => (
+            <option key={n} value={n} />
+          ))}
+        </datalist>
         <button type="button" className="btn btn-ghost btn-sm" onClick={add} disabled={!draft.trim()}>
           {t("common.add")}
         </button>

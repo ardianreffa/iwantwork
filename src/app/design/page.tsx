@@ -78,6 +78,7 @@ function useCvLabels(): CvLabels {
     phone: t("section.phone"),
     email: t("section.email"),
     address: t("section.address"),
+    page: t("section.page"),
   };
 }
 
@@ -260,6 +261,8 @@ function Design() {
 
           <CustomizePanel template={template} fit={fit} showOrder={!version} />
 
+          {!version && <CondenseOldJobs pages={fit.pages} />}
+
           <section className="stack gap-8">
             <h2 className="h3">{t("design.format")}</h2>
             {(
@@ -338,19 +341,36 @@ function ExportSlot({ doc }: { doc: CvDocumentProps }) {
     }
   }
 
-  if (todo.length || noName) {
+  if (noName) {
     return (
       <section className="card stack gap-12" data-testid="export-blocked">
         <div className="notice notice-warn small">{t("export.blocked")}</div>
         <ul className="stack gap-8" style={{ listStyle: "none" }}>
-          {noName && (
-            <li className="row gap-12">
-              <span className="grow small">{t("export.needName")}</span>
-              <Link className="link-btn" href="/story">
-                {t("export.fix")}
-              </Link>
-            </li>
-          )}
+          <li className="row gap-12">
+            <span className="grow small">{t("export.needName")}</span>
+            <Link className="link-btn" href="/story">
+              {t("export.fix")}
+            </Link>
+          </li>
+        </ul>
+        <button type="button" className="btn" disabled>
+          {t("export.download")}
+        </button>
+      </section>
+    );
+  }
+
+  if (todo.length) {
+    // [blanks] left: say so, link each one to Edit, but the user may still download
+    return (
+      <section className="card stack gap-12" data-testid="export-todo">
+        <div className="notice notice-warn small row gap-12" style={{ alignItems: "center" }}>
+          <span className="grow">{t("export.todo")}</span>
+          <Link className="btn btn-ghost btn-sm" href={todo[0].ref ? `/edit?focus=${encodeURIComponent(refKey(todo[0].ref))}` : "/edit"} data-testid="export-to-edit">
+            {t("export.toEdit")}
+          </Link>
+        </div>
+        <ul className="stack gap-8" style={{ listStyle: "none" }}>
           {todo.map((h, i) => (
             <li key={i} className="row gap-12" style={{ alignItems: "flex-start" }}>
               <span className="grow small">
@@ -364,8 +384,8 @@ function ExportSlot({ doc }: { doc: CvDocumentProps }) {
             </li>
           ))}
         </ul>
-        <button type="button" className="btn" disabled>
-          {t("export.download")}
+        <button type="button" className="btn" disabled={busy} onClick={download} data-testid="export-anyway">
+          {t("export.anyway")}
         </button>
       </section>
     );
@@ -377,6 +397,67 @@ function ExportSlot({ doc }: { doc: CvDocumentProps }) {
       <button type="button" className="btn btn-accent" disabled={busy} onClick={download}>
         {t("export.download")}
       </button>
+    </section>
+  );
+}
+
+/**
+ * Optional, only for a CV of 2+ pages: "Shorten older jobs" keeps the first 2 points of every
+ * job except the 2 newest. It shows before → after and changes nothing until the user agrees.
+ */
+function CondenseOldJobs({ pages }: { pages: number }) {
+  const t = useT();
+  const cv = useApp((s) => s.cv);
+  const updateCv = useApp((s) => s.updateCv);
+  const [open, setOpen] = useState(false);
+  if (!cv || pages < 2) return null;
+  const older = cv.experiences.slice(2).filter((e) => e.bullets.length > 2);
+  if (!older.length) return null;
+  const apply = () => {
+    const ids = new Set(older.map((e) => e.id));
+    updateCv((c) => ({ ...c, experiences: c.experiences.map((e) => (ids.has(e.id) ? { ...e, bullets: e.bullets.slice(0, 2) } : e)) }));
+    setOpen(false);
+  };
+  return (
+    <section className="card stack gap-12" data-testid="condense">
+      <div className="row gap-12" style={{ alignItems: "flex-start" }}>
+        <div className="grow">
+          <div className="h3">{t("condense.title")}</div>
+          <p className="small muted">{t("condense.desc", { n: String(pages) })}</p>
+        </div>
+        {!open && (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(true)} data-testid="condense-preview">
+            {t("condense.preview")}
+          </button>
+        )}
+      </div>
+      {open && (
+        <>
+          {older.map((e) => (
+            <div key={e.id} className="card-soft stack gap-4" style={{ padding: 12 }} data-condense-job={e.id}>
+              <div className="small" style={{ fontWeight: 600 }}>
+                {[e.role, e.organization].filter(Boolean).join(" · ")}
+              </div>
+              <ul className="small" style={{ paddingLeft: 18 }}>
+                {e.bullets.map((b, i) => (
+                  <li key={i} style={i < 2 ? undefined : { textDecoration: "line-through", color: "var(--faint)" }} data-removed={i >= 2 ? "1" : undefined}>
+                    {b}
+                  </li>
+                ))}
+              </ul>
+              <div className="small muted">{t("condense.count", { a: String(e.bullets.length), b: "2" })}</div>
+            </div>
+          ))}
+          <div className="row gap-8">
+            <button type="button" className="btn btn-accent btn-sm" onClick={apply} data-testid="condense-apply">
+              {t("condense.apply")}
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(false)}>
+              {t("common.cancel")}
+            </button>
+          </div>
+        </>
+      )}
     </section>
   );
 }

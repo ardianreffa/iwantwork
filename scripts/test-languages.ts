@@ -1,5 +1,6 @@
 // Languages are not skills: detection and the move to a Languages list. Run: npm run test:languages
-import { type Cv, isLanguageName, normalizeCv, splitLanguages } from "@/lib/cv";
+import { normalizeDraft } from "@/components/genui/cv-draft";
+import { type Cv, isLanguageName, normalizeCv, skillGroups, splitLanguages } from "@/lib/cv";
 
 let fails = 0;
 const check = (ok: boolean, msg: string) => {
@@ -28,5 +29,12 @@ check(d.extras[0].items.join(",") === "Bahasa Inggris (aktif),Bahasa Indonesia",
 const many = ["Customer Service", "Microsoft Excel", "Komunikasi", "Administrasi", "Negosiasi", "Data Entry", "SAP", "Public Speaking", "Java", "Thai Cooking", "English Literature", "Korean Drama", "Bahasa Inggris (aktif)"];
 const m = splitLanguages({ ...base, skills: many });
 check(m.skills.length === many.length - 1, `many skills: only the language leaves Skills (${m.skills.length}/${many.length})`);
+// skill categories: from the AI draft (OpenUI child refs) and grouped for the PDF
+const dr = normalizeDraft({ skills: ["Meta Ads", "SEO"], skillGroups: [{ props: { name: "Iklan digital", skills: ["Meta Ads"] } }, { props: { name: "Analitik", skills: ["SEO"] } }] });
+check(dr.skillCats?.["Meta Ads"] === "Iklan digital" && dr.skillCats?.SEO === "Analitik", `draft categories read: ${JSON.stringify(dr.skillCats)}`);
+const nine = ["A1", "A2", "A3", "B1", "B2", "B3", "C1", "C2", "X"];
+const g = skillGroups({ ...base, skills: nine, skillCats: { A1: "A", A2: "A", A3: "A", B1: "B", B2: "B", B3: "B", C1: "C", C2: "C" } } as Cv, "Lainnya");
+check(g?.map((x) => `${x.name}:${x.items.length}`).join(",") === "A:3,B:3,C:2,Lainnya:1", `9 skills grouped, uncategorised last: ${g?.map((x) => x.name)}`);
+check(skillGroups({ ...base, skills: nine.slice(0, 8), skillCats: { A1: "A" } } as Cv, "Lainnya") === null, "8 skills or fewer: not grouped");
 console.log(fails ? `${fails} FAILED` : "ALL PASS");
 process.exit(fails ? 1 : 0);

@@ -13,13 +13,13 @@ try {
   // 1) CV with placeholders -> blocked
   await page.evaluate((s) => localStorage.setItem("iwantwork-data", JSON.stringify(s)), seedState());
   await page.goto(BASE + "/design", { waitUntil: "networkidle0" });
-  await page.waitForSelector('[data-testid="export-blocked"]');
-  const items = await page.$$eval('[data-testid="export-blocked"] li', (els) => els.map((e) => e.textContent.replace(/\s+/g, " ").trim()));
-  const disabled = await page.$eval('[data-testid="export-blocked"] button', (b) => b.disabled);
+  await page.waitForSelector('[data-testid="export-todo"]');
+  const items = await page.$$eval('[data-testid="export-todo"] li', (els) => els.map((e) => e.textContent.replace(/\s+/g, " ").trim()));
+  const disabled = await page.$eval('[data-testid="export-todo"] [data-testid="export-anyway"]', (b) => b.disabled);
   console.log("blocked list:", items, "| download disabled:", disabled);
   await page.screenshot({ path: `${out}/f5-blocked.png` });
   // "Perbaiki" link opens the sentence in the editor
-  const href = await page.$eval('[data-testid="export-blocked"] li:last-child a', (a) => a.getAttribute("href"));
+  const href = await page.$eval('[data-testid="export-todo"] li:last-child a', (a) => a.getAttribute("href"));
   await page.goto(BASE + href, { waitUntil: "networkidle0" }); await sleep(400);
   console.log("fix link:", href, "-> selected:", await page.$eval(".sentence.selected", (e) => e.textContent).catch(() => "none"));
   // 2) fill placeholders -> ready -> download
