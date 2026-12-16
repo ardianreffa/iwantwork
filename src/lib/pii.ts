@@ -54,6 +54,11 @@ export function redact(text: string, profile: Profile): string {
       out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(part)}(?![\\p{L}\\p{N}])`, "giu"), PII_TOKENS.name);
     }
   }
+  // Parts of the name the name field does not hold: "Bima Aditya Pratama" in the story when the
+  // field says "Bima Pratama", or a name introduced in the story while the field is still empty.
+  for (const part of storyNameParts(out)) {
+    out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(part)}(?![\\p{L}\\p{N}])`, "giu"), PII_TOKENS.name);
+  }
   out = out.replace(/\[NAMA\](?:\s+\[NAMA\])+/g, PII_TOKENS.name);
   // Birth date written differently (e.g. 12/03/1999) and any other email/phone.
   return redactContactPatterns(out);
@@ -75,4 +80,43 @@ export function restore(text: string, profile: Profile, inProgram = false): stri
   let out = text;
   for (const [token, v] of map) if (v?.trim()) out = out.split(token).join(value(v.trim()));
   return out;
+}
+
+// Words that end a name ("nama saya Bima Pratama dan saya…").
+const NOT_NAME = new Set(
+  `dan and saya aku gue i am is was im i'm umur usia berumur tahun lulusan alumni dari asal tinggal seorang adalah merupakan
+  sebagai yang di ke the a an from of with at in currently biasa dipanggil panggil call me but tapi sekarang now`.split(/\s+/),
+);
+const NAME_WORD = /^(?:\[NAMA\]|[\p{L}][\p{L}'’.-]*)$/u;
+
+/**
+ * Name parts found in a text: the words after "nama saya / my name is / perkenalkan …" (up to 4),
+ * and words between two parts already replaced ("[NAMA] Aditya [NAMA]").
+ */
+function storyNameParts(text: string): string[] {
+  const parts = new Set<string>();
+  const take = (words: string[], capitalOnly: boolean) => {
+    for (const w of words.slice(0, 4)) {
+      const bare = w.replace(/[.,;:!?)]+$/, "");
+      if (!bare || !NAME_WORD.test(bare) || NOT_NAME.has(bare.toLowerCase())) break;
+      if (bare !== PII_TOKENS.name) {
+        if (capitalOnly && !/^\p{Lu}/u.test(bare)) break;
+        if (bare.length >= 2) parts.add(bare.replace(/\.$/, ""));
+      }
+      if (/[.,;:!?)]$/.test(w)) break;
+    }
+  };
+  // introductions where the next words are surely the name, any capitalisation
+  for (const m of text.matchAll(/(?:nama\s+(?:saya|aku|lengkap(?:\s+saya)?)|namaku|my\s+(?:full\s+)?name\s+is|my\s+name's|perkenalkan,?\s+(?:nama\s+)?(?:saya|aku)|dipanggil|call\s+me)\s*(?:adalah|is|:)?\s+([^\n]{1,80})/giu)) {
+    take(m[1].split(/\s+/), false);
+  }
+  // "Halo, saya Bima …" / "Hi, I'm Bima …" (at the start or after a greeting), capitalised words only
+  for (const m of text.matchAll(/(?:^\s*|(?:halo|hai|hi|hello|hey)[,!.]?\s+)(?:i\s+am|i'm|i’m|saya|aku)\s+(\p{Lu}[^\n]{0,60})/giu)) {
+    take(m[1].split(/\s+/), true);
+  }
+  // a word or two between two name parts
+  for (const m of text.matchAll(/\[NAMA\]((?:\s+[\p{L}][\p{L}'’-]*){1,2})\s+\[NAMA\]/gu)) {
+    for (const w of m[1].trim().split(/\s+/)) if (!NOT_NAME.has(w.toLowerCase()) && w.length >= 2) parts.add(w);
+  }
+  return [...parts];
 }
