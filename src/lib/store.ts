@@ -146,14 +146,16 @@ export const useApp = create<State & Actions>()(
     }),
     {
       name: STORE_KEY,
-      version: 5,
+      version: 6,
       // v1 → v2: sections "projects" and "activities" were added. v2 → v3 → v4 → v5: new template sets.
       migrate: (persisted) => {
         const s = persisted as State;
         const template = (OLD_TEMPLATES[s.template as string] ?? s.template ?? "classic") as TemplateId;
         // Customize choices of templates that no longer exist are dropped
         const customs = Object.fromEntries(Object.entries(s.customs ?? {}).filter(([k]) => !(k in OLD_TEMPLATES))) as State["customs"];
-        return { ...s, template, customs, cv: s.cv ? normalizeCv(s.cv) : null, tailored: s.tailored ?? [] } as State & Actions;
+        // v6: languages saved under Skills move to a Languages list (normalizeCv), in tailored CVs too
+        const tailored = (s.tailored ?? []).map((t) => ({ ...t, cv: normalizeCv(t.cv) }));
+        return { ...s, template, customs, cv: s.cv ? normalizeCv(s.cv) : null, tailored } as State & Actions;
       },
       // On the server (and in `openui generate`) there is no localStorage: keep state in memory.
       storage: createJSONStorage(() =>

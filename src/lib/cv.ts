@@ -29,7 +29,37 @@ export function normalizeCv(cv: Cv): Cv {
       order.splice(before ? order.indexOf(before) + 1 : order.length, 0, k);
     }
   }
-  return { ...cv, order, extras: cv.extras.map((x) => ({ ...x, kind: x.kind ?? classifyExtra(x.title) })) };
+  return splitLanguages({ ...cv, order, extras: cv.extras.map((x) => ({ ...x, kind: x.kind ?? classifyExtra(x.title) })) });
+}
+
+// Language names (Indonesian and English spellings) and level words that may follow them.
+const LANG_NAMES =
+  "indonesia|indonesian|inggris|english|mandarin|chinese|tionghoa|kanton|cantonese|hokkien|jepang|japanese|korea|korean|arab|arabic|melayu|malay|thai|thailand|vietnam|vietnamese|tagalog|filipino|spanyol|spanish|prancis|perancis|french|jerman|german|belanda|dutch|italia|italian|portugis|portuguese|rusia|russian|hindi|tamil|jawa|javanese|sunda|sundanese|turki|turkish";
+const LANG_LEVEL =
+  "native|fluent|fasih|lancar|aktif|pasif|dasar|menengah|mahir|basic|beginner|elementary|intermediate|advanced|upper|proficient|professional|working|conversational|business|bilingual|mother|tongue|ibu|percakapan|lisan|tulisan|written|spoken|level|good|excellent|baik|cukup|sangat";
+const LANGUAGE_RE = new RegExp(
+  `^(?:bahasa\\s+)?(?:${LANG_NAMES})(?:\\s+language)?(?:\\s*(?:[(:,–—-]|\\s)\\s*(?:(?:${LANG_LEVEL}|[a-c][12]|toefl|ielts|toeic|jlpt|hsk|topik|n[1-5]|\\d+(?:[.,]\\d+)?|[/&+()\\s,.-])+))?\\)?$`,
+  "i",
+);
+
+/** "Bahasa Inggris (aktif)", "English – fluent", "Japanese (JLPT N3)" → true; "Java", "English Teaching" → false. */
+export const isLanguageName = (s: string) => LANGUAGE_RE.test(s.trim());
+
+const LANG_LIST_TITLE = /^(bahasa|languages?|kemampuan bahasa|language skills)$/i;
+
+/**
+ * Languages do not belong in Skills: they are moved to a "Bahasa" / "Languages" list (an existing
+ * one when there is, otherwise a new one titled in the CV's own language).
+ */
+export function splitLanguages(cv: Cv): Cv {
+  const langs = cv.skills.filter(isLanguageName);
+  if (!langs.length) return cv;
+  const skills = cv.skills.filter((s) => !isLanguageName(s));
+  const existing = cv.extras.find((x) => LANG_LIST_TITLE.test(x.title.trim()));
+  const add = (items: string[]) => [...items, ...langs.filter((l) => !items.some((i) => i.toLowerCase() === l.toLowerCase()))];
+  if (existing) return { ...cv, skills, extras: cv.extras.map((x) => (x === existing ? { ...x, items: add(x.items) } : x)) };
+  const indonesian = langs.some((l) => /^bahasa\b/i.test(l)) || /\b(dan|dengan|untuk|yang)\b/i.test(cv.summary);
+  return { ...cv, skills, extras: [...cv.extras, { id: `lang-${langs.length}-${skills.length}`, title: indonesian ? "Bahasa" : "Languages", items: langs, kind: "other" }] };
 }
 
 export type Experience = {

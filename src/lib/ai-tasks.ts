@@ -344,7 +344,7 @@ export function buildPrompt(input: TaskInput): string {
       "- summary: 2-3 short sentences built only from facts the user gave.",
       `- Each bullet: one duty or result, starts with a verb, at most 25 words. Where a number would make it stronger but is not given, write a placeholder like ${input.lang === "en" ? "[number] or [percentage]" : "[jumlah] or [persentase]"} (placeholders in the UI language).`,
       `- If a job or study period is not given, write ${input.lang === "en" ? "[period]" : "[periode]"} instead of guessing.`,
-      "- skills: skills the user names or that a described task directly shows, at most 15, each 1-3 words. The user will tick the ones to keep.",
+      "- skills: skills the user names or that a described task directly shows, at most 15, each 1-3 words. The user will tick the ones to keep. Languages (Bahasa Indonesia, English, Mandarin…) are NOT skills: put them in a CvExtra titled 'Bahasa'/'Languages', with the level if the user gave it (e.g. 'English (aktif)').",
       "- missingInfo: 2-6 short items a recruiter expects that the text lacks (e.g. graduation year, job dates, results).",
       "- extras: only for projects, activities (organisations, committees, volunteering), certifications or languages the user mentioned. Use the CvExtra title 'Proyek'/'Projects' for projects and 'Kegiatan'/'Activities' for organisations and activities.",
       "USER TEXT:",

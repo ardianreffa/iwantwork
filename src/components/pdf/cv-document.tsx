@@ -15,7 +15,7 @@ import { Document, Image, Link, Page, Rect, Svg, Text, View } from "@react-pdf/r
 import qrcode from "qrcode-generator";
 import { Fragment } from "react";
 
-import { type Cv, displayPhone, type Extra, type Profile, type SectionKey } from "@/lib/cv";
+import { type Cv, displayPhone, type Extra, type Profile, type SectionKey, splitLanguages } from "@/lib/cv";
 import type { CvFormat, TemplateId } from "@/lib/store";
 
 import { type CvCustom, DENSITY, type FontPairId, type PaperId, SIZE_DELTA } from "@/lib/cv-style";
@@ -59,7 +59,9 @@ const CM = 28.35;
  */
 export const NO_LIGATURES = { fontFeatureSettings: { liga: false, clig: false, dlig: false, rlig: false, ccmp: false } } as const;
 
-export function CvDocument(props: CvDocumentProps) {
+export function CvDocument(raw: CvDocumentProps) {
+  // languages shown under Languages, never under Skills (also for CVs saved before that rule)
+  const props = { ...raw, cv: splitLanguages(raw.cv) };
   const title = props.profile.fullName ? `CV ${props.profile.fullName}` : "CV";
   const render = TEMPLATE_RENDERERS[props.template] ?? TEMPLATE_RENDERERS.classic;
   return (
@@ -234,6 +236,13 @@ type Look = {
   inlineMeta?: boolean;
   /** Stacked text right-aligned, details without bullets (Minimal Designer education). */
   alignRight?: boolean;
+  /** Title (bold) and dates on line 1, organisation and place on line 2 (Minimal Designer). */
+  subBelow?: boolean;
+  /**
+   * The gap between entries goes ABOVE each entry instead of below: a section then ends right
+   * after its last line, so every section is followed by the same space (the heading's marginTop).
+   */
+  gapTop?: boolean;
   indent?: number;
   gap: number;
   entryGap?: number;
@@ -250,13 +259,14 @@ function Entry({ e, look }: { e: EntryData; look: Look }) {
   const meta = look.meta ?? look.size - 1;
   const lh = look.lh ?? 1.35;
   const when = dates(e.period);
+  const space = look.gapTop ? { marginTop: look.entryGap ?? look.gap / 2 } : { marginBottom: look.entryGap ?? look.gap / 2 };
   const items = e.items.map((b, i) => <BulletRow key={i} text={b} size={look.size} font={font} color={color} lh={lh} />);
   if (look.metaTop) {
     const m = look.metaTop;
     const sub = m.subColor ?? muted;
     // an entry is short: it moves to the next page whole (a split entry here made lines overlap)
     return (
-      <View wrap={false} style={{ marginBottom: look.entryGap ?? look.gap / 2 }}>
+      <View wrap={false} style={{ ...space }}>
         {m.split ? (
           <>
             {when || e.place ? (
@@ -283,7 +293,7 @@ function Entry({ e, look }: { e: EntryData; look: Look }) {
   }
   if (look.inlineMeta) {
     return (
-      <View style={{ marginBottom: look.entryGap ?? look.gap / 2 }}>
+      <View style={{ ...space }}>
         <Text style={{ fontSize: title, fontFamily: font, color, lineHeight: 1.3 }}>
           <Text style={{ fontFamily: look.titleFont ?? font, fontWeight: 700 }}>{e.title.toUpperCase()}</Text>
           {when || e.place ? <Text style={{ color: muted, fontSize: meta }}>{`   ${[e.place, when].filter(Boolean).join(" / ").toUpperCase()}`}</Text> : null}
@@ -293,9 +303,26 @@ function Entry({ e, look }: { e: EntryData; look: Look }) {
       </View>
     );
   }
+  if (look.subBelow) {
+    return (
+      <View style={{ ...space }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
+          <Text style={{ flex: 1, fontSize: title, fontFamily: look.titleFont ?? font, fontWeight: 700, color, lineHeight: 1.3 }}>{e.title}</Text>
+          {when ? <Text style={{ marginLeft: 10, fontSize: meta, fontFamily: font, color: muted, lineHeight: 1.5 }}>{when}</Text> : null}
+        </View>
+        {e.sub || e.place ? (
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
+            <Text style={{ flex: 1, fontSize: look.size, fontFamily: font, color, lineHeight: 1.3 }}>{e.sub}</Text>
+            {e.place ? <Text style={{ marginLeft: 10, fontSize: meta, fontFamily: font, color: muted, lineHeight: 1.4 }}>{e.place}</Text> : null}
+          </View>
+        ) : null}
+        {items}
+      </View>
+    );
+  }
   if (look.alignRight) {
     return (
-      <View style={{ marginBottom: look.entryGap ?? look.gap / 2, alignItems: "flex-end" }}>
+      <View style={{ ...space, alignItems: "flex-end" }}>
         <Text style={{ fontSize: title, fontFamily: look.titleFont ?? font, fontWeight: 700, color, lineHeight: 1.25, textAlign: "right" }}>{e.title}</Text>
         {e.sub ? <Text style={{ fontSize: look.size, fontFamily: font, color: muted, lineHeight: 1.3, textAlign: "right" }}>{e.sub}</Text> : null}
         {when || e.place ? <Text style={{ fontSize: meta, fontFamily: font, color: muted, textAlign: "right" }}>{[when, e.place].filter(Boolean).join(" · ")}</Text> : null}
@@ -309,7 +336,7 @@ function Entry({ e, look }: { e: EntryData; look: Look }) {
   }
   if (look.dateCol) {
     return (
-      <View style={{ marginBottom: look.entryGap ?? look.gap / 2, flexDirection: "row", alignItems: "flex-start" }}>
+      <View style={{ ...space, flexDirection: "row", alignItems: "flex-start" }}>
         <Text style={{ width: look.dateCol, paddingRight: 8, fontSize: meta, fontFamily: font, color, lineHeight: 1.3 }}>{when}</Text>
         <View style={{ flex: 1 }}>
           <Text style={{ fontSize: title, fontFamily: look.titleFont ?? font, fontWeight: 700, color, lineHeight: 1.3 }}>{e.title}</Text>
@@ -322,7 +349,7 @@ function Entry({ e, look }: { e: EntryData; look: Look }) {
     );
   }
   return (
-    <View style={{ marginBottom: look.entryGap ?? look.gap / 2 }}>
+    <View style={{ ...space }}>
       {look.stacked ? (
         <View>
           <Text style={{ fontSize: title, fontFamily: look.titleFont ?? font, fontWeight: 700, color, lineHeight: 1.25 }}>{e.title}</Text>
@@ -786,24 +813,25 @@ function MinimalPage(props: CvDocumentProps) {
   const F = fontsOf(props);
   const t = typo(cv, 9.5, props);
   const L = 186;
+  const PADR = 22;
   const big = (cv.headline.trim() || profile.fullName.trim()).toUpperCase();
-  const bigSize = Math.min(30 + 4 * t.k, (L - 4) / (0.64 * longestWord(big)));
-  const heading = (text: string) => (
-    <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h, marginTop: t.gap, marginBottom: t.gap * 0.45 }}>{text}</Text>
+  const bigSize = fitTitle(big, L - PADR, 30 + 4 * t.k, 4);
+  // one space between all sections of a column (entries carry their gap above them)
+  const G = 16 + 6 * t.k;
+  const heading = (text: string, right = false) => (
+    <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h, marginTop: G, marginBottom: 2, textAlign: right ? "right" : "left" }}>{text}</Text>
   );
-  const headingRight = (text: string) => (
-    <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h, marginTop: t.gap, marginBottom: t.gap * 0.45, textAlign: "right" }}>{text}</Text>
-  );
-  const look: Look = { font: F.body, size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap };
+  const look: Look = { font: F.body, size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: 8 + 3 * t.k, gapTop: true, subBelow: true };
   const main = cv.order.filter((k) => !["education", "skills"].includes(k));
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 46, paddingHorizontal: 44 })}>
       <View style={{ flexDirection: "row" }}>
-        <View style={{ width: L, paddingRight: 22, alignItems: "flex-end" }}>
-          <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: bigSize, lineHeight: 1.05, letterSpacing: -0.4, textAlign: "right" }}>{big}</Text>
+        <View style={{ width: L, paddingRight: PADR, alignItems: "flex-end" }}>
+          {/* the title never leaves the left column: its size shrinks to fit at most 4 lines */}
+          <Text style={{ width: L - PADR, fontFamily: F.head, fontWeight: 700, fontSize: bigSize, lineHeight: 1.05, letterSpacing: -0.3, textAlign: "right" }}>{big}</Text>
           <View style={{ width: 34, height: 2.5, backgroundColor: accent, marginTop: 10 }} />
-          {wantsPhoto(props) ? <Photo src={profile.photo} w={L - 22} h={((L - 22) * 4) / 3} style={{ marginTop: 26 }} /> : null}
-          <View style={{ marginTop: 20, alignItems: "flex-end" }}>
+          {wantsPhoto(props) ? <Photo src={profile.photo} w={L - PADR} h={((L - PADR) * 4) / 3} style={{ marginTop: 24 }} /> : null}
+          <View style={{ marginTop: 18, alignItems: "flex-end" }}>
             {cv.headline.trim() ? <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.title, textAlign: "right", marginBottom: 4 }}>{profile.fullName}</Text> : null}
             {contactLines(props).map((l) => (
               <Text key={l.text} style={{ fontSize: t.meta + 0.5, color: INK, lineHeight: 1.65, textAlign: "right" }}>
@@ -813,26 +841,49 @@ function MinimalPage(props: CvDocumentProps) {
           </View>
         </View>
         <View style={{ flex: 1, paddingLeft: 22 }}>
-          {spread(cv, main, (k, i) => (
-            <SectionBody cv={cv} k={k} labels={labels} heading={(x) => (i === 0 ? <View style={{ marginTop: -t.gap + 4 }}>{heading(x)}</View> : heading(x))} look={look} />
+          {main.map((k, i) => (
+            <SectionBody key={k} cv={cv} k={k} labels={labels} heading={(x) => (i === 0 ? <View style={{ marginTop: -G + 2 }}>{heading(x)}</View> : heading(x))} look={look} />
           ))}
         </View>
       </View>
       {hasSection(cv, "education") || hasSection(cv, "skills") ? (
-        <>
-          <View style={{ flexGrow: 1, maxHeight: 50 }} />
-          <View style={{ flexDirection: "row" }}>
-            <View style={{ width: L, paddingRight: 22 }}>
-              <SectionBody cv={cv} k="education" labels={labels} heading={headingRight} look={{ ...look, alignRight: true, size: t.body - 0.3 }} />
-            </View>
-            <View style={{ flex: 1, paddingLeft: 22 }}>
-              <SectionBody cv={cv} k="skills" labels={labels} heading={heading} look={{ ...look, skillList: true }} />
-            </View>
+        // Education and Skills side by side, right under the content, headings on one line
+        <View style={{ flexDirection: "row", marginTop: G * 0.5 }}>
+          <View style={{ width: L, paddingRight: PADR }}>
+            <SectionBody cv={cv} k="education" labels={labels} heading={(x) => heading(x, true)} look={{ ...look, subBelow: false, alignRight: true, size: t.body - 0.3 }} />
           </View>
-        </>
+          <View style={{ flex: 1, paddingLeft: 22 }}>
+            <SectionBody cv={cv} k="skills" labels={labels} heading={(x) => heading(x)} look={{ ...look, skillList: true }} />
+          </View>
+        </View>
       ) : null}
     </Page>
   );
+}
+
+/**
+ * Font size for a big title in a box `width` wide: the longest word fits on one line and the
+ * whole title takes at most `maxLines` lines (estimated with bold capital letter widths).
+ */
+function fitTitle(text: string, width: number, max: number, maxLines: number) {
+  const CH = 0.68; // average width of a bold capital, in em
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines = (size: number) => {
+    let n = 1;
+    let used = 0;
+    for (const w of words) {
+      const len = w.length * CH * size;
+      const need = used ? used + 0.3 * size + len : len;
+      if (need > width && used) {
+        n++;
+        used = len;
+      } else used = need;
+    }
+    return n;
+  };
+  let size = Math.min(max, width / (CH * longestWord(text)));
+  while (size > 12 && lines(size) > maxLines) size -= 0.5;
+  return size;
 }
 
 /**
@@ -1041,8 +1092,10 @@ function SideProfilePage(props: CvDocumentProps) {
   const [first, rest] = splitName(profile.fullName);
   const size = Math.min(32 + 4 * t.k, 190 / (0.64 * longestWord(profile.fullName)));
   const GREY = "#9a9a9a";
+  // one space between all sections of the right column (entries carry their gap above them)
+  const G = 18 + 6 * t.k;
   const heading = (text: string) => (
-    <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.meta + 0.5, letterSpacing: 0.3, marginTop: t.gap * 1.2, marginBottom: t.gap * 0.5 }}>{text.toUpperCase()}</Text>
+    <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.meta + 0.5, letterSpacing: 0.3, marginTop: G, marginBottom: 0 }}>{text.toUpperCase()}</Text>
   );
   // a list titled "Languages" / "Bahasa" sits beside the skills; the other lists stay below
   const langList = cv.extras.find((x) => (x.kind ?? "other") === "other" && /language|bahasa/i.test(x.title) && x.items.length);
@@ -1054,7 +1107,7 @@ function SideProfilePage(props: CvDocumentProps) {
       {s}
     </Text>
   );
-  const look: Look = { font: F.body, size: t.body, title: t.body + 0.2, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, metaTop: { color: GREY, subColor: GREY } };
+  const look: Look = { font: F.body, size: t.body, title: t.body + 0.2, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, metaTop: { color: GREY, subColor: GREY }, gapTop: true };
   const main = rest2.order.filter((k) => !["summary", "skills"].includes(k));
   const contact = (
     <View>
@@ -1065,10 +1118,9 @@ function SideProfilePage(props: CvDocumentProps) {
       ))}
     </View>
   );
-  const short = isShortCv(cv);
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 44, paddingHorizontal: 44 })}>
-      <View style={{ flexDirection: flip(props) ? "row-reverse" : "row", flexGrow: 1 }}>
+      <View style={{ flexDirection: flip(props) ? "row-reverse" : "row" }}>
         <View style={flip(props) ? { width: "40%", paddingLeft: 26 } : { width: "40%", paddingRight: 26 }}>
           {wantsPhoto(props) ? <Photo src={profile.photo} w={60} h={80} style={{ marginBottom: 22 }} /> : null}
           <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: size, lineHeight: 1, letterSpacing: -0.6 }}>{first.toUpperCase()}</Text>
@@ -1076,17 +1128,18 @@ function SideProfilePage(props: CvDocumentProps) {
           <View style={{ width: 26, height: 2.5, backgroundColor: accent, marginTop: 10 }} />
           {cv.headline ? <Text style={{ fontSize: t.body, marginTop: 10 }}>{cv.headline}</Text> : null}
           {profile.city ? <Text style={{ fontSize: t.body, color: GREY }}>{profile.city}</Text> : null}
-          {cv.summary.trim() ? <Text style={{ fontSize: t.body, lineHeight: t.lh, marginTop: t.gap * 1.3 }}>{cv.summary}</Text> : null}
-          {short ? <View style={{ flexGrow: 1, minHeight: 24 }} /> : <View style={{ height: t.gap * 1.3 }} />}
-          {contact}
+          {cv.summary.trim() ? <Text style={{ fontSize: t.body, lineHeight: t.lh, marginTop: G }}>{cv.summary}</Text> : null}
+          {/* contact right under the summary */}
+          <View style={{ marginTop: G }}>{contact}</View>
         </View>
         <View style={{ flex: 1 }}>
           {cv.skills.length || langList ? (
-            <View style={{ flexDirection: "row", marginTop: -t.gap * 1.2 }}>
+            <View style={{ flexDirection: "row", marginTop: -G }}>
               {cv.skills.length
                 ? skillCols.map((col, i) => (
                     <View key={i} style={{ width: "50%", paddingRight: 10 }}>
                       {heading(i === 0 ? labels.skills : " ")}
+                      <View style={{ height: 4 }} />
                       {col.map(small)}
                     </View>
                   ))
@@ -1094,13 +1147,14 @@ function SideProfilePage(props: CvDocumentProps) {
               {langList ? (
                 <View style={{ width: "50%" }}>
                   {heading(langList.title)}
+                  <View style={{ height: 4 }} />
                   {langList.items.map(small)}
                 </View>
               ) : null}
             </View>
           ) : null}
           {main.map((k, i) => (
-            <SectionBody key={k} cv={rest2} k={k} labels={labels} heading={(x) => (i === 0 && !cv.skills.length && !langList ? <View style={{ marginTop: -t.gap * 1.2 }}>{heading(x)}</View> : heading(x))} look={look} />
+            <SectionBody key={k} cv={rest2} k={k} labels={labels} heading={(x) => (i === 0 && !cv.skills.length && !langList ? <View style={{ marginTop: -G }}>{heading(x)}</View> : heading(x))} look={look} />
           ))}
         </View>
       </View>
