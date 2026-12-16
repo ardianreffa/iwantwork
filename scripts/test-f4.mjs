@@ -14,7 +14,7 @@ try {
   console.log("old template migrated:", migrated, "| thumbnails loaded:", thumbs.filter(Boolean).length, "/", thumbs.length, "| cards:", groups,
     "| ATS options:", await page.$$eval('[data-ats="true"]', (e) => e.length));
   const src1 = await page.$eval('[data-testid="pdf-preview"]', (e) => e.src);
-  await page.click('[data-template="editorial"]'); await sleep(1200);
+  await page.click('[data-template="boldname"]'); await sleep(1200);
   const warn = await page.$('[data-testid="creative-warning"]');
   const src2 = await page.$eval('[data-testid="pdf-preview"]', (e) => e.src);
   console.log("preview is a PDF blob:", src1.startsWith("blob:"), "| re-rendered after template change:", src1 !== src2, "| creative warning:", !!warn);

@@ -75,7 +75,9 @@ function toPng(pdf: string, prefix: string, width: number) {
   return Number(execFileSync("osascript", ["-l", "JavaScript", "scripts/pdf-to-png.js", pdf, prefix, String(width)]).toString().trim());
 }
 
-async function make(template: string, data: Cv, name: string, dir: string, width: number, showPhoto = true, who = profile) {
+async function make(template: string, data: Cv, name: string, dir: string, width: number, showPhoto = true, base = profile) {
+  // Accent Grid shows its QR code to the portfolio (fictional address)
+  const who = template === "accentgrid" ? { ...base, links: { portfolio: "rinawijaya.com" } } : base;
   const pdf = path.join(tmp, `${name}.pdf`);
   const buf = await renderToBuffer(
     <CvDocument cv={data} profile={{ ...who, photo }} template={template as never} format="id" labels={labels} accent="#1f5fbf" showPhoto={showPhoto} />,

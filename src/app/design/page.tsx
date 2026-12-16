@@ -25,14 +25,14 @@ const TEMPLATES: Tpl[] = [
   { id: "modern", name: "design.modern", desc: "design.modernDesc", ats: true },
   { id: "professional", name: "design.professional", desc: "design.professionalDesc", ats: true },
   { id: "compact", name: "design.compact", desc: "design.compactDesc", ats: true },
-  { id: "editorial", name: "design.editorial", desc: "design.editorialDesc", ats: false },
-  { id: "poster", name: "design.poster", desc: "design.posterDesc", ats: false },
+  { id: "highlight", name: "design.highlight", desc: "design.highlightDesc", ats: false },
   { id: "grid", name: "design.grid", desc: "design.gridDesc", ats: false },
   { id: "sidebar", name: "design.sidebar", desc: "design.sidebarDesc", ats: false },
-  { id: "highlight", name: "design.highlight", desc: "design.highlightDesc", ats: false },
-  { id: "soft", name: "design.soft", desc: "design.softDesc", ats: false },
-  { id: "threecol", name: "design.threecol", desc: "design.threecolDesc", ats: false },
-  { id: "center", name: "design.center", desc: "design.centerDesc", ats: false },
+  { id: "minimal", name: "design.minimal", desc: "design.minimalDesc", ats: false },
+  { id: "swissclean", name: "design.swissclean", desc: "design.swisscleanDesc", ats: false },
+  { id: "accentgrid", name: "design.accentgrid", desc: "design.accentgridDesc", ats: false },
+  { id: "boldname", name: "design.boldname", desc: "design.boldnameDesc", ats: false },
+  { id: "sideprofile", name: "design.sideprofile", desc: "design.sideprofileDesc", ats: false },
 ];
 
 /** Everything the PDF needs, from the saved choices. */

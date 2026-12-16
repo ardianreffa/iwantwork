@@ -29,19 +29,19 @@ export const DEFAULT_FONT: Record<TemplateId, FontPairId> = {
   modern: "arimo",
   professional: "carlito",
   compact: "arimo",
-  editorial: "display",
-  poster: "display",
   grid: "display",
   sidebar: "display",
   highlight: "display",
-  soft: "display",
-  threecol: "display",
-  center: "display",
+  minimal: "display",
+  swissclean: "display",
+  accentgrid: "display",
+  boldname: "display",
+  sideprofile: "display",
 };
 /** Templates with a sidebar or a column that can move to the other side. */
-export const SIDE_TEMPLATES: TemplateId[] = ["editorial", "poster", "sidebar"];
+export const SIDE_TEMPLATES: TemplateId[] = ["sidebar", "boldname", "sideprofile"];
 /** Templates whose name block can be left-aligned or centred. */
-export const NAME_TEMPLATES: TemplateId[] = [...ATS_TEMPLATES, "highlight", "soft"];
+export const NAME_TEMPLATES: TemplateId[] = [...ATS_TEMPLATES, "highlight"];
 export const DEFAULT_NAME_ALIGN = (t: TemplateId): NameAlignId => (t === "classic" || t === "professional" ? "center" : "left");
 
 export const SIZES: SizeId[] = ["s", "m", "l"];

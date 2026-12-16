@@ -19,6 +19,8 @@ import { seedState } from "./seed.mjs";
 
 registerCvFonts(path.resolve("public/fonts"));
 // PAPER=letter renders everything on US Letter (default A4) and checks the page size.
+// CUSTOM_JSON='{"side":"right"}' checks one Customize choice instead of every combination
+const ONE_CUSTOM: CvCustom | undefined = process.env.CUSTOM_JSON ? JSON.parse(process.env.CUSTOM_JSON) : undefined;
 const PAPER = process.env.PAPER === "letter" ? ("letter" as const) : ("a4" as const);
 const PAGE_W = PAPER === "letter" ? 612 : 595.28;
 const out = process.argv[2] || ".test-build/pdf";
@@ -207,7 +209,7 @@ if (process.env.CUSTOM) {
     for (const format of ["id", "intl"] as const)
       for (const accent of accents)
         for (const fx of [FIXTURES.short, FIXTURES.jd, FIXTURES.jd2, FIXTURES.long])
-          await check(template, format, accent, fx, undefined, accents.length > 1 ? "-" + accent.slice(1) : "", accents.length > 1);
+          await check(template, format, accent, fx, ONE_CUSTOM, accents.length > 1 ? "-" + accent.slice(1) : "", accents.length > 1);
 }
 console.log(`${runs - failures}/${runs} PDF checks passed${shrunk ? ` (auto-shrunk to fit: ${shrunk})` : ""}`);
 process.exit(failures ? 1 : 0);

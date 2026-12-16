@@ -9,16 +9,16 @@ const waitNew = async (old) => { for (let i = 0; i < 60; i++) { const s = await 
 const pick = async (row, value) => { const old = await src(); await page.click(`[data-testid=${row}] button[data-value=${value}]`); return (await waitNew(old)) !== "timeout"; };
 try {
   await page.goto(BASE + "/", { waitUntil: "networkidle0" });
-  await page.evaluate((s) => localStorage.setItem("iwantwork-data", JSON.stringify(s)), seedState({ lang: "en", template: "editorial" }));
+  await page.evaluate((s) => localStorage.setItem("iwantwork-data", JSON.stringify(s)), seedState({ lang: "en", template: "boldname" }));
   await page.goto(BASE + "/design", { waitUntil: "networkidle0" }); await sleep(2500);
   const rows = await page.$$eval("[data-testid=customize] [role=radiogroup]", (r) => r.map((x) => x.getAttribute("data-testid")));
-  console.log("editorial rows:", rows);
+  console.log("boldname rows:", rows);
   console.log("font serif -> preview changed:", await pick("opt-font", "serif"));
   console.log("side right -> preview changed:", await pick("opt-side", "right"));
   console.log("size l:", await pick("opt-size", "l"), "| density airy:", await pick("opt-density", "airy"));
   await sleep(1500);
   console.log("fit note:", await page.$eval("[data-testid=fit-note]", (e) => e.textContent).catch(() => "none"));
-  await page.screenshot({ path: `${out}/v7-editorial.png` });
+  await page.screenshot({ path: `${out}/v7-boldname.png` });
   await page.reload({ waitUntil: "networkidle0" }); await sleep(1500);
   const kept = await page.$$eval("[data-testid=customize] button.on", (b) => b.map((x) => x.dataset.value));
   console.log("after reload active:", kept);
