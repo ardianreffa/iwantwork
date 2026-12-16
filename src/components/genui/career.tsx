@@ -469,8 +469,9 @@ function HonestNoteView({ kind, text }: { kind: "missing" | "ai" | "source"; tex
   }[kind] ?? { bg: "#f2f3f5", fg: "#3a3d44", line: "#c9ccd3", tag: "" };
   return (
     <div style={{ background: look.bg, color: look.fg, borderRadius: 12, padding: "10px 14px", boxShadow: `inset 0 -2px 0 ${look.line}`, fontSize: 14, lineHeight: 1.5, width: "100%", boxSizing: "border-box" }} data-component="HonestNote">
-      <span style={{ ...label, color: look.fg, marginRight: 8 }}>{look.tag}</span>
-      {text}
+      {/* the tag on its own line, so it never runs into the sentence */}
+      <div style={{ ...label, color: look.fg, marginBottom: 2 }}>{look.tag}</div>
+      <div>{text}</div>
     </div>
   );
 }

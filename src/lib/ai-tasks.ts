@@ -394,7 +394,7 @@ const PROACTIVE: Record<ProactiveTask, string[]> = {
     "DATA.goal: format (id = Indonesian style with photo, intl = international, no photo), job types from the CV and saved jobs, and how the user applies (portal = online job portals that read CVs with ATS software; direct = straight to HR by email or WhatsApp). DATA.templates lists the template ids with a description and whether they are ATS-friendly.",
     'Answer exactly root = Col([TemplateAdvice(title, [TemplatePick(templateId, reason), ...])]) and nothing else.',
     "- templateId must be an id from DATA.templates. For portals pick ATS-friendly templates. For creative or design jobs applying directly, a visual template may fit.",
-    "- reason: tie it to DATA.goal (format, job type, how they apply). Short.",
+    "- reason: ONE short sentence (at most 20 words) tied to DATA.goal (format, job type, how they apply).",
   ],
   "jobs-top": [
     "TASK: pick the best 3 jobs from a search for this CV.",

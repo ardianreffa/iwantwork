@@ -222,3 +222,19 @@ export function parseRefKey(key: string | null): SentenceRef | null {
   return null;
 }
 
+
+/**
+ * The phone number as printed in the CV. A number written with its country code but without
+ * the "+" ("62 812-3456-7890") gets it back ("+62 812-3456-7890"); "0812…" and numbers
+ * that already have a "+" stay exactly as typed.
+ */
+export function displayPhone(phone: string) {
+  const p = phone.trim();
+  if (!p || p.includes("+")) return p;
+  // Southeast Asia, Australia, UK, US/Canada country codes, followed by a full number
+  const m = /^\(?(62|60|65|63|66|84|855|856|95|673|670|61|44|1)\)?[\s.-]?(\d[\d\s().-]{6,})$/.exec(p);
+  if (!m || p.startsWith("0")) return p;
+  // "1" only for a full North American number (10 digits after it)
+  if (m[1] === "1" && m[2].replace(/\D/g, "").length !== 10) return p;
+  return p.startsWith("(") ? `+${m[1]} ${m[2].trim()}` : `+${p}`;
+}

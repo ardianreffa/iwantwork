@@ -261,7 +261,7 @@ function CvCheckView({ verdict, items }: { verdict: string; items: Record<string
 
 export const TemplatePick = defineComponent({
   name: "TemplatePick",
-  description: "One recommended CV template in TemplateAdvice. templateId: one id from TEMPLATES. reason: one or two short sentences tied to the user's goal in DATA.",
+  description: "One recommended CV template in TemplateAdvice. templateId: one id from TEMPLATES. reason: ONE short sentence (at most 20 words) tied to the user's goal in DATA.",
   props: z.object({ templateId: z.string(), reason: z.string() }),
   component: () => null,
 });
@@ -280,23 +280,24 @@ function TemplateAdviceView({ title, picks }: { title: string; picks: Record<str
   return (
     <div style={card} data-component="TemplateAdvice">
       <div style={titleText}>{title}</div>
-      <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.max(1, valid.length)}, minmax(0,1fr))`, gap: 12, marginTop: 10 }}>
+      {/* one full-width row per pick: the reason gets the whole width and never runs into the next card */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 10 }}>
         {valid.map((p) => {
           const id = String(p.templateId);
           const on = template?.current === id;
           return (
-            <div key={id} style={{ border: `1px solid ${on ? BLUE : "#eef0f3"}`, borderRadius: 14, padding: 12, display: "flex", gap: 12 }} data-pick={id}>
+            <div key={id} style={{ border: `1px solid ${on ? BLUE : "#eef0f3"}`, borderRadius: 14, padding: 12, display: "flex", gap: 14, alignItems: "center", minWidth: 0 }} data-pick={id}>
               {/* eslint-disable-next-line @next/next/no-img-element -- small static thumbnail */}
-              <img src={`/thumbs/${id}.png`} alt="" style={{ width: 64, height: 90, objectFit: "cover", objectPosition: "top", borderRadius: 6, border: "1px solid #eef0f3" }} />
-              <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6 }}>
+              <img src={`/thumbs/${id}.png`} alt="" style={{ width: 56, height: 78, flexShrink: 0, objectFit: "cover", objectPosition: "top", borderRadius: 6, border: "1px solid #eef0f3" }} />
+              <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
                 <div style={{ fontWeight: 500, textTransform: "capitalize" }}>{id}</div>
-                <div style={muted}>{String(p.reason ?? "")}</div>
-                {template && (
-                  <button type="button" style={{ ...btn(!on), alignSelf: "flex-start" }} disabled={on} onClick={() => template.use(id)} data-use-template={id}>
-                    {on ? L("✓ In use", "✓ Dipakai") : L("Use this template", "Pakai template ini")}
-                  </button>
-                )}
+                <div style={{ ...muted, overflowWrap: "anywhere" }}>{String(p.reason ?? "")}</div>
               </div>
+              {template && (
+                <button type="button" style={{ ...btn(!on), flexShrink: 0 }} disabled={on} onClick={() => template.use(id)} data-use-template={id}>
+                  {on ? L("✓ In use", "✓ Dipakai") : L("Use this template", "Pakai template ini")}
+                </button>
+              )}
             </div>
           );
         })}

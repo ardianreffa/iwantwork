@@ -55,9 +55,10 @@ export function AiScreenView(props: {
     <div className="ai-screen stack gap-8" data-testid={props.testid} data-streaming={props.streaming ? "1" : "0"} data-components={componentsIn(props.program).join(",")} data-cache={props.meta?.fromCache ? "1" : "0"}>
       {showLabel && (
         <div className={`ai-label ${props.streaming ? "live" : ""}`} data-testid="ai-label">
-          {props.streaming
-            ? L(`Building your screen… · ${count} components so far`, `Menyusun layarmu… · ${count} komponen sejauh ini`)
-            : L(`Built by AI for you · ${count} components`, `Disusun AI untukmu · ${count} komponen`)}
+          {/* a small badge; the number of components is in "How this screen was built" */}
+          <span className="ai-badge" data-components-count={count}>
+            <span aria-hidden>✦</span> {props.streaming ? L("Building your screen…", "Menyusun layarmu…") : L("Built by AI", "Disusun AI")}
+          </span>
           {!props.streaming && props.meta?.fromCache && <span className="ai-label-cache">{L("saved copy, no AI call", "salinan tersimpan, tanpa panggilan AI")}</span>}
         </div>
       )}
@@ -196,7 +197,7 @@ export function BuiltWith({ program, streaming, meta, errors }: { program: strin
             <dt>{L("asked", "diminta")}</dt>
             <dd>{meta?.question || "—"}</dd>
             <dt>{L("components", "komponen")}</dt>
-            <dd data-built="components">{components.join(", ") || "—"}</dd>
+            <dd data-built="components">{components.length ? `${countComponents(codeOf(program))} · ${components.join(", ")}` : "—"}</dd>
             <dt>{L("tools", "alat")}</dt>
             <dd data-built="tools">
               {meta?.tools.length

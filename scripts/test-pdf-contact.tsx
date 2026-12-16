@@ -37,5 +37,12 @@ for (const format of ["intl", "id"] as const)
     const linkOk = isAts(template) ? urls.length === 0 : ["https://www.linkedin.com/in/rina-wijaya", "https://github.com/rinaw", "https://rinawijaya.com"].every((u) => urls.some((x) => x.replace(/\/$/, "") === u));
     check(shown && linkOk && text.includes("+62 812") && doc.numPages === 1 && !text.includes("https://"), `${template}/${format}: short links shown, ${isAts(template) ? "plain text" : `${urls.length} clickable`}, +62 kept, ${doc.numPages} page`);
   }
+// The phone keeps or regains its "+" (a number typed with the country code but no "+").
+for (const [typed, shown] of [["62 812-3456-7890", "+62 812-3456-7890"], ["+62 812-3456-7890", "+62 812-3456-7890"], ["0812 3456 7890", "0812 3456 7890"], ["(62) 812 3456 7890", "+62 812 3456 7890"], ["65 9123 4567", "+65 9123 4567"]]) {
+  const buf = await renderToBuffer(<CvDocument cv={cv} profile={{ ...profile, phone: typed } as never} template="classic" format="intl" labels={labels} />);
+  const doc = await getDocument({ data: new Uint8Array(buf) }).promise;
+  const text = (await (await doc.getPage(1)).getTextContent()).items.map((i) => ("str" in i ? i.str : "")).join("");
+  check(text.includes(shown), `phone "${typed}" → "${shown}"`);
+}
 console.log(fails ? `${fails} FAILED` : "ALL PASS");
 process.exit(fails ? 1 : 0);

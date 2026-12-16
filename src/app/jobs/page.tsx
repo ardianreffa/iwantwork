@@ -208,11 +208,24 @@ function Jobs() {
           </section>
 
           {error && <div className="notice notice-danger">{error}</div>}
-          {result?.notices.map((n) => (
-            <div key={n.source} className="notice notice-info small" data-testid="job-notice">
-              {t(`jobs.notice.${n.kind}` as I18nKey, { s: SOURCE_NAME[n.source] })}
-            </div>
-          ))}
+          {/* a source that does not cover the country (e.g. Jooble for Indonesia) is expected: only in the technical details */}
+          {result?.notices
+            .filter((n) => n.kind !== "not_available")
+            .map((n) => (
+              <div key={n.source} className="notice notice-info small" data-testid="job-notice">
+                {t(`jobs.notice.${n.kind}` as I18nKey, { s: SOURCE_NAME[n.source] })}
+              </div>
+            ))}
+          {result && result.notices.length > 0 && (
+            <details className="small muted job-tech" data-testid="job-tech">
+              <summary>{lang === "en" ? "Search details (technical)" : "Detail pencarian (teknis)"}</summary>
+              <ul>
+                {result.notices.map((n) => (
+                  <li key={n.source}>{t(`jobs.notice.${n.kind}` as I18nKey, { s: SOURCE_NAME[n.source] })}</li>
+                ))}
+              </ul>
+            </details>
+          )}
 
           {!busy && proactiveBody && (
             <ProactivePanel

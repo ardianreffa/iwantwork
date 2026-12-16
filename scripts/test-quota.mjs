@@ -40,7 +40,7 @@ try {
   if (mode === "fallback") {
     check("limit hit → another free model answered", a.model === "google/gemini-4-hydrogen-free", `model: ${a.model}`);
     check("skipped models listed in 'How this screen was built'", /gemini-3\.6-flash-free/.test(a.tried) && /gemini-3\.1-pro-free/.test(a.tried), a.tried.replace(/\n/g, " | ").slice(0, 200));
-    check("label: Built by AI for you · N components", /Built by AI for you · \d+ components/.test(a.label), a.label);
+    check("label: ✦ Built by AI badge", /✦\s*Built by AI/.test(a.label), a.label);
     check("source: new", /new/.test(a.source), a.source);
     const before = n.ai;
     // same question and same data again → from this browser's cache

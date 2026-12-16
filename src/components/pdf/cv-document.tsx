@@ -14,7 +14,7 @@
 import { Circle, Defs, Document, Image, Link, Page, RadialGradient, Stop, Svg, Text, View } from "@react-pdf/renderer";
 import { Fragment } from "react";
 
-import type { Cv, Extra, Profile, SectionKey } from "@/lib/cv";
+import { type Cv, displayPhone, type Extra, type Profile, type SectionKey } from "@/lib/cv";
 import type { CvFormat, TemplateId } from "@/lib/store";
 
 import { type CvCustom, DENSITY, type FontPairId, type PaperId, SIZE_DELTA } from "@/lib/cv-style";
@@ -76,7 +76,7 @@ export type ContactItem = { text: string; href?: string };
 
 export function contactParts(profile: Profile, format: CvFormat): ContactItem[] {
   const place = format === "id" ? profile.address || profile.city : profile.city;
-  const plain = [profile.email, profile.phone, place].map((s) => s.trim()).filter(Boolean).map((text) => ({ text }));
+  const plain = [profile.email, displayPhone(profile.phone), place].map((s) => s.trim()).filter(Boolean).map((text) => ({ text }));
   // short address on the page ("linkedin.com/in/rina"), full https:// link behind it
   const links = filledLinks(profile.links).map((l) => ({ text: shortUrl(l.url), href: hrefOf(l.url) }));
   return [...plain, ...links];

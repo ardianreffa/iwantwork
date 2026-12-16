@@ -58,7 +58,7 @@ try {
   await page.goto(`${BASE}/edit`, { waitUntil: "networkidle0" });
   p = await panel("edit-check");
   check("A2 CV check built on open", /CvCheck/.test(p.components), p.components);
-  check("A6 label 'Built by AI for you · N components'", /Built by AI for you · \d+ components/.test(p.label), p.label);
+  check("A6 label '✦ Built by AI' badge", /✦\s*Built by AI/.test(p.label), p.label);
   check("A6 skeleton with 'Building your screen…' while streaming", await page.evaluate(() => window.__sawBuilding));
   const counts = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll("[data-count]")].map((e) => [e.dataset.count, e.innerText.trim()])));
   check("A2 counts come from code (placeholders = 2 in the seeded CV)", counts.placeholders === "2", JSON.stringify(counts));

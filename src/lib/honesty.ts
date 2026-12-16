@@ -150,17 +150,42 @@ function stem(w: string) {
   return s;
 }
 
+/**
+ * English word family: "test", "tests", "tested", "testing" → "test"; "analyze", "analyzed",
+ * "analysis", "analyses" → "analyz"; "manage", "managed", "management" → "manag".
+ * Used on both sides, so a word counts as known when the user wrote another form of it.
+ */
+export function wordFamily(w: string) {
+  let s = w
+    .replace(/ysis$/, "yze")
+    .replace(/yses$/, "yzes")
+    .replace(/ys(e|ed|es|ing)$/, "yz$1")
+    .replace(/is(e|ed|es|ing|ation|ations)$/, "iz$1");
+  if (/ies$/.test(s) && s.length > 4) s = s.slice(0, -3) + "y";
+  else if (/ied$/.test(s) && s.length > 4) s = s.slice(0, -3) + "y";
+  for (const suf of ["ations", "ation", "ments", "ment", "ings", "ing", "ers", "er", "ed", "es", "s", "e"]) {
+    if (s.endsWith(suf) && s.length - suf.length >= 3) {
+      s = s.slice(0, -suf.length);
+      break;
+    }
+  }
+  // "stopped" → "stopp" → "stop"
+  return s.replace(/([b-df-hj-np-tv-z])\1$/, "$1");
+}
+
 function sourceIndex(sources: string[]) {
   const words = new Set<string>();
   const stems = new Set<string>();
   const prefixes = new Set<string>();
   const groups = new Set<number>();
   const cognates = new Set<string>();
+  const families = new Set<string>();
   for (const src of sources) {
     for (const piece of src.split(WORD_RE)) {
       if (!WORD_RE.test(piece)) continue;
       const w = normalize(piece);
       words.add(w);
+      families.add(wordFamily(w));
       const st = stem(w);
       stems.add(st);
       if (st.length >= 6) prefixes.add(st.slice(0, 6));
@@ -172,7 +197,7 @@ function sourceIndex(sources: string[]) {
       for (const n of w.match(/\d+/g) ?? []) words.add(n);
     }
   }
-  return { words, stems, prefixes, groups, cognates };
+  return { words, stems, prefixes, groups, cognates, families };
 }
 
 export function checkHonesty(suggestion: string, sources: string[]): { spans: HonestySpan[]; flagged: string[] } {
@@ -202,6 +227,7 @@ export function checkHonesty(suggestion: string, sources: string[]): { spans: Ho
         (g !== undefined && idx.groups.has(g)) ||
         (cg.length >= 5 && idx.cognates.has(cg.slice(0, 6))) ||
         idx.words.has(w) ||
+        idx.families.has(wordFamily(w)) ||
         idx.stems.has(st) ||
         (st.length >= 6 && idx.prefixes.has(st.slice(0, 6)));
     }
