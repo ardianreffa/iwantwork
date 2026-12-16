@@ -23,5 +23,10 @@ check(en.extras[0]?.title === "Languages", `English CV → 'Languages': ${en.ext
 check(splitLanguages({ ...base, skills: ["SQL"] }) === undefined || splitLanguages({ ...base, skills: ["SQL"] }).extras.length === 0, "no languages → unchanged");
 const n = normalizeCv({ ...base, order: ["summary", "skills"] } as Cv);
 check(!n.skills.some(isLanguageName) && n.extras.some((x) => x.title === "Bahasa"), "normalizeCv (saved CVs, new drafts) moves them");
+const d = splitLanguages({ ...withList, extras: [{ id: "x", title: "Bahasa", items: ["Bahasa Inggris"], kind: "other" as const }], skills: ["SQL", "Bahasa Inggris (aktif)", "Bahasa Indonesia"] });
+check(d.extras[0].items.join(",") === "Bahasa Inggris (aktif),Bahasa Indonesia", `one entry per language, the one with the level kept: ${d.extras[0].items}`);
+const many = ["Customer Service", "Microsoft Excel", "Komunikasi", "Administrasi", "Negosiasi", "Data Entry", "SAP", "Public Speaking", "Java", "Thai Cooking", "English Literature", "Korean Drama", "Bahasa Inggris (aktif)"];
+const m = splitLanguages({ ...base, skills: many });
+check(m.skills.length === many.length - 1, `many skills: only the language leaves Skills (${m.skills.length}/${many.length})`);
 console.log(fails ? `${fails} FAILED` : "ALL PASS");
 process.exit(fails ? 1 : 0);

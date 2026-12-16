@@ -347,7 +347,7 @@
     },
     "TemplatePick": {
       "signature": "TemplatePick(templateId: string, reason: string)",
-      "description": "One recommended CV template in TemplateAdvice. templateId: one id from TEMPLATES. reason: ONE short sentence (at most 20 words) tied to the user's goal in DATA."
+      "description": "One recommended CV template in TemplateAdvice. templateId: one id from TEMPLATES. reason: ONE short sentence (at most 14 words) tied to the user's goal in DATA."
     },
     "TopMatches": {
       "signature": "TopMatches(title: string, matches: TopMatch[])",
@@ -3687,7 +3687,7 @@
           "reason"
         ],
         "additionalProperties": false,
-        "description": "One recommended CV template in TemplateAdvice. templateId: one id from TEMPLATES. reason: ONE short sentence (at most 20 words) tied to the user's goal in DATA."
+        "description": "One recommended CV template in TemplateAdvice. templateId: one id from TEMPLATES. reason: ONE short sentence (at most 14 words) tied to the user's goal in DATA."
       },
       "TopMatches": {
         "type": "object",

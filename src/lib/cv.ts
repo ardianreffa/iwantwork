@@ -45,6 +45,17 @@ const LANGUAGE_RE = new RegExp(
 /** "Bahasa Inggris (aktif)", "English – fluent", "Japanese (JLPT N3)" → true; "Java", "English Teaching" → false. */
 export const isLanguageName = (s: string) => LANGUAGE_RE.test(s.trim());
 
+const langKey = (s: string) => s.toLowerCase().replace(/[(:,–—-].*$/, "").trim();
+function dedupeLanguages(items: string[]) {
+  const out: string[] = [];
+  for (const it of items) {
+    const j = out.findIndex((o) => langKey(o) === langKey(it) && isLanguageName(o) && isLanguageName(it));
+    if (j < 0) out.push(it);
+    else if (it.length > out[j].length) out[j] = it;
+  }
+  return out;
+}
+
 const LANG_LIST_TITLE = /^(bahasa|languages?|kemampuan bahasa|language skills)$/i;
 
 /**
@@ -56,10 +67,11 @@ export function splitLanguages(cv: Cv): Cv {
   if (!langs.length) return cv;
   const skills = cv.skills.filter((s) => !isLanguageName(s));
   const existing = cv.extras.find((x) => LANG_LIST_TITLE.test(x.title.trim()));
-  const add = (items: string[]) => [...items, ...langs.filter((l) => !items.some((i) => i.toLowerCase() === l.toLowerCase()))];
+  // "Bahasa Inggris" and "Bahasa Inggris (aktif)" are one language: keep the one with the level
+  const add = (items: string[]) => dedupeLanguages([...items, ...langs]);
   if (existing) return { ...cv, skills, extras: cv.extras.map((x) => (x === existing ? { ...x, items: add(x.items) } : x)) };
   const indonesian = langs.some((l) => /^bahasa\b/i.test(l)) || /\b(dan|dengan|untuk|yang)\b/i.test(cv.summary);
-  return { ...cv, skills, extras: [...cv.extras, { id: `lang-${langs.length}-${skills.length}`, title: indonesian ? "Bahasa" : "Languages", items: langs, kind: "other" }] };
+  return { ...cv, skills, extras: [...cv.extras, { id: `lang-${langs.length}-${skills.length}`, title: indonesian ? "Bahasa" : "Languages", items: dedupeLanguages(langs), kind: "other" }] };
 }
 
 export type Experience = {

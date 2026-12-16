@@ -29,7 +29,7 @@ export type ProactiveActions = {
   /** Profile links the form may ask for (slot "link:<kind>"); saved to the profile, never to the AI. */
   links?: { kinds: LinkKind[]; apply: (values: Links) => number };
   check?: { counts: Record<CheckKind, number>; health: number; open: (kind: CheckKind) => void };
-  template?: { current: string; ids: string[]; use: (id: string) => void };
+  template?: { current: string; ids: string[]; use: (id: string) => void; names?: Record<string, string> };
   search?: (s: SearchIdeaInput) => void;
   startInterview?: () => void;
 };
@@ -261,7 +261,7 @@ function CvCheckView({ verdict, items }: { verdict: string; items: Record<string
 
 export const TemplatePick = defineComponent({
   name: "TemplatePick",
-  description: "One recommended CV template in TemplateAdvice. templateId: one id from TEMPLATES. reason: ONE short sentence (at most 20 words) tied to the user's goal in DATA.",
+  description: "One recommended CV template in TemplateAdvice. templateId: one id from TEMPLATES. reason: ONE short sentence (at most 14 words) tied to the user's goal in DATA.",
   props: z.object({ templateId: z.string(), reason: z.string() }),
   component: () => null,
 });
@@ -286,15 +286,30 @@ function TemplateAdviceView({ title, picks }: { title: string; picks: Record<str
           const id = String(p.templateId);
           const on = template?.current === id;
           return (
-            <div key={id} style={{ border: `1px solid ${on ? BLUE : "#eef0f3"}`, borderRadius: 14, padding: 12, display: "flex", gap: 14, alignItems: "center", minWidth: 0 }} data-pick={id}>
+            // thumbnail left, wide text in the middle (name + reason, at most 3 lines), button on
+            // the right; when the card is narrow the button wraps under the text instead of
+            // squeezing the text into a thin column
+            <div
+              key={id}
+              style={{ border: `1px solid ${on ? BLUE : "#eef0f3"}`, borderRadius: 14, padding: 12, display: "flex", flexWrap: "wrap", gap: "10px 14px", alignItems: "center", minWidth: 0 }}
+              data-pick={id}
+            >
               {/* eslint-disable-next-line @next/next/no-img-element -- small static thumbnail */}
-              <img src={`/thumbs/${id}.png`} alt="" style={{ width: 56, height: 78, flexShrink: 0, objectFit: "cover", objectPosition: "top", borderRadius: 6, border: "1px solid #eef0f3" }} />
-              <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
-                <div style={{ fontWeight: 500, textTransform: "capitalize" }}>{id}</div>
-                <div style={{ ...muted, overflowWrap: "anywhere" }}>{String(p.reason ?? "")}</div>
+              <img src={`/thumbs/${id}.png`} alt="" style={{ width: 44, height: 62, flexShrink: 0, objectFit: "cover", objectPosition: "top", borderRadius: 6, border: "1px solid #eef0f3" }} />
+              <div style={{ flex: "1 1 220px", minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+                <div style={{ fontWeight: 500 }} data-name>
+                  {template?.names?.[id] ?? id}
+                </div>
+                <div
+                  style={{ ...muted, lineHeight: 1.4, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}
+                  title={String(p.reason ?? "")}
+                  data-reason
+                >
+                  {String(p.reason ?? "")}
+                </div>
               </div>
               {template && (
-                <button type="button" style={{ ...btn(!on), flexShrink: 0 }} disabled={on} onClick={() => template.use(id)} data-use-template={id}>
+                <button type="button" style={{ ...btn(!on), flexShrink: 0, marginLeft: "auto" }} disabled={on} onClick={() => template.use(id)} data-use-template={id}>
                   {on ? L("✓ In use", "✓ Dipakai") : L("Use this template", "Pakai template ini")}
                 </button>
               )}

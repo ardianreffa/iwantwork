@@ -10,10 +10,12 @@ import { registerCvFonts } from "./fonts";
 const renderBytes = async (p: CvDocumentProps) => new Uint8Array(await (await pdf(<CvDocument {...p} />).toBlob()).arrayBuffer());
 
 /** Builds the PDF in the browser (auto-fitted, see fit.ts). Nothing is uploaded. */
-export async function makeCvPdfFitted(props: CvDocumentProps): Promise<{ blob: Blob; fit: number }> {
+export type FitInfo = { fit: number; pages: number; onePageMissed: boolean };
+
+export async function makeCvPdfFitted(props: CvDocumentProps): Promise<{ blob: Blob } & FitInfo> {
   registerCvFonts(`${window.location.origin}/fonts`);
-  const { bytes, fit } = await fitCv(props, renderBytes);
-  return { blob: new Blob([bytes as BlobPart], { type: "application/pdf" }), fit };
+  const { bytes, fit, pages, onePageMissed } = await fitCv(props, renderBytes);
+  return { blob: new Blob([bytes as BlobPart], { type: "application/pdf" }), fit, pages, onePageMissed: !!onePageMissed };
 }
 
 export async function makeCvPdf(props: CvDocumentProps): Promise<Blob> {
@@ -21,7 +23,7 @@ export async function makeCvPdf(props: CvDocumentProps): Promise<Blob> {
 }
 
 /** Live preview: re-renders the real PDF shortly after any change. `onFit` reports auto-shrinking. */
-export default function PdfPreview({ doc, loadingLabel, onFit }: { doc: CvDocumentProps; loadingLabel: string; onFit?: (fit: number) => void }) {
+export default function PdfPreview({ doc, loadingLabel, onFit }: { doc: CvDocumentProps; loadingLabel: string; onFit?: (info: FitInfo) => void }) {
   const [url, setUrl] = useState<string | null>(null);
   const key = JSON.stringify(doc);
   const fitRef = useRef(onFit);
@@ -33,9 +35,9 @@ export default function PdfPreview({ doc, loadingLabel, onFit }: { doc: CvDocume
     let cancelled = false;
     let made: string | null = null;
     const timer = setTimeout(async () => {
-      const { blob, fit } = await makeCvPdfFitted(JSON.parse(key));
+      const { blob, ...info } = await makeCvPdfFitted(JSON.parse(key));
       if (cancelled) return;
-      fitRef.current?.(fit);
+      fitRef.current?.(info);
       made = URL.createObjectURL(blob);
       setUrl(made);
     }, 250);

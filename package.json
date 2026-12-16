@@ -19,7 +19,9 @@
     "test:honesty-forms": "esbuild scripts/test-honesty-forms.ts --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-build/thf.mjs --log-level=error && node .test-build/thf.mjs",
     "test:dictation": "esbuild scripts/test-dictation-fixes.ts --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-build/tdf.mjs --log-level=error && node .test-build/tdf.mjs",
     "test:name-redact": "esbuild scripts/test-name-redact.ts --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-build/tnr.mjs --log-level=error && node .test-build/tnr.mjs",
-    "test:languages": "esbuild scripts/test-languages.ts --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-build/tlang.mjs --log-level=error && node .test-build/tlang.mjs"
+    "test:languages": "esbuild scripts/test-languages.ts --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-build/tlang.mjs --log-level=error && node .test-build/tlang.mjs",
+    "test:skills-onepage": "node scripts/test-skills-onepage.mjs",
+    "test:advice-card": "node scripts/test-advice-card.mjs"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.72",

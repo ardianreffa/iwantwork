@@ -178,6 +178,22 @@ function Editor() {
               {t("consistency.warn", { a: c.summary, b: c.body })}
             </div>
           ))}
+          {cv.skills.length === 0 && (
+            <div className="notice notice-warn row gap-12" style={{ alignItems: "center" }} data-testid="edit-skills-none">
+              <span className="grow">{t("skills.noneEdit")}</span>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  const el = document.querySelector('[data-section="skills"]');
+                  el?.scrollIntoView({ block: "center", behavior: "smooth" });
+                  (el?.querySelector("input") as HTMLInputElement | null)?.focus({ preventScroll: true });
+                }}
+              >
+                {t("skills.goTo")}
+              </button>
+            </div>
+          )}
           {placeholders.length > 0 && (
             <div className="notice notice-warn" data-testid="placeholder-count">
               {t("edit.placeholdersLeft", { n: placeholders.length })}

@@ -17,6 +17,8 @@ export type CvCustom = {
   density?: DensityId;
   side?: SideId;
   nameAlign?: NameAlignId;
+  /** "Fit to 1 page": shrink the CV onto one page, body text never below 9 pt. */
+  onePage?: boolean;
 };
 
 export const ATS_TEMPLATES: TemplateId[] = ["classic", "modern", "professional", "compact"];
@@ -65,6 +67,7 @@ export function cleanCustom(t: TemplateId, c: CvCustom | undefined): CvCustom {
   if (c.density && DENSITIES.includes(c.density)) out.density = c.density;
   if (c.side && SIDE_TEMPLATES.includes(t)) out.side = c.side;
   if (c.nameAlign && NAME_TEMPLATES.includes(t)) out.nameAlign = c.nameAlign;
+  if (c.onePage === true) out.onePage = true;
   return out;
 }
 

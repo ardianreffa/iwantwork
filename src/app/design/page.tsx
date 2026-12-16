@@ -7,6 +7,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 
 import { AppShell } from "@/components/app-shell";
 import { CustomizePanel } from "@/components/customize-panel";
+import type { FitInfo } from "@/components/pdf/pdf-preview";
 import { ProactivePanel } from "@/components/proactive-panel";
 import type { CvDocumentProps, CvLabels } from "@/components/pdf/cv-document";
 import { ACCENTS } from "@/lib/templates";
@@ -94,7 +95,7 @@ function Design() {
   const setFormat = useApp((s) => s.setFormat);
   const setAccent = useApp((s) => s.setAccent);
   const setShowPhoto = useApp((s) => s.setShowPhoto);
-  const [fit, setFit] = useState(1);
+  const [fit, setFit] = useState<FitInfo>({ fit: 1, pages: 1, onePageMissed: false });
   // A3: AI template advice, from the user's goal (format, job types, how they apply).
   const lang = useApp((s) => s.lang);
   const baseCv = useApp((s) => s.cv);
@@ -207,7 +208,7 @@ function Design() {
               body={adviceBody}
               title={["Templates for your goal", "Template untuk tujuanmu"]}
               question={t("design.adviceQuestion")}
-              actions={{ template: { current: template, ids: TEMPLATES.map((x) => x.id), use: (id) => setTemplate(id as TemplateId) } }}
+              actions={{ template: { current: template, ids: TEMPLATES.map((x) => x.id), names: Object.fromEntries(TEMPLATES.map((x) => [x.id, t(x.name)])), use: (id) => setTemplate(id as TemplateId) } }}
             />
           </div>
 

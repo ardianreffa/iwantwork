@@ -226,7 +226,12 @@ function CvDraftView({ raw }: { raw: Obj }) {
 
       {data.skills.length > 0 && (
         <Block title={t("draft.skills")}>
-          <div className="row gap-8 wrap" style={{ padding: "0 12px" }}>
+          {!streaming && !data.skills.some((s) => ticked[s]) && (
+            <div className="notice notice-warn small" style={{ margin: "0 12px" }} data-testid="skills-none">
+              {t("skills.noneTicked")}
+            </div>
+          )}
+          <div className="row gap-8 wrap" style={{ padding: "0 12px" }} id="draft-skills">
             {data.skills.map((s) => (
               <label key={s} className={`chip ${ticked[s] ? "on" : ""}`}>
                 <input type="checkbox" checked={!!ticked[s]} disabled={streaming} onChange={() => toggleSkill(s)} />

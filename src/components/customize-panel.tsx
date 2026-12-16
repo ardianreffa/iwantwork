@@ -4,6 +4,8 @@ import { type CvCustom, DEFAULT_FONT, DEFAULT_NAME_ALIGN, DENSITIES, FONT_CHOICE
 import { type I18nKey, useT } from "@/lib/i18n";
 import { type TemplateId, useApp } from "@/lib/store";
 
+import type { FitInfo } from "./pdf/pdf-preview";
+
 /** One row of choices: all options visible, the active one blue. */
 function Choice<T extends string>(props: { label: string; value: T; options: T[]; name: (o: T) => string; onPick: (o: T) => void; testid: string }) {
   return (
@@ -24,7 +26,8 @@ function Choice<T extends string>(props: { label: string; value: T; options: T[]
  * "Customize": font pairing, text size, spacing, sidebar side and name position for the chosen
  * template, plus the section order. Choices are stored per template in the browser.
  */
-export function CustomizePanel({ template, fit, showOrder }: { template: TemplateId; fit: number; showOrder: boolean }) {
+export function CustomizePanel({ template, fit: info, showOrder }: { template: TemplateId; fit: FitInfo; showOrder: boolean }) {
+  const fit = info.fit;
   const t = useT();
   const saved = useApp((s) => s.customs[template]);
   const setCustom = useApp((s) => s.setCustom);
@@ -75,9 +78,22 @@ export function CustomizePanel({ template, fit, showOrder }: { template: Templat
           onPick={(nameAlign) => set({ nameAlign })}
         />
       )}
+      <Choice
+        label={t("design.onePage")}
+        testid="opt-onepage"
+        value={c.onePage ? "on" : "off"}
+        options={["off", "on"]}
+        name={(o) => t(o === "on" ? "design.onePageOn" : "design.onePageOff")}
+        onPick={(o) => set({ onePage: o === "on" || undefined })}
+      />
       {fit < 1 && (
         <div className="small flag-note" data-testid="fit-note">
           {t("design.fitNote", { p: String(Math.round(fit * 100)) })}
+        </div>
+      )}
+      {info.onePageMissed && (
+        <div className="small notice notice-warn" data-testid="onepage-missed">
+          {t("design.onePageMissed", { n: String(info.pages) })}
         </div>
       )}
       {showOrder && cv && (

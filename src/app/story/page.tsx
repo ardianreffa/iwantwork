@@ -192,6 +192,8 @@ function Create() {
             confirm: t("create.confirm"),
             none: t("create.confirmNone"),
             replace: t("create.replaceWarn"),
+            noSkills: t("skills.noneTicked"),
+            goSkills: t("skills.goTo"),
           }}
           summary={(s, k) => t("create.confirmSummary", { s, k })}
         />
@@ -272,7 +274,7 @@ function ConfirmBar(props: {
   story: string;
   profile: Profile;
   onSaved: () => void;
-  labels: { title: string; confirm: string; none: string; replace: string };
+  labels: { title: string; confirm: string; none: string; replace: string; noSkills: string; goSkills: string };
   summary: (s: number, k: number) => string;
 }) {
   const data = useDraft((s) => s.data);
@@ -300,6 +302,18 @@ function ConfirmBar(props: {
           {nothing ? props.labels.none : props.summary(sentencesUsed, skillsTicked)}
         </div>
         {props.hasCv && <div className="small" style={{ color: "var(--warn-ink)" }}>{props.labels.replace}</div>}
+        {data && data.skills.length > 0 && skillsTicked === 0 && (
+          <div className="row gap-8 small" style={{ color: "var(--warn-ink)", alignItems: "center" }} data-testid="bar-skills-none">
+            {props.labels.noSkills}
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => document.getElementById("draft-skills")?.scrollIntoView({ block: "center", behavior: "smooth" })}
+            >
+              {props.labels.goSkills}
+            </button>
+          </div>
+        )}
       </div>
       <button type="button" className="btn btn-accent" disabled={nothing || !data} onClick={save}>
         {props.labels.confirm}

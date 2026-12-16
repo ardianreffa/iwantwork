@@ -188,6 +188,18 @@ function typo(cv: Cv, base: number, p: CvDocumentProps): Typo {
   return { body, title: body + 1.3, meta: body - 1.3, h: body + 3 + 1.5 * k, gap: (15 + 7 * k) * gap, entryGap: (9 + 4 * k) * gap, lh: 1.42 + 0.06 * k + d.lh, k };
 }
 
+/** Body text size of each creative template at normal size, before the short-CV bonus. */
+const BODY_BASE = { grid: 9.5, sidebar: 9.5, highlight: 9.8, minimal: 9.5, swissclean: 9.6, accentgrid: 9.4, boldname: 9.3, sideprofile: 9.3 } as const;
+
+/** Body text size in pt at fit 1 (used to keep "Fit to 1 page" at 9 pt or more). */
+export function bodySizeOf(p: CvDocumentProps) {
+  const dz = SIZE_DELTA[p.custom?.size ?? "m"];
+  if (p.template === "professional") return 10.5 + dz;
+  if (p.template in ATS) return ATS[p.template as keyof typeof ATS].body + dz;
+  const k = Math.max(0, Math.min(1, (2400 - amountOf(p.cv)) / 2000));
+  return (BODY_BASE[p.template as keyof typeof BODY_BASE] ?? 9.5) + 1.1 * k + dz;
+}
+
 /** Rough "short CV" test: short CVs must always fit one page. */
 export const isShortCv = (cv: Cv) => amountOf(cv) < 1500;
 
@@ -322,12 +334,14 @@ function Entry({ e, look }: { e: EntryData; look: Look }) {
   }
   if (look.alignRight) {
     return (
-      <View style={{ ...space, alignItems: "flex-end" }}>
-        <Text style={{ fontSize: title, fontFamily: look.titleFont ?? font, fontWeight: 700, color, lineHeight: 1.25, textAlign: "right" }}>{e.title}</Text>
-        {e.sub ? <Text style={{ fontSize: look.size, fontFamily: font, color: muted, lineHeight: 1.3, textAlign: "right" }}>{e.sub}</Text> : null}
-        {when || e.place ? <Text style={{ fontSize: meta, fontFamily: font, color: muted, textAlign: "right" }}>{[when, e.place].filter(Boolean).join(" · ")}</Text> : null}
+      // Full-width lines aligned right (a shrink-to-fit box mis-measured wrapped lines, which then
+      // overlapped); one entry stays on one page: degree, school, years, details.
+      <View wrap={false} style={{ ...space, width: "100%" }}>
+        <Text style={{ width: "100%", fontSize: title, fontFamily: look.titleFont ?? font, fontWeight: 700, color, lineHeight: 1.3, textAlign: "right" }}>{e.title}</Text>
+        {e.sub ? <Text style={{ width: "100%", marginTop: 2, fontSize: look.size, fontFamily: font, color: muted, lineHeight: 1.35, textAlign: "right" }}>{e.sub}</Text> : null}
+        {when || e.place ? <Text style={{ width: "100%", marginTop: 2, fontSize: meta, fontFamily: font, color: muted, lineHeight: 1.35, textAlign: "right" }}>{[when, e.place].filter(Boolean).join(" · ")}</Text> : null}
         {e.items.map((b, i) => (
-          <Text key={i} style={{ fontSize: look.size, fontFamily: font, color: muted, lineHeight: lh, textAlign: "right" }}>
+          <Text key={i} style={{ width: "100%", marginTop: 2, fontSize: look.size, fontFamily: font, color, lineHeight: 1.35, textAlign: "right" }}>
             {b}
           </Text>
         ))}
@@ -385,6 +399,9 @@ function Entry({ e, look }: { e: EntryData; look: Look }) {
  * bottom of a page). Flat on purpose (fragments, no wrapper View): react-pdf loses or squeezes
  * nested content when an unbreakable block is pushed to the next page.
  */
+/** Lists with at most this many items move to the next page whole instead of splitting. */
+const SHORT_LIST = 6;
+
 function SectionBody(props: { cv: Cv; k: SectionKey; labels: CvLabels; heading: (text: string) => React.ReactNode; look: Look }) {
   const { cv, k, labels, look } = props;
   const font = look.font ?? SANS;
@@ -438,7 +455,13 @@ function SectionBody(props: { cv: Cv; k: SectionKey; labels: CvLabels; heading: 
         <>
           {lists.map((x, i) => (
             <Fragment key={x.id}>
-              {keep(
+              {x.items.length <= SHORT_LIST ? (
+                // a short list (e.g. Languages with 2 items) is never split across pages
+                <View wrap={false}>
+                  {props.heading(lists.length > 1 || k === "extras" ? x.title : i === 0 ? labels[k] : x.title)}
+                  {x.items.map((b, j) => <BulletRow key={j} text={b} size={look.size} font={font} color={color} indent={indent} lh={lh} />)}
+                </View>
+              ) : keep(
                 lists.length > 1 || k === "extras" ? x.title : i === 0 ? labels[k] : x.title,
                 <BulletRow text={x.items[0]} size={look.size} font={font} color={color} indent={indent} lh={lh} />,
                 x.items.slice(1).map((b, j) => <BulletRow key={j} text={b} size={look.size} font={font} color={color} indent={indent} lh={lh} />),
@@ -616,7 +639,7 @@ function GridPage(props: CvDocumentProps) {
   const { cv, profile, labels } = props;
   const accent = props.accent ?? DEFAULT_ACCENT;
   const F = fontsOf(props);
-  const t = typo(cv, 9.5, props);
+  const t = typo(cv, BODY_BASE.grid, props);
   const rule = tint(accent, 0.45);
   const L = 124;
   // The label sits in the left column but belongs to the heading block, so it always moves to
@@ -664,7 +687,7 @@ function SidebarPhotoPage(props: CvDocumentProps) {
   const { cv, profile, labels } = props;
   const accent = props.accent ?? DEFAULT_ACCENT;
   const F = fontsOf(props);
-  const t = typo(cv, 9.5, props);
+  const t = typo(cv, BODY_BASE.sidebar, props);
   const dark = shade(accent, 0.74);
   const soft = tint(accent, 0.6);
   const W = 196;
@@ -727,7 +750,7 @@ function HighlightPage(props: CvDocumentProps) {
   const { cv, profile, labels } = props;
   const accent = props.accent ?? DEFAULT_ACCENT;
   const F = fontsOf(props);
-  const t = typo(cv, 9.8, props);
+  const t = typo(cv, BODY_BASE.highlight, props);
   const centred = props.custom?.nameAlign === "center";
   const heading = (text: string) => (
     <View style={{ marginTop: t.gap, marginBottom: t.gap * 0.4, flexDirection: "row", alignItems: "center" }}>
@@ -811,7 +834,7 @@ function MinimalPage(props: CvDocumentProps) {
   const { cv, profile, labels } = props;
   const accent = props.accent ?? DEFAULT_ACCENT;
   const F = fontsOf(props);
-  const t = typo(cv, 9.5, props);
+  const t = typo(cv, BODY_BASE.minimal, props);
   const L = 186;
   const PADR = 22;
   const big = (cv.headline.trim() || profile.fullName.trim()).toUpperCase();
@@ -847,8 +870,10 @@ function MinimalPage(props: CvDocumentProps) {
         </View>
       </View>
       {hasSection(cv, "education") || hasSection(cv, "skills") ? (
-        // Education and Skills side by side, right under the content, headings on one line
-        <View style={{ flexDirection: "row", marginTop: G * 0.5 }}>
+        // Education and Skills side by side, right under the content, headings on one line. The
+        // row moves to the next page whole (a two-column row split by a page break overlaps);
+        // only a row taller than a page is allowed to break.
+        <View wrap={!fitsOnePage(cv)} style={{ flexDirection: "row", marginTop: G * 0.5 }}>
           <View style={{ width: L, paddingRight: PADR }}>
             <SectionBody cv={cv} k="education" labels={labels} heading={(x) => heading(x, true)} look={{ ...look, subBelow: false, alignRight: true, size: t.body - 0.3 }} />
           </View>
@@ -860,6 +885,10 @@ function MinimalPage(props: CvDocumentProps) {
     </Page>
   );
 }
+
+/** Rough height check for Minimal Designer's bottom row (Education | Skills). */
+const fitsOnePage = (cv: Cv) =>
+  Math.max(cv.education.reduce((n, e) => n + 4 + e.details.length + Math.ceil(e.degree.length / 26) + Math.ceil(e.school.length / 30), 0), cv.skills.length + 2) < 40;
 
 /**
  * Font size for a big title in a box `width` wide: the longest word fits on one line and the
@@ -894,7 +923,7 @@ function SwissCleanPage(props: CvDocumentProps) {
   const { cv, profile, labels } = props;
   const accent = props.accent ?? DEFAULT_ACCENT;
   const F = fontsOf(props);
-  const t = typo(cv, 9.6, props);
+  const t = typo(cv, BODY_BASE.swissclean, props);
   const heading = (text: string) => (
     <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h - 0.5, marginTop: t.gap * 1.15, marginBottom: 4 }}>{text.toUpperCase()}</Text>
   );
@@ -940,7 +969,7 @@ function AccentGridPage(props: CvDocumentProps) {
   const { cv, profile, labels } = props;
   const accent = props.accent ?? DEFAULT_ACCENT;
   const F = fontsOf(props);
-  const t = typo(cv, 9.4, props);
+  const t = typo(cv, BODY_BASE.accentgrid, props);
   const [first, rest] = splitName(profile.fullName);
   const nameSize = Math.min(30 + 6 * t.k, 190 / (0.62 * longestWord(profile.fullName)));
   const qr = qrLink(profile);
@@ -1031,7 +1060,7 @@ function BoldNamePage(props: CvDocumentProps) {
   const { cv, profile, labels } = props;
   const accent = props.accent ?? DEFAULT_ACCENT;
   const F = fontsOf(props);
-  const t = typo(cv, 9.3, props);
+  const t = typo(cv, BODY_BASE.boldname, props);
   const [first, rest] = splitName(profile.fullName);
   const size = Math.min(56 + 6 * t.k, 330 / (0.68 * longestWord(profile.fullName)));
   const heading = (text: string) => (
@@ -1088,7 +1117,7 @@ function SideProfilePage(props: CvDocumentProps) {
   const { cv, profile, labels } = props;
   const accent = props.accent ?? DEFAULT_ACCENT;
   const F = fontsOf(props);
-  const t = typo(cv, 9.3, props);
+  const t = typo(cv, BODY_BASE.sideprofile, props);
   const [first, rest] = splitName(profile.fullName);
   const size = Math.min(32 + 4 * t.k, 190 / (0.64 * longestWord(profile.fullName)));
   const GREY = "#9a9a9a";
