@@ -6,9 +6,16 @@ import { displayFont } from "./display-fonts";
 import "./globals.css";
 import "./app.css";
 
+const description = "iwantwork: your AI job-hunting partner for Southeast Asia. Every answer is a screen, not a chat.";
+
 export const metadata: Metadata = {
-  title: "iwantwork",
-  description: "Partner AI untuk pencari kerja di Asia Tenggara",
+  // absolute links for the preview image; on Vercel the production address
+  metadataBase: new URL(process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "https://iwantwork.vercel.app"),
+  title: { default: "iwantwork: your CV, then your job", template: "%s · iwantwork" },
+  description,
+  applicationName: "iwantwork",
+  openGraph: { type: "website", siteName: "iwantwork", title: "iwantwork: your CV, then your job", description, url: "/", locale: "en_US" },
+  twitter: { card: "summary_large_image", title: "iwantwork: your CV, then your job", description },
 };
 
 export default function RootLayout({
