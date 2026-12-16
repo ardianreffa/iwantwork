@@ -47,7 +47,7 @@ function InterviewReportCardView(props: {
       <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
         <div style={{ ...muted, textTransform: "uppercase", letterSpacing: 0.5, fontSize: 11 }}>{en ? "Feedback on your answer" : "Rapor jawaban wawancara"}</div>
         <span style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: "#6b4a00", background: "#fff3c4", borderRadius: 99, padding: "2px 8px" }}>
-          {en ? "AI assessment — can be wrong" : "Penilaian AI — bisa salah"}
+          {en ? "AI practice feedback" : "Umpan balik latihan AI"}
         </span>
       </div>
       <div style={{ ...titleText, marginBottom: 14 }}>{props.question}</div>

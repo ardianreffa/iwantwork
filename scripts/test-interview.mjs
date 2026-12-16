@@ -124,14 +124,14 @@ try {
         components: (s.dataset.components || "").split(",").filter(Boolean),
         scores: [...s.querySelectorAll("[data-score]")].map((x) => x.innerText.replace(/\n/g, " ")),
         aiLabel: !!s.querySelector("[data-ai-judgement]"),
-        canBeWrong: /can be wrong|bisa salah/i.test(s.innerText),
+        canBeWrong: /practice simulation powered by AI|simulasi latihan dengan bantuan AI/.test(s.innerText) && /AI practice feedback|Umpan balik latihan AI/.test(s.innerText),
         weakest: s.querySelector("[data-weakest]")?.innerText.split("\n")[1] ?? "",
         steps: [...s.querySelectorAll("[data-next-step]")].map((b) => b.dataset.nextStep + (b.getAttribute("href") ? " → " + b.getAttribute("href") : "")),
         parseErrors: Number(s.querySelector('[data-testid="built-with"]')?.dataset.parseErrors || 0),
       };
     });
     console.log(`summary → ${sum.components.join(", ")}\n   scores: ${sum.scores.join(" | ")}\n   weakest: ${sum.weakest}\n   next steps: ${sum.steps.join(" | ")}`);
-    check(`${lang}: summary marked as AI judgement + 'can be wrong'`, sum.aiLabel && sum.canBeWrong);
+    check(`${lang}: summary marked 'AI practice feedback' + the practice-simulation note`, sum.aiLabel && sum.canBeWrong);
     if (lang === "en") await page.screenshot({ path: `${out}/w3-summary.png`, fullPage: true });
 
     if (lang === "en") {

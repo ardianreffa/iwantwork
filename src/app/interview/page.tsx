@@ -304,7 +304,7 @@ function Setup({ jobParam, onStart, onOpen }: { jobParam: string | null; onStart
                 </div>
               </div>
               {s.scores && (
-                <span className="mono" title={L("AI assessment", "Penilaian AI")}>
+                <span className="mono" title={L("AI practice feedback", "Umpan balik latihan AI")}>
                   {s.scores.overall}/100
                 </span>
               )}

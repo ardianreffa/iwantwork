@@ -232,7 +232,7 @@ function SummaryView(props: {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
         <div style={titleText}>{L("Your interview summary", "Ringkasan wawancaramu")}</div>
         <span style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: "#6b4a00", background: "#fff3c4", borderRadius: 99, padding: "3px 9px" }} data-ai-judgement>
-          {L("AI assessment, not a fact", "Penilaian AI, bukan fakta")}
+          {L("AI practice feedback", "Umpan balik latihan AI")}
         </span>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr 1fr 1fr", gap: 10, margin: "14px 0" }}>
@@ -263,7 +263,9 @@ function SummaryView(props: {
           )}
         </div>
       ) : null}
-      <div style={{ ...muted, fontSize: 12, marginTop: 12 }}>{L("AI feedback can be wrong. Use it as a second opinion.", "Masukan AI bisa salah. Pakai sebagai pendapat kedua.")}</div>
+      <div style={{ ...muted, fontSize: 12, marginTop: 12 }} data-ai-practice-note>
+        {L("This is a practice simulation powered by AI. Use the scores as guidance, and for important applications, ask a mentor or recruiter to review your answers too.", "Ini simulasi latihan dengan bantuan AI. Gunakan skor sebagai panduan, dan untuk lamaran penting, minta mentor atau rekruter ikut meninjau jawabanmu.")}
+      </div>
     </div>
   );
 }
