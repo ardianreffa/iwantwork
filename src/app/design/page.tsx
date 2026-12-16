@@ -13,6 +13,7 @@ import { ACCENTS } from "@/lib/templates";
 import { findPlaceholders, refKey } from "@/lib/cv";
 import { type I18nKey, translate, useT } from "@/lib/i18n";
 import { useJobs } from "@/lib/job-store";
+import { paperFor } from "@/lib/cv-style";
 import { type CvFormat, type TemplateId, useApp } from "@/lib/store";
 
 // react-pdf only runs in the browser.
@@ -45,9 +46,10 @@ function useDocProps(versionId: string | null): CvDocumentProps | null {
   const accent = useApp((s) => s.accent);
   const showPhoto = useApp((s) => s.showPhoto);
   const custom = useApp((s) => s.customs[s.template]);
+  const paper = useApp((s) => paperFor(s.paper, s.format));
   const labels = useCvLabels();
   if (!cv) return null;
-  return { cv, profile, template, format, labels, accent, showPhoto: showPhoto ?? format === "id", custom };
+  return { cv, profile, template, format, labels, accent, showPhoto: showPhoto ?? format === "id", custom, paper };
 }
 
 export default function DesignPage() {

@@ -6,7 +6,7 @@
 import type { CvDocumentProps } from "./cv-document";
 import { isShortCv } from "./cv-document";
 
-export const FIT_STEPS = [0.95, 0.9, 0.85, 0.8, 0.75];
+export const FIT_STEPS = [0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.66];
 
 /** Number of pages in a PDF made by react-pdf (page objects are plain text in the file). */
 export function countPages(bytes: Uint8Array) {

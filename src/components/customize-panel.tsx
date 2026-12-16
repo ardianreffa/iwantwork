@@ -1,6 +1,6 @@
 "use client";
 
-import { type CvCustom, DEFAULT_FONT, DEFAULT_NAME_ALIGN, DENSITIES, FONT_CHOICES, NAME_TEMPLATES, SIDE_TEMPLATES, SIZES } from "@/lib/cv-style";
+import { type CvCustom, DEFAULT_FONT, DEFAULT_NAME_ALIGN, DENSITIES, FONT_CHOICES, NAME_TEMPLATES, SIDE_TEMPLATES, SIZES, paperFor, PAPERS } from "@/lib/cv-style";
 import { type I18nKey, useT } from "@/lib/i18n";
 import { type TemplateId, useApp } from "@/lib/store";
 
@@ -31,6 +31,9 @@ export function CustomizePanel({ template, fit, showOrder }: { template: Templat
   const cv = useApp((s) => s.cv);
   const updateCv = useApp((s) => s.updateCv);
   const c: CvCustom = saved ?? {};
+  const paperChosen = useApp((s) => s.paper);
+  const format = useApp((s) => s.format);
+  const setPaper = useApp((s) => s.setPaper);
   const set = (patch: CvCustom) => setCustom(template, { ...c, ...patch });
 
   const move = (i: number, dir: -1 | 1) =>
@@ -57,6 +60,7 @@ export function CustomizePanel({ template, fit, showOrder }: { template: Templat
       </p>
       <Choice label={t("design.font")} testid="opt-font" value={c.font ?? DEFAULT_FONT[template]} options={FONT_CHOICES(template)} name={(o) => t(`font.${o}` as I18nKey)} onPick={(font) => set({ font })} />
       <Choice label={t("design.size")} testid="opt-size" value={c.size ?? "m"} options={SIZES} name={(o) => t(`size.${o}` as I18nKey)} onPick={(size) => set({ size })} />
+      <Choice label={t("design.paper")} testid="opt-paper" value={paperFor(paperChosen, format)} options={PAPERS} name={(o) => t(`paper.${o}` as I18nKey)} onPick={(p) => setPaper(p === paperFor(null, format) ? null : p)} />
       <Choice label={t("design.density")} testid="opt-density" value={c.density ?? "normal"} options={DENSITIES} name={(o) => t(`density.${o}` as I18nKey)} onPick={(density) => set({ density })} />
       {SIDE_TEMPLATES.includes(template) && (
         <Choice label={t("design.side")} testid="opt-side" value={c.side ?? "left"} options={["left", "right"]} name={(o) => t(`side.${o}` as I18nKey)} onPick={(side) => set({ side })} />

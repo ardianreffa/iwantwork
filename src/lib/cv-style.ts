@@ -79,3 +79,8 @@ export function allCustoms(t: TemplateId): CvCustom[] {
         for (const side of sides) for (const nameAlign of names) out.push(cleanCustom(t, { font, size, density, side, nameAlign }));
   return out;
 }
+
+/** Paper size. Automatic: A4 for the Indonesia & Asia format, US Letter for US / UK / Canada / Australia. */
+export type PaperId = "a4" | "letter";
+export const PAPERS: PaperId[] = ["a4", "letter"];
+export const paperFor = (chosen: PaperId | null | undefined, format: "id" | "intl"): PaperId => chosen ?? (format === "intl" ? "letter" : "a4");

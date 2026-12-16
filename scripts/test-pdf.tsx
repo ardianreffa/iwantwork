@@ -18,6 +18,9 @@ import { ACCENTS } from "../src/lib/templates";
 import { seedState } from "./seed.mjs";
 
 registerCvFonts(path.resolve("public/fonts"));
+// PAPER=letter renders everything on US Letter (default A4) and checks the page size.
+const PAPER = process.env.PAPER === "letter" ? ("letter" as const) : ("a4" as const);
+const PAGE_W = PAPER === "letter" ? 612 : 595.28;
 const out = process.argv[2] || ".test-build/pdf";
 fs.mkdirSync(out, { recursive: true });
 const { cv, profile } = seedState().state;
@@ -146,7 +149,7 @@ let shrunk = 0;
 async function check(template: string, format: "id" | "intl", accent: string, fx: Fixture, custom: CvCustom | undefined, tag: string, quiet: boolean) {
   runs++;
   const { bytes, fit } = await fitCv(
-    { cv: fx.cv, profile: { ...fx.profile, photo }, template: template as never, format, labels, accent, showPhoto: format === "id", custom },
+    { cv: fx.cv, profile: { ...fx.profile, photo }, template: template as never, format, labels, accent, showPhoto: format === "id", custom, paper: PAPER },
     render,
   );
   if (fit < 1) {
@@ -181,13 +184,15 @@ async function check(template: string, format: "id" | "intl", accent: string, fx
   const okPersonal = format === "id" ? personal.length === fx.personal.length : personal.length === 0;
   const okPhoto = format === "id" ? images >= 1 : images === 0;
   const okPages = fx.name === "long" ? pdf.numPages <= 3 : pdf.numPages === 1;
+  const width = (await pdf.getPage(1)).view[2];
+  const okSize = Math.abs(width - PAGE_W) < 1;
   const at = fx.order.map((w) => text.indexOf(w));
   const okOrder = !ATS_IDS.includes(template) || at.every((v, i) => v >= 0 && (i === 0 || v > at[i - 1]));
-  const ok = okOrder && missing.length === 0 && okPersonal && okPhoto && hyphenated.length === 0 && ligatures.size === 0 && stacked.length === 0 && okPages && emptyPages.length === 0;
+  const ok = okSize && okOrder && missing.length === 0 && okPersonal && okPhoto && hyphenated.length === 0 && ligatures.size === 0 && stacked.length === 0 && okPages && emptyPages.length === 0;
   if (!ok) failures++;
   if (!ok || !quiet)
     console.log(
-      `${ok ? "OK  " : "FAIL"} ${template}/${format}/${fx.name}${tag}: pages=${pdf.numPages}${fit < 1 ? ` fit=${fit}` : ""}${okOrder ? "" : ` ORDER=[${at}]`}${emptyPages.length ? ` EMPTY=[${emptyPages}]` : ""} overlaps=[${stacked.slice(0, 3)}] photo=${images} personal=[${personal}] missing=[${missing}] hyphens=[${hyphenated}] ligatures=[${[...ligatures]}]`,
+      `${ok ? "OK  " : "FAIL"} ${template}/${format}/${fx.name}${tag}: ${PAPER}${okSize ? "" : ` WIDTH=${width}`} pages=${pdf.numPages}${fit < 1 ? ` fit=${fit}` : ""}${okOrder ? "" : ` ORDER=[${at}]`}${emptyPages.length ? ` EMPTY=[${emptyPages}]` : ""} overlaps=[${stacked.slice(0, 3)}] photo=${images} personal=[${personal}] missing=[${missing}] hyphens=[${hyphenated}] ligatures=[${[...ligatures]}]`,
     );
 }
 

@@ -5,7 +5,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
-import { type CvCustom, cleanCustom } from "./cv-style";
+import { type CvCustom, cleanCustom, type PaperId } from "./cv-style";
 import { type Cv, EMPTY_PROFILE, normalizeCv, type Profile, type SentenceRef, setSentence } from "./cv";
 
 export type Lang = "id" | "en";
@@ -59,6 +59,8 @@ type State = {
   showPhoto: boolean | null;
   /** "Customize" choices per template (font, size, density, side, name position). */
   customs: Partial<Record<TemplateId, CvCustom>>;
+  /** Paper size chosen in Customize; null = automatic from the CV format (see paperFor). */
+  paper: PaperId | null;
   /** CV versions made for one job. The base `cv` never changes when these are made. */
   tailored: TailoredCv[];
 };
@@ -87,6 +89,7 @@ type Actions = {
   setAccent: (hex: string) => void;
   setShowPhoto: (on: boolean) => void;
   setCustom: (t: TemplateId, c: CvCustom) => void;
+  setPaper: (p: PaperId | null) => void;
   saveTailored: (t: TailoredCv) => void;
   deleteTailored: (id: string) => void;
   wipeAll: () => void;
@@ -105,6 +108,7 @@ const initial: State = {
   accent: "#1f5fbf",
   showPhoto: null,
   customs: {},
+  paper: null,
   tailored: [],
 };
 
@@ -129,6 +133,7 @@ export const useApp = create<State & Actions>()(
       setAccent: (accent) => set({ accent }),
       setShowPhoto: (showPhoto) => set({ showPhoto }),
       setCustom: (t, c) => set((s) => ({ customs: { ...s.customs, [t]: cleanCustom(t, c) } })),
+      setPaper: (paper) => set({ paper }),
       saveTailored: (t) => set((s) => ({ tailored: [t, ...s.tailored.filter((x) => x.id !== t.id)].slice(0, 30) })),
       deleteTailored: (id) => set((s) => ({ tailored: s.tailored.filter((x) => x.id !== id) })),
       wipeAll: () => set({ ...initial }),
