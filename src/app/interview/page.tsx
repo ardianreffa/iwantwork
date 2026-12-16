@@ -16,6 +16,8 @@ import { useJobs, useTailor } from "@/lib/job-store";
 import { redact, restore } from "@/lib/pii";
 import { useApp } from "@/lib/store";
 import { useAiScreen } from "@/lib/use-ai-screen";
+import { DictationContext } from "@/components/genui/dictation-review";
+import { applyFixes } from "@/lib/dictation";
 import { closeMedia, openMedia, stopAllMedia, stopMediaOnPageExit } from "@/lib/media";
 import { speak, stopSpeaking, useDictation } from "@/lib/voice";
 
@@ -377,7 +379,13 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
   const finishing = useRef(false);
   const lang = session?.lang ?? "en";
   const who = useMemo(() => (session ? interviewerOf(session) : { ...INTERVIEWERS["en-female"], id: "en-female" as const }), [session]);
-  const dictation = useDictation(lang, (t) => setAnswer((a) => `${a}${a && !a.endsWith(" ") ? " " : ""}${t}`));
+  // dictated: this answer holds dictated text (reset when it is sent)
+  const dictated = useRef(false);
+  const dictation = useDictation(lang, (t) => {
+    dictated.current = true;
+    setAnswer((a) => `${a}${a && !a.endsWith(" ") ? " " : ""}${t}`);
+  });
+  const fixAi = useAiScreen();
 
   const cvId = session?.cvId ?? "base";
   const cv = useMemo(() => (cvId !== "base" ? (tailored.find((t) => t.id === cvId)?.cv ?? baseCv) : baseCv), [cvId, tailored, baseCv]);
@@ -389,7 +397,7 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
       job: job ? { title: job.title, company: job.company, description: redact(job.description.slice(0, 3000), profile) } : null,
       cv: cv ? redact(cvToPlainText(cv), profile) : "",
       interviewer: { name: who.name, role: who.role.en },
-      history: turns.filter((t) => t.question).map((t) => ({ question: redact(t.question, profile), kind: t.kind, answer: redact(t.answer, profile) })),
+      history: turns.filter((t) => t.question).map((t) => ({ question: redact(t.question, profile), kind: t.kind, answer: redact(t.answer, profile), dictated: !!t.dictated })),
     }),
     [lang, job, cv, who, profile],
   );
@@ -472,11 +480,12 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
       let turns = session.turns;
       const last = turns[turns.length - 1];
       if (answer.trim() && last && last.question && !last.answer) {
-        turns = [...turns.slice(0, -1), { ...last, answer: answer.trim() }];
+        turns = [...turns.slice(0, -1), { ...last, answer: answer.trim(), dictated: dictated.current }];
         setAnswer("");
       }
       turns = turns.filter((t) => t.question && t.answer.trim());
-      update(session.id, (s) => ({ ...s, turns: s.turns.map((t, i) => (i === s.turns.length - 1 && t.question && !t.answer && answer.trim() ? { ...t, answer: answer.trim() } : t)), endedAt: new Date().toISOString() }));
+      const wasDictated = dictated.current;
+      update(session.id, (s) => ({ ...s, turns: s.turns.map((t, i) => (i === s.turns.length - 1 && t.question && !t.answer && answer.trim() ? { ...t, answer: answer.trim(), dictated: wasDictated } : t)), endedAt: new Date().toISOString() }));
       setStage("summary");
       if (!turns.length) return;
       const res = await summaryAi.run({ task: "interview-summary", reason, ...baseBody(turns) }, L("Interview summary", "Ringkasan wawancara"));
@@ -540,17 +549,20 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
     dictation.stop();
     stopSpeaking();
     const text = answer.trim();
+    const wasDictated = dictated.current;
+    dictated.current = false;
+    fixAi.reset();
     setAnswer("");
     if (stage === "retry") {
       const q = live.current?.question ?? "";
       const earlier = session.turns.filter((t) => t.question === q);
-      const turns: Turn[] = [...earlier, { program: retryProgram ?? "", meta: null, question: q, kind: live.current?.kind ?? "behavioral", answer: text, retry: true }];
+      const turns: Turn[] = [...earlier, { program: retryProgram ?? "", meta: null, question: q, kind: live.current?.kind ?? "behavioral", answer: text, retry: true, dictated: wasDictated }];
       live.setCurrent(null);
       const res = await turnAi.run({ task: "interview-turn", mode: "retry", remainingSec: 600, ...baseBody(turns) }, L("Feedback on my new answer", "Masukan untuk jawaban baruku"));
-      if (res) update(session.id, (s) => ({ ...s, turns: [...s.turns, { program: res.program, meta: res.meta, question: q, kind: "behavioral", answer: text, retry: true }] }));
+      if (res) update(session.id, (s) => ({ ...s, turns: [...s.turns, { program: res.program, meta: res.meta, question: q, kind: "behavioral", answer: text, retry: true, dictated: wasDictated }] }));
       return;
     }
-    const turns = session.turns.map((t, i) => (i === session.turns.length - 1 ? { ...t, answer: text } : t));
+    const turns = session.turns.map((t, i) => (i === session.turns.length - 1 ? { ...t, answer: text, dictated: wasDictated } : t));
     update(session.id, (s) => ({ ...s, turns }));
     live.setCurrent(null);
     await runTurn(turns, "next");
@@ -603,6 +615,28 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
     tailor.start(`interview:${session.id}:saved:${Date.now()}`, tailor.cv);
   }
 
+  // Fix A: when the user stops speaking, the AI looks for misheard words (one call per dictation).
+  // The answer only changes when the user applies the fixes they ticked.
+  const wasListening = useRef(false);
+  useEffect(() => {
+    const stopped = wasListening.current && !dictation.listening;
+    wasListening.current = dictation.listening;
+    if (!stopped || !dictated.current || !session || !live.current || live.current.closing || turnAi.streaming || answer.trim().split(/\s+/).length < 3) return;
+    void fixAi.run(
+      {
+        task: "dictation-fix",
+        lang,
+        answer: redact(answer.trim(), profile),
+        question: redact(live.current?.question ?? "", profile),
+        cv: cv ? redact(cvToPlainText(cv), profile) : "",
+        job: job ? redact(`${job.title}\n${job.description.slice(0, 2500)}`, profile) : "",
+      },
+      L("Check my dictated answer", "Periksa jawaban dikteku"),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when dictation stops
+  }, [dictation.listening]);
+  const fixSources = useMemo(() => [cv ? cvToPlainText(cv) : "", job ? `${job.title}\n${job.description}` : "", live.current?.question ?? ""], [cv, job, live]);
+
   if (!session)
     return (
       <main className="page">
@@ -617,6 +651,7 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
   const shownTurn = viewTurn !== null ? session.turns[viewTurn] : lastTurn;
   const answerSecs = Math.round((now - askedAt) / 1000);
   const canAnswer = !!live.current && !live.current.closing && !turnAi.streaming && (stage === "retry" || (stage === "interview" && !!lastTurn?.question && !lastTurn.answer));
+
   const answered = session.turns.filter((t) => t.answer.trim());
 
   return (
@@ -727,6 +762,11 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
                 disabled={!canAnswer}
                 data-testid="iv-answer"
               />
+              {(fixAi.program || fixAi.streaming) && !dictation.listening && (
+                <DictationContext.Provider value={{ answer, sources: fixSources, apply: (fixes) => (setAnswer((a) => applyFixes(a, fixes)), fixAi.reset()), dismiss: () => fixAi.reset() }}>
+                  <AiScreenView program={fixAi.program} streaming={fixAi.streaming} error={fixAi.error} meta={fixAi.meta} testid="iv-dictation-review" />
+                </DictationContext.Provider>
+              )}
               <div className="row gap-8" style={{ alignItems: "center" }}>
                 <span className="small muted grow">{L("Tip: situation → what you did → result.", "Tips: situasi → yang kamu lakukan → hasilnya.")}</span>
                 <button type="button" className="btn btn-primary btn-sm" onClick={() => void send()} disabled={!canAnswer || !answer.trim()} data-testid="iv-send">

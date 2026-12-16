@@ -113,6 +113,7 @@ export function useDictation(lang: "en" | "id", onFinal: (text: string) => void)
     r.continuous = true;
     r.interimResults = true;
     r.onresult = (e) => {
+      if (rec.current !== r) return;
       let live = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const res = e.results[i];
@@ -121,12 +122,16 @@ export function useDictation(lang: "en" | "id", onFinal: (text: string) => void)
       }
       setInterim(live);
     };
+    // only the current recognizer may change the state (an older one can still end after a new start)
     r.onend = () => {
+      untrackRecognizer(r);
+      if (rec.current !== r) return;
       setListening(false);
       setInterim("");
-      untrackRecognizer(r);
     };
-    r.onerror = (e) => setError(e.error);
+    r.onerror = (e) => {
+      if (rec.current === r) setError(e.error);
+    };
     abortRecognizer(rec.current);
     rec.current = r;
     trackRecognizer(r);

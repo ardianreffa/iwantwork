@@ -25,6 +25,7 @@ import {
   StatTile,
 } from "@/components/genui/career";
 import { CvDraft, CvEducation, CvExperience, CvExtra } from "@/components/genui/cv-draft";
+import { DictationChange, DictationReview } from "@/components/genui/dictation-review";
 import { RewriteOption } from "@/components/genui/rewrite-option";
 import { CaseCard, CaseFact, FollowUpCard, InterviewQuestionCard, InterviewSummary, InterviewTransition } from "@/components/genui/interview";
 import { InterviewReportCard } from "@/components/genui/interview-report-card";
@@ -95,6 +96,9 @@ export const library = baseLibrary.extend!({
       SearchIdea,
       PrepBrief,
       PrepPoint,
+      // Tidying a dictated interview answer
+      DictationReview,
+      DictationChange,
     ],
   },
 });

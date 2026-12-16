@@ -4,7 +4,7 @@
  */
 import { redactContactPatterns } from "@/lib/pii";
 
-export type AiTask = "cv-draft" | "cv-rewrite" | "job-match" | "keyword-help" | "ask" | "interview-turn" | "interview-summary" | "interview-cv" | ProactiveTask;
+export type AiTask = "cv-draft" | "cv-rewrite" | "job-match" | "keyword-help" | "ask" | "interview-turn" | "interview-summary" | "interview-cv" | "dictation-fix" | ProactiveTask;
 /** Screens the app builds on its own from a page's data (no question). */
 export const PROACTIVE_TASKS = ["missing-form", "cv-check", "template-advice", "jobs-top", "jobs-retry", "interview-prep"] as const;
 export type ProactiveTask = (typeof PROACTIVE_TASKS)[number];
@@ -34,6 +34,7 @@ export type TaskInput =
   | ({ task: "interview-turn"; mode: "next" | "retry"; remainingSec: number } & InterviewBase)
   | ({ task: "interview-summary"; reason: "time" | "ended" } & InterviewBase)
   | ({ task: "interview-cv"; experiences: string[]; activities: string[] } & InterviewBase)
+  | { task: "dictation-fix"; lang: AiLang; answer: string; question: string; cv: string; job: string }
   | { task: ProactiveTask; lang: AiLang; data: string };
 
 type InterviewBase = {
@@ -41,7 +42,8 @@ type InterviewBase = {
   job: { title: string; company: string; description: string } | null;
   cv: string;
   interviewer: { name: string; role: string };
-  history: { question: string; kind: string; answer: string }[];
+  /** dictated: the answer was spoken and turned into text by speech recognition. */
+  history: { question: string; kind: string; answer: string; dictated?: boolean }[];
 };
 
 const KINDS = ["behavioral", "technical", "motivation", "followup", "case"];
@@ -57,7 +59,7 @@ function interviewBase(b: Record<string, unknown>, lang: AiLang): InterviewBase 
     interviewer: { name: s(iv.name, 30) || "Eryn", role: s(iv.role, 60) || "Recruiter" },
     history: (Array.isArray(b.history) ? b.history : []).slice(-14).map((h) => {
       const x = (h ?? {}) as Record<string, unknown>;
-      return { question: s(x.question, 600), kind: KINDS.includes(x.kind as string) ? (x.kind as string) : "behavioral", answer: s(x.answer, 2000) };
+      return { question: s(x.question, 600), kind: KINDS.includes(x.kind as string) ? (x.kind as string) : "behavioral", answer: s(x.answer, 2000), dictated: x.dictated === true };
     }),
   };
 }
@@ -139,6 +141,12 @@ export function parseTaskInput(body: unknown): TaskInput | string {
     const base = interviewBase(b, lang);
     return { task: "interview-cv", ...base, experiences: list(b.experiences, 8), activities: list(b.activities, 12) };
   }
+  if (b.task === "dictation-fix") {
+    const answer = str(b.answer, 3000);
+    if (!answer) return "answer wajib diisi";
+    const s = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : "");
+    return { task: "dictation-fix", lang, answer, question: s(b.question, 600), cv: s(b.cv, MAX.context), job: s(b.job, 3000) };
+  }
   if (PROACTIVE_TASKS.includes(b.task as ProactiveTask)) {
     // The browser's data, already anonymised there; capped so one request stays small.
     const data = JSON.stringify(b.data ?? {}).slice(0, 14000);
@@ -169,9 +177,17 @@ function interviewContext(input: InterviewBase) {
     "CANDIDATE CV (personal data replaced by tokens):",
     fence(input.cv || "-"),
     `INTERVIEW SO FAR (${done.length} questions; the answers are the candidate's own words, personal data replaced by tokens):`,
-    fence(done.map((h, i) => `Q${i + 1} [${h.kind}]: ${h.question}\nA${i + 1}: ${h.answer || "(no answer yet)"}`).join("\n\n") || "(not started)"),
+    fence(done.map((h, i) => `Q${i + 1} [${h.kind}]: ${h.question}\nA${i + 1}${h.dictated ? " (dictated)" : ""}: ${h.answer || "(no answer yet)"}`).join("\n\n") || "(not started)"),
+    ...(done.some((h) => h.dictated) ? DICTATION_NOTE : []),
   ];
 }
+
+/** Fix B: answers marked (dictated) were spoken; the speech recognition can mishear words. */
+const DICTATION_NOTE = [
+  "DICTATED ANSWERS: answers marked (dictated) were spoken and turned into text by the browser's speech recognition, set to one language. It often mishears words, above all English terms in Indonesian speech and Indonesian words in English speech (e.g. 'sequel' for SQL, 'eksel' for Excel, 'power bee eye' for Power BI, 'dash board' for dashboard).",
+  "Read a word that is clearly a speech-recognition error as the word the candidate obviously meant (usually a term from the CV, the job post or the question). Never lower a score for such a word, never quote it as a weak sentence, and never criticise the spelling, grammar or wording that dictation caused. Judge what the candidate said: content, structure and relevance.",
+  "When you quote a dictated sentence (strongSentences, weakSentences), quote it as written; in betterAnswer use the meant word.",
+];
 
 const REPORT_RULES = [
   "InterviewReportCard rules: question = the question that was answered. Scores 0-100 are your honest judgement: a vague or one-line answer scores low (under 40) on structure and relevance.",
@@ -235,6 +251,25 @@ export function buildPrompt(input: TaskInput): string {
       "Strengths and things to practise must point to what the candidate actually said (or did not say); no invented praise.",
       'NextSteps (2-3): first NextStep("Add this example to my CV" in the UI language, prompt "ADD_EXAMPLE_TO_CV", description: turn a concrete example from my answers into a CV sentence), then practice another interview (href "/interview"), and one more useful step (e.g. href "/jobs" or "/edit").',
       ...interviewContext(input),
+    ].join("\n");
+  }
+
+  if (input.task === "dictation-fix") {
+    return [
+      language,
+      `TASK: the candidate answered an interview question by voice. The browser's speech recognition (set to ${LANGUAGE[input.lang]}) turned it into the text in ANSWER. People in Southeast Asia mix English and Indonesian, so the recognition often mishears words of the other language: an English term in Indonesian speech becomes a similar-sounding Indonesian word or nonsense, and the other way round (e.g. 'sequel' → SQL, 'eksel' → Excel, 'power bee eye' → Power BI, 'dash board' → dashboard, 'kastemer servis' → customer service).`,
+      "List ONLY the words or short phrases that are clearly misheard, with what the candidate meant. Use the vocabulary of the CV, the JOB POST and the QUESTION: the candidate was talking about those.",
+      "Do NOT: rephrase, fix grammar, translate, change style, add or remove words, add facts, numbers or skills, or 'improve' the answer. A word that makes sense as it is stays. When unsure, leave it out. Never touch tokens in [BRACKETS].",
+      "heard: copied EXACTLY from ANSWER (same letters, 1-4 words). meant: the corrected word(s), spelled as in the CV, job post or question; at most one word longer than heard.",
+      `Answer exactly root = Col([DictationReview(title, [DictationChange(heard, meant), ...])]) with 0-10 changes (an empty list [] when nothing is misheard) and nothing else. title: a short heading like "${input.lang === "en" ? "Possible misheard words" : "Kata yang mungkin salah dengar"}".`,
+      "QUESTION:",
+      fence(input.question || "-"),
+      "ANSWER (dictated; personal data replaced by tokens):",
+      fence(input.answer),
+      "CV (personal data replaced by tokens):",
+      fence(input.cv || "-"),
+      "JOB POST:",
+      fence(input.job || "-"),
     ].join("\n");
   }
 

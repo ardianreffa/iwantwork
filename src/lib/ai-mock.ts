@@ -30,6 +30,14 @@ const q = JSON.stringify;
 
 /** Proactive screens built from the request's own data, so tests can use any CV or search. */
 function dynamicMock(input: TaskInput): string | null {
+  if (input.task === "dictation-fix") {
+    // typical mis-hearings, plus one pair that adds new words (the page must hide it)
+    const pairs: [string, string][] = [["sequel", "SQL"], ["power bee eye", "Power BI"], ["eksel", "Excel"], ["dash board", "dashboard"], ["pelanggan", "enterprise B2B clients"]];
+    const en = input.lang === "en";
+    const said = input.answer.toLowerCase();
+    const ch = pairs.filter(([h]) => said.includes(h));
+    return [`root = Col([review])`, `review = DictationReview(${q(en ? "Possible misheard words" : "Kata yang mungkin salah dengar")}, [${ch.map((_, i) => `c${i}`).join(", ")}])`, ...ch.map(([h, m], i) => `c${i} = DictationChange(${q(h)}, ${q(m)})`)].join("\n");
+  }
   if (!("data" in input) || input.task === "ask") return null;
   const d = JSON.parse(input.data) as Record<string, never>;
   const en = input.lang === "en";

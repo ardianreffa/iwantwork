@@ -47,6 +47,8 @@ export type Turn = {
   kind: QuestionKind;
   answer: string;
   retry?: boolean;
+  /** The answer was (partly) dictated: the grading AI is told speech recognition can mishear. */
+  dictated?: boolean;
 };
 
 export type InterviewSettings = {

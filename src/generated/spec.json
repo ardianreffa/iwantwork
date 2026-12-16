@@ -331,7 +331,7 @@
     },
     "MissingField": {
       "signature": "MissingField(slot: string, label: string, type: \"text\" | \"number\" | \"date\" | \"choice\", reason: string, options?: string[])",
-      "description": "One question in MissingInfoForm. slot: a slot id from SLOTS (exactly as given), or \"\" for missing information that has no [placeholder] in the CV. label: a short question. type: text | number | date | choice. reason: one short line on why a recruiter wants it. options: only for choice (2-6 short options)."
+      "description": "One question in MissingInfoForm. slot: a slot id from SLOTS (exactly as given), \"link:<kind>\" for a profile link from DATA.links, or \"\" for missing information that has no [placeholder] in the CV. label: a short question. type: text | number | date | choice. reason: one short line on why a recruiter wants it. options: only for choice (2-6 short options)."
     },
     "CvCheck": {
       "signature": "CvCheck(verdict: string, items: CheckItem[])",
@@ -347,7 +347,7 @@
     },
     "TemplatePick": {
       "signature": "TemplatePick(templateId: string, reason: string)",
-      "description": "One recommended CV template in TemplateAdvice. templateId: one id from TEMPLATES. reason: one or two short sentences tied to the user's goal in DATA."
+      "description": "One recommended CV template in TemplateAdvice. templateId: one id from TEMPLATES. reason: ONE short sentence (at most 20 words) tied to the user's goal in DATA."
     },
     "TopMatches": {
       "signature": "TopMatches(title: string, matches: TopMatch[])",
@@ -372,6 +372,14 @@
     "PrepPoint": {
       "signature": "PrepPoint(topic: string, why: string, tip: string)",
       "description": "One likely topic in PrepBrief. topic: 2-5 words. why: one line quoting or naming what in the job post or CV makes it likely. tip: one short line on what to mention from the CV."
+    },
+    "DictationReview": {
+      "signature": "DictationReview(title: string, changes: DictationChange[])",
+      "description": "Suggested fixes for speech-recognition mistakes in a dictated answer (0-10 DictationChange). The user picks which ones to apply."
+    },
+    "DictationChange": {
+      "signature": "DictationChange(heard: string, meant: string)",
+      "description": "One misheard word or phrase. heard: copied EXACTLY from the answer. meant: what the candidate meant, spelled as in the CV, the job post or the question."
     }
   },
   "componentGroups": [
@@ -987,6 +995,12 @@
       },
       "PrepPoint": {
         "$ref": "#/$defs/PrepPoint"
+      },
+      "DictationReview": {
+        "$ref": "#/$defs/DictationReview"
+      },
+      "DictationChange": {
+        "$ref": "#/$defs/DictationChange"
       }
     },
     "required": [
@@ -1082,7 +1096,9 @@
       "SearchIdeas",
       "SearchIdea",
       "PrepBrief",
-      "PrepPoint"
+      "PrepPoint",
+      "DictationReview",
+      "DictationChange"
     ],
     "additionalProperties": false,
     "$defs": {
@@ -3590,7 +3606,7 @@
           "reason"
         ],
         "additionalProperties": false,
-        "description": "One question in MissingInfoForm. slot: a slot id from SLOTS (exactly as given), or \"\" for missing information that has no [placeholder] in the CV. label: a short question. type: text | number | date | choice. reason: one short line on why a recruiter wants it. options: only for choice (2-6 short options)."
+        "description": "One question in MissingInfoForm. slot: a slot id from SLOTS (exactly as given), \"link:<kind>\" for a profile link from DATA.links, or \"\" for missing information that has no [placeholder] in the CV. label: a short question. type: text | number | date | choice. reason: one short line on why a recruiter wants it. options: only for choice (2-6 short options)."
       },
       "CvCheck": {
         "type": "object",
@@ -3671,7 +3687,7 @@
           "reason"
         ],
         "additionalProperties": false,
-        "description": "One recommended CV template in TemplateAdvice. templateId: one id from TEMPLATES. reason: one or two short sentences tied to the user's goal in DATA."
+        "description": "One recommended CV template in TemplateAdvice. templateId: one id from TEMPLATES. reason: ONE short sentence (at most 20 words) tied to the user's goal in DATA."
       },
       "TopMatches": {
         "type": "object",
@@ -3808,6 +3824,43 @@
         ],
         "additionalProperties": false,
         "description": "One likely topic in PrepBrief. topic: 2-5 words. why: one line quoting or naming what in the job post or CV makes it likely. tip: one short line on what to mention from the CV."
+      },
+      "DictationReview": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/DictationChange"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "changes"
+        ],
+        "additionalProperties": false,
+        "description": "Suggested fixes for speech-recognition mistakes in a dictated answer (0-10 DictationChange). The user picks which ones to apply."
+      },
+      "DictationChange": {
+        "type": "object",
+        "properties": {
+          "heard": {
+            "type": "string"
+          },
+          "meant": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "heard",
+          "meant"
+        ],
+        "additionalProperties": false,
+        "description": "One misheard word or phrase. heard: copied EXACTLY from the answer. meant: what the candidate meant, spelled as in the CV, the job post or the question."
       }
     },
     "functions": {
