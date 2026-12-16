@@ -7,9 +7,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { AiScreenView } from "@/components/ai-screen";
 import { AppShell } from "@/components/app-shell";
+import { LinksFields } from "@/components/links-fields";
 import { ProactivePanel } from "@/components/proactive-panel";
 import { classifyExtra, type Cv, emptyCv, newId, type Profile } from "@/lib/cv";
 import { useT } from "@/lib/i18n";
+import { type Links, suggestLinks } from "@/lib/links";
 import { redact, restore } from "@/lib/pii";
 import { type DraftData, useApp, useDraft } from "@/lib/store";
 import { slotsOf } from "@/lib/slots";
@@ -55,10 +57,20 @@ function Create() {
   const addUserText = useApp((s) => s.addUserText);
   const draftDone = !!ai.program && !ai.streaming && !ai.error && !!base;
   const slots = useMemo(() => (base ? slotsOf({ ...base, missing: [] }) : []), [base]);
-  const missingBody = useMemo(
-    () => (draftDone && base && (slots.length || base.missing.length) ? { task: "missing-form", lang, data: { slots: slots.map((x) => ({ id: x.id, placeholder: x.placeholder, sentence: x.text })), missing: base.missing } } : null),
-    [draftDone, base, slots, lang],
-  );
+  const savedCv = useApp((s) => s.cv);
+  // Links that fit the job (code rule from the draft's or saved CV's title and skills).
+  const suggestedLinks = useMemo(() => {
+    const src = base ?? savedCv;
+    return src ? suggestLinks(`${src.headline} ${src.skills.join(" ")} ${src.experiences.map((e) => e.role).join(" ")}`) : (["linkedin"] as const).slice();
+  }, [base, savedCv]);
+  const missingBody = useMemo(() => {
+    if (!draftDone || !base) return null;
+    // only the KINDS of links still empty when the draft was made (never their values)
+    const own = useApp.getState().profile.links ?? {};
+    const links = suggestedLinks.filter((k) => !(own[k] ?? "").trim());
+    if (!slots.length && !base.missing.length && !links.length) return null;
+    return { task: "missing-form", lang, data: { slots: slots.map((x) => ({ id: x.id, placeholder: x.placeholder, sentence: x.text })), missing: base.missing, links } };
+  }, [draftDone, base, slots, lang, suggestedLinks]);
 
   const sentText = useMemo(() => redact(story, profile), [story, profile]);
   const canGenerate = profile.fullName.trim().length >= 2 && story.trim().length >= 40 && !ai.streaming;
@@ -102,6 +114,7 @@ function Create() {
             onChange={setProfile}
           />
         </div>
+        <LinksFields suggested={suggestedLinks} profile={profile} setProfile={setProfile} />
       </section>
 
       <section className="card stack gap-12" style={{ marginTop: 16 }}>
@@ -161,6 +174,7 @@ function Create() {
                   return Object.keys(own).length;
                 },
               },
+              links: { kinds: suggestedLinks, apply: (v: Links) => (setProfile({ links: { ...(useApp.getState().profile.links ?? {}), ...v } }), Object.keys(v).length) },
             }}
           />
         </div>

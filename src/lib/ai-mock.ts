@@ -41,8 +41,9 @@ function dynamicMock(input: TaskInput): string | null {
       return `f${i} = MissingField(${q(s.id)}, ${q((en ? "What goes in " : "Apa isi ") + s.placeholder + "?")}, ${q(isNum ? "number" : isPeriod ? "text" : "text")}, ${q(en ? "Recruiters look for concrete facts." : "Perekrut mencari fakta yang jelas.")})`;
     });
     const extra = ((d.missing ?? []) as string[]).slice(0, 2).map((m, i) => `g${i} = MissingField("", ${q(m)}, "text", ${q(en ? "A recruiter expects it." : "Perekrut mengharapkannya.")})`);
-    const refs = [...fields.map((_, i) => `f${i}`), ...extra.map((_, i) => `g${i}`)];
-    return [`root = Col([form])`, `form = MissingInfoForm(${q(en ? "Fill in what your CV still lacks" : "Lengkapi yang masih kurang")}, [${refs.join(", ")}], ${q(en ? "Only what you type is added." : "Hanya yang kamu ketik yang ditambahkan.")})`, ...fields, ...extra].join("\n");
+    const links = ((d.links ?? []) as string[]).map((k, i) => `l${i} = MissingField(${q("link:" + k)}, ${q((en ? "Your " : "Profil ") + k + (en ? " profile (optional)" : " kamu (opsional)"))}, "text", ${q(en ? "Recruiters for this role often check it." : "Perekrut untuk peran ini sering melihatnya.")})`);
+    const refs = [...fields.map((_, i) => `f${i}`), ...extra.map((_, i) => `g${i}`), ...links.map((_, i) => `l${i}`)];
+    return [`root = Col([form])`, `form = MissingInfoForm(${q(en ? "Fill in what your CV still lacks" : "Lengkapi yang masih kurang")}, [${refs.join(", ")}], ${q(en ? "Only what you type is added." : "Hanya yang kamu ketik yang ditambahkan.")})`, ...fields, ...extra, ...links].join("\n");
   }
   if (input.task === "cv-check") {
     const counts = (d.counts ?? {}) as Record<string, number>;

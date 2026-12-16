@@ -11,13 +11,14 @@
  * Creative templates use the display font and scale their type to the amount of content,
  * so a short CV fills the page and a long one still fits neatly.
  */
-import { Circle, Defs, Document, Image, Page, RadialGradient, Stop, Svg, Text, View } from "@react-pdf/renderer";
+import { Circle, Defs, Document, Image, Link, Page, RadialGradient, Stop, Svg, Text, View } from "@react-pdf/renderer";
 import { Fragment } from "react";
 
 import type { Cv, Extra, Profile, SectionKey } from "@/lib/cv";
 import type { CvFormat, TemplateId } from "@/lib/store";
 
 import { type CvCustom, DENSITY, type FontPairId, SIZE_DELTA } from "@/lib/cv-style";
+import { filledLinks, hrefOf, shortUrl } from "@/lib/links";
 
 import { ARIMO, CARLITO, DISPLAY_PDF, SANS, SERIF, TINOS } from "./fonts";
 
@@ -65,15 +66,52 @@ export function CvDocument(props: CvDocumentProps) {
 
 const pageStyle = (extra: Record<string, unknown> = {}) => ({ ...NO_LIGATURES, fontFamily: SANS, fontSize: 10, color: INK, ...extra });
 
-export function contactParts(profile: Profile, format: CvFormat) {
+/** One item of the contact line; profile links carry a clickable address. */
+export type ContactItem = { text: string; href?: string };
+
+export function contactParts(profile: Profile, format: CvFormat): ContactItem[] {
   const place = format === "id" ? profile.address || profile.city : profile.city;
-  return [profile.email, profile.phone, place].map((s) => s.trim()).filter(Boolean);
+  const plain = [profile.email, profile.phone, place].map((s) => s.trim()).filter(Boolean).map((text) => ({ text }));
+  // short address on the page ("linkedin.com/in/rina"), full https:// link behind it
+  const links = filledLinks(profile.links).map((l) => ({ text: shortUrl(l.url), href: hrefOf(l.url) }));
+  return [...plain, ...links];
+}
+
+/** A contact item as PDF text: a link (same colour, no underline) or plain text. */
+function contactNode(l: ContactItem, color: string, key: number | string) {
+  return l.href ? (
+    <Link key={key} src={l.href} style={{ color, textDecoration: "none" }}>
+      {l.text}
+    </Link>
+  ) : (
+    <Fragment key={key}>{l.text}</Fragment>
+  );
+}
+/**
+ * Items on one line with a separator, links clickable. Each item (with its separator) is its own
+ * block in a wrapping row, so a line only ever breaks between items, never inside an address.
+ */
+function ContactRow({ items, sep, style }: { items: ContactItem[]; sep: string; style: Record<string, unknown> }) {
+  const { marginTop, marginBottom, textAlign, ...text } = style as { marginTop?: number; marginBottom?: number; textAlign?: string; color?: string };
+  const color = String(text.color ?? INK);
+  const tail = sep.replace(/ +$/, "");
+  const gap = sep.length - tail.length;
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop, marginBottom, justifyContent: textAlign === "center" ? "center" : "flex-start" }}>
+      {items.map((l, i) => (
+        <Text key={i} style={{ ...text, marginRight: i < items.length - 1 ? gap * 2.2 : 0 }}>
+          {contactNode(l, color, 0)}
+          {i < items.length - 1 ? tail : ""}
+        </Text>
+      ))}
+    </View>
+  );
 }
 
 export const wantsPhoto = (p: CvDocumentProps) => (p.showPhoto ?? p.format === "id") && !!p.profile.photo;
 export const birthLine = (p: CvDocumentProps) =>
   p.format === "id" && p.profile.birthDate ? `${p.labels.birthDate}: ${p.profile.birthDate}` : "";
-const contactLines = (p: CvDocumentProps) => [...contactParts(p.profile, p.format), birthLine(p)].filter(Boolean);
+const contactLines = (p: CvDocumentProps): ContactItem[] => [...contactParts(p.profile, p.format), ...(birthLine(p) ? [{ text: birthLine(p) }] : [])];
 
 export const extrasOf = (cv: Cv, key: SectionKey): Extra[] =>
   key === "projects" || key === "activities" || key === "extras"
@@ -377,7 +415,7 @@ function AtsPage(props: CvDocumentProps & { s: AtsStyle }) {
         <View style={{ flex: 1 }}>
           <Text style={{ fontWeight: 700, fontSize: s.name, textAlign: s.nameAlign, color: s.accentName ? accent : INK, lineHeight: 1.15 }}>{profile.fullName}</Text>
           {cv.headline ? <Text style={{ fontSize: s.body + 1, textAlign: s.nameAlign, marginTop: 2, lineHeight: 1.25 }}>{cv.headline}</Text> : null}
-          {lines.length ? <Text style={{ fontSize: s.body - 0.5, textAlign: s.nameAlign, color: "#333333", marginTop: 4, lineHeight: 1.3 }}>{lines.join("  |  ")}</Text> : null}
+          {lines.length ? <Text style={{ fontSize: s.body - 0.5, textAlign: s.nameAlign, color: "#333333", marginTop: 4, lineHeight: 1.3 }}>{lines.map((l) => l.text).join("  |  ")}</Text> : null}
         </View>
         {wantsPhoto(props) ? <Photo src={profile.photo} w={62} h={78} style={{ marginLeft: 14 }} /> : null}
       </View>
@@ -417,8 +455,8 @@ function EditorialPage(props: CvDocumentProps) {
         ) : null}
         {heading(labels.contact)}
         {contactLines(props).map((l) => (
-          <Text key={l} style={{ fontSize: t.meta + 0.5, color: MUTED, lineHeight: 1.6 }}>
-            {l}
+          <Text key={l.text} style={{ fontSize: t.meta + 0.5, color: MUTED, lineHeight: 1.6 }}>
+            {contactNode(l, MUTED, 0)}
           </Text>
         ))}
         {spread(cv, left, (k) => (
@@ -465,8 +503,8 @@ function PosterPage(props: CvDocumentProps) {
         </View>
         <View style={{ width: 210 }}>
           {contactLines(props).map((l) => (
-            <Text key={l} style={{ fontSize: t.meta, color: MUTED, textAlign: "right", lineHeight: 1.5 }}>
-              {l}
+            <Text key={l.text} style={{ fontSize: t.meta, color: MUTED, textAlign: "right", lineHeight: 1.5 }}>
+              {contactNode(l, MUTED, 0)}
             </Text>
           ))}
         </View>
@@ -534,7 +572,7 @@ function GridPage(props: CvDocumentProps) {
           <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.title, color: accent }}>{labels.contact}</Text>
         </View>
         <View style={{ flex: 1, paddingLeft: 14, borderLeftWidth: 0.6, borderLeftColor: rule }}>
-          <Text style={{ fontSize: t.meta + 0.5, color: MUTED, lineHeight: 1.6 }}>{contactLines(props).join("   ·   ")}</Text>
+          <ContactRow items={contactLines(props)} sep="   ·   " style={{ fontSize: t.meta + 0.5, color: MUTED, lineHeight: 1.6 }} />
         </View>
       </View>
       {spread(cv, cv.order, row, 26)}
@@ -575,8 +613,8 @@ function SidebarPhotoPage(props: CvDocumentProps) {
           {cv.headline ? <Text style={{ fontFamily: F.head, fontWeight: 500, fontSize: t.body, color: soft, marginTop: 8, lineHeight: 1.3 }}>{cv.headline}</Text> : null}
           {sideHeading(labels.contact)}
           {contactLines(props).map((l) => (
-            <Text key={l} style={{ fontSize: t.meta + 0.3, color: "#e9edf3", lineHeight: 1.6 }}>
-              {l}
+            <Text key={l.text} style={{ fontSize: t.meta + 0.3, color: "#e9edf3", lineHeight: 1.6 }}>
+              {contactNode(l, "#e9edf3", 0)}
             </Text>
           ))}
           {spread(cv, side, (k) => (
@@ -636,7 +674,7 @@ function HighlightPage(props: CvDocumentProps) {
           ) : null}
         </View>
       </View>
-      {contactLines(props).length ? <Text style={{ fontSize: t.meta + 0.5, color: MUTED, marginTop: 14, lineHeight: 1.5, textAlign: centred ? "center" : "left" }}>{contactLines(props).join("   ·   ")}</Text> : null}
+      {contactLines(props).length ? <ContactRow items={contactLines(props)} sep="   ·   " style={{ fontSize: t.meta + 0.5, color: MUTED, marginTop: 14, lineHeight: 1.5, textAlign: centred ? "center" : "left" }} /> : null}
       <View style={{ height: 1.5, backgroundColor: INK, marginTop: 12 }} />
       {spread(cv, cv.order, (k) => (
         <SectionBody cv={cv} k={k} labels={labels} heading={heading} look={{ font: F.body, size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap }} />
@@ -670,7 +708,7 @@ function SoftPage(props: CvDocumentProps) {
         <View style={centred ? { paddingTop: 12, alignItems: "center" } : { flex: 1, paddingTop: 12 }}>
           <Text style={{ fontFamily: F.head, fontWeight: 500, fontSize: 32 + 6 * t.k, letterSpacing: -0.8, textAlign: centred ? "center" : "left" }}>{profile.fullName}</Text>
           {cv.headline ? <Text style={{ fontFamily: F.head, fontSize: t.title + 2, marginTop: 4, color: "#3a3a3a", textAlign: centred ? "center" : "left" }}>{cv.headline}</Text> : null}
-          {contactLines(props).length ? <Text style={{ fontSize: t.meta + 0.5, color: MUTED, marginTop: 12, lineHeight: 1.55, textAlign: centred ? "center" : "left" }}>{contactLines(props).join("  ·  ")}</Text> : null}
+          {contactLines(props).length ? <ContactRow items={contactLines(props)} sep="  ·  " style={{ fontSize: t.meta + 0.5, color: MUTED, marginTop: 12, lineHeight: 1.55, textAlign: centred ? "center" : "left" }} /> : null}
         </View>
         {wantsPhoto(props) ? <Photo src={profile.photo} w={76} h={100} radius={38} style={centred ? {} : { marginLeft: 18 }} /> : null}
       </View>
@@ -706,7 +744,7 @@ function ThreeColumnPage(props: CvDocumentProps) {
         <View style={{ flex: 1 }}>
           <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: 36 + 8 * t.k, letterSpacing: -1.2, lineHeight: 1 }}>{profile.fullName}</Text>
           {cv.headline ? <Text style={{ fontFamily: F.head, fontWeight: 500, fontSize: t.title + 2, color: accent, marginTop: 8 }}>{cv.headline}</Text> : null}
-          {contactLines(props).length ? <Text style={{ fontSize: t.meta + 0.5, color: MUTED, marginTop: 10, lineHeight: 1.5 }}>{contactLines(props).join("   ·   ")}</Text> : null}
+          {contactLines(props).length ? <ContactRow items={contactLines(props)} sep="   ·   " style={{ fontSize: t.meta + 0.5, color: MUTED, marginTop: 10, lineHeight: 1.5 }} /> : null}
         </View>
         {wantsPhoto(props) ? <Photo src={profile.photo} w={76} h={94} style={{ marginLeft: 18 }} /> : null}
       </View>
@@ -748,7 +786,7 @@ function CenterPage(props: CvDocumentProps) {
         <Text style={{ flex: 1, fontFamily: F.head, fontWeight: 700, fontSize: nameSize, letterSpacing: -1.2, textAlign: "right" }}>{rest}</Text>
       </View>
       {cv.headline ? <Text style={{ fontFamily: F.head, fontWeight: 500, fontSize: t.title + 2, textAlign: "center", color: accent, marginTop: 10 }}>{cv.headline}</Text> : null}
-      {contactLines(props).length ? <Text style={{ fontSize: t.meta + 0.5, textAlign: "center", color: MUTED, marginTop: 6 }}>{contactLines(props).join("   ·   ")}</Text> : null}
+      {contactLines(props).length ? <ContactRow items={contactLines(props)} sep="   ·   " style={{ fontSize: t.meta + 0.5, textAlign: "center", color: MUTED, marginTop: 6 }} /> : null}
       <View style={{ height: 1.2, backgroundColor: INK, marginTop: 14 }} />
       <View style={{ flexDirection: "row", flexGrow: 1 }}>
         <View style={{ width: "36%", paddingRight: 13 }}>{col(colA)}</View>

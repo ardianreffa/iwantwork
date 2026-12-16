@@ -9,6 +9,7 @@ import { AiScreenView } from "@/components/ai-screen";
 import { AppShell, Toast } from "@/components/app-shell";
 import { SpellLine } from "@/components/use-button";
 import { useHonestySources } from "@/components/honest-text";
+import { LinksFields } from "@/components/links-fields";
 import { ProactivePanel } from "@/components/proactive-panel";
 import { findNumberConflicts } from "@/lib/consistency";
 import { type CheckKind, checkCv } from "@/lib/cv-check";
@@ -28,6 +29,7 @@ import {
   splitSentences,
 } from "@/lib/cv";
 import { type I18nKey, useT } from "@/lib/i18n";
+import { type Links, suggestLinks } from "@/lib/links";
 import { redact } from "@/lib/pii";
 import { useApp, useEditor } from "@/lib/store";
 import { useAiScreen } from "@/lib/use-ai-screen";
@@ -60,6 +62,7 @@ function Editor() {
   const [toast, setToast] = useState<string | null>(null);
   const lang = useApp((s) => s.lang);
   const setCv = useApp((s) => s.setCv);
+  const setProfile = useApp((s) => s.setProfile);
   const addUserText = useApp((s) => s.addUserText);
   const sources = useHonestySources();
   const [showFill, setShowFill] = useState(false);
@@ -104,7 +107,9 @@ function Editor() {
     data: { counts: facts.counts, emptySections: facts.emptySections, examples: Object.fromEntries(Object.entries(facts.examples).map(([k, v]) => [k, anon(v)])) },
   };
   const cvSlots = slotsOf(cv);
-  const fillBody = cvSlots.length ? { task: "missing-form", lang, data: { slots: cvSlots.slice(0, 20).map((x) => ({ id: x.id, placeholder: x.placeholder, sentence: redact(x.text, profile).slice(0, 240) })), missing: [] } } : null;
+  const suggestedLinks = suggestLinks(`${cv.headline} ${cv.skills.join(" ")} ${cv.experiences.map((e) => e.role).join(" ")}`);
+  const emptyLinks = suggestedLinks.filter((k) => !(profile.links?.[k] ?? "").trim());
+  const fillBody = cvSlots.length || emptyLinks.length ? { task: "missing-form", lang, data: { slots: cvSlots.slice(0, 20).map((x) => ({ id: x.id, placeholder: x.placeholder, sentence: redact(x.text, profile).slice(0, 240) })), missing: [], links: emptyLinks } } : null;
   function openFix(kind: CheckKind) {
     if (kind === "placeholders") {
       setShowFill(true);
@@ -164,6 +169,7 @@ function Editor() {
                     return filled;
                   },
                 },
+                links: { kinds: emptyLinks, apply: (v: Links) => (setProfile({ links: { ...(profile.links ?? {}), ...v } }), Object.keys(v).length) },
               }}
             />
           )}
@@ -178,6 +184,9 @@ function Editor() {
             </div>
           )}
           <CvDocument cv={cv} name={profile.fullName} target={target} onSelect={setTarget} />
+          <section className="card" style={{ padding: 24 }} data-testid="edit-links">
+            <LinksFields suggested={suggestedLinks} profile={profile} setProfile={setProfile} />
+          </section>
         </div>
       </div>
 

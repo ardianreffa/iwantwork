@@ -2,6 +2,7 @@
  * The structured CV and helpers to read/change one sentence of it.
  * All of this lives only in the browser (see src/lib/store.ts).
  */
+import type { Links } from "./links";
 
 export type SectionKey = "summary" | "experience" | "education" | "skills" | "projects" | "activities" | "extras";
 
@@ -70,6 +71,8 @@ export type Profile = {
   birthDate: string;
   /** Small JPEG data URL, only used by the Indonesian CV format. */
   photo: string;
+  /** LinkedIn, GitHub, portfolio… (optional; older saved profiles have none). */
+  links?: Links;
 };
 
 export const EMPTY_PROFILE: Profile = {
@@ -80,6 +83,7 @@ export const EMPTY_PROFILE: Profile = {
   address: "",
   birthDate: "",
   photo: "",
+  links: {},
 };
 
 export const emptyCv = (): Cv => ({

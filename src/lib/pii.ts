@@ -3,6 +3,7 @@
  * The AI only ever sees tokens like [NAMA].
  */
 import type { Profile } from "./cv";
+import { filledLinks } from "./links";
 
 export const PII_TOKENS = {
   name: "[NAMA]",
@@ -10,17 +11,21 @@ export const PII_TOKENS = {
   email: "[EMAIL]",
   address: "[ALAMAT]",
   birthDate: "[TGL_LAHIR]",
+  link: "[LINK]",
 } as const;
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const EMAIL_RE = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+// Profile links (LinkedIn, GitHub, Behance, Dribbble…) say who someone is: never sent to the AI.
+const PROFILE_URL_RE = /\b(?:https?:\/\/)?(?:www\.)?(?:linkedin\.com|github\.com|gitlab\.com|behance\.net|dribbble\.com|medium\.com|instagram\.com)\/[^\s,;)]+/gi;
 // 9+ digits, optionally with +, spaces, dots, dashes or brackets: Indonesian and international numbers.
 const PHONE_RE = /(?:\+|\b)\d[\d\s().-]{7,}\d\b/g;
 
 /** Only emails and phone numbers: also run on the server as a second safety net. */
 export function redactContactPatterns(text: string): string {
   return text
+    .replace(PROFILE_URL_RE, PII_TOKENS.link)
     .replace(EMAIL_RE, PII_TOKENS.email)
     .replace(PHONE_RE, (m) => (m.replace(/\D/g, "").length >= 9 ? PII_TOKENS.phone : m));
 }
@@ -34,6 +39,11 @@ export function redact(text: string, profile: Profile): string {
     [profile.birthDate, PII_TOKENS.birthDate],
     [profile.fullName, PII_TOKENS.name],
   ];
+  // the user's own links, with or without https:// and www.
+  for (const l of filledLinks(profile.links)) {
+    const bare = l.url.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/+$/, "");
+    exact.unshift([l.url, PII_TOKENS.link], [bare, PII_TOKENS.link]);
+  }
   for (const [value, token] of exact) {
     const v = value?.trim();
     if (v && v.length >= 3) out = out.replace(new RegExp(escapeRe(v), "gi"), token);

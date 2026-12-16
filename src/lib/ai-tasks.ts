@@ -378,6 +378,7 @@ const PROACTIVE: Record<ProactiveTask, string[]> = {
     "- One MissingField per slot that matters, at most 8, most useful first. slot = the slot id EXACTLY as in DATA.slots. Use type number for counts and percentages, date for one month/year, choice when a few answers are likely (e.g. a level), else text.",
     "- For a period like [periode] (a start and end), use type text and ask for 'from – to'.",
     '- Then up to 3 MissingField with slot "" for items in DATA.missing that no slot covers.',
+    '- DATA.links (if any) are profile links that fit the user\'s job and are still empty (linkedin, github, portfolio, behance, dribbble). For each, one MissingField with slot "link:<kind>" (e.g. "link:github"), type text, label like "Your GitHub profile (optional)", reason: why recruiters for THIS role look at it. Put them after the CV slots.',
     "- label: a short, friendly question. reason: why a recruiter cares, one short line. Never suggest an answer or a value.",
   ],
   "cv-check": [

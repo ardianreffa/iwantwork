@@ -12,6 +12,7 @@ import { z } from "zod";
 import type { CheckKind } from "@/lib/cv-check";
 import { useJobs } from "@/lib/job-store";
 import { matchJob } from "@/lib/jobs";
+import { LINK_LABELS, LINK_PLACEHOLDERS, type LinkKind, type Links } from "@/lib/links";
 import { type Slot } from "@/lib/slots";
 import { useApp } from "@/lib/store";
 
@@ -25,6 +26,8 @@ export type SearchIdeaInput = { keywords: string[]; country: "id" | "us"; locati
 /** What the page lets an AI screen do. A screen only shows the buttons its page supports. */
 export type ProactiveActions = {
   fill?: { slots: Slot[]; apply: (values: Record<string, string>) => number };
+  /** Profile links the form may ask for (slot "link:<kind>"); saved to the profile, never to the AI. */
+  links?: { kinds: LinkKind[]; apply: (values: Links) => number };
   check?: { counts: Record<CheckKind, number>; health: number; open: (kind: CheckKind) => void };
   template?: { current: string; ids: string[]; use: (id: string) => void };
   search?: (s: SearchIdeaInput) => void;
@@ -58,7 +61,7 @@ const input: React.CSSProperties = { border: "1px solid #dcdee3", borderRadius: 
 export const MissingField = defineComponent({
   name: "MissingField",
   description:
-    "One question in MissingInfoForm. slot: a slot id from SLOTS (exactly as given), or \"\" for missing information that has no [placeholder] in the CV. " +
+    "One question in MissingInfoForm. slot: a slot id from SLOTS (exactly as given), \"link:<kind>\" for a profile link from DATA.links, or \"\" for missing information that has no [placeholder] in the CV. " +
     "label: a short question. type: text | number | date | choice. reason: one short line on why a recruiter wants it. options: only for choice (2-6 short options).",
   props: z.object({ slot: z.string(), label: z.string(), type: z.enum(["text", "number", "date", "choice"]), reason: z.string(), options: z.array(z.string()).optional() }),
   component: () => null,
@@ -81,12 +84,24 @@ function MissingInfoView({ title, intro, fields }: { title: string; intro?: stri
   const L = useL();
   const lang = useApp((s) => s.lang);
   const streaming = useIsStreaming();
-  const { fill } = useContext(ProactiveContext);
+  const { fill, links } = useContext(ProactiveContext);
   const [values, setValues] = useState<Record<string, string>>({});
   const [done, setDone] = useState<number | null>(null);
   const slots = new Map((fill?.slots ?? []).map((s) => [s.id, s]));
+  const linkKind = (f: Record<string, unknown>) => {
+    const k = String(f.slot ?? "").replace(/^link:/, "") as LinkKind;
+    return String(f.slot ?? "").startsWith("link:") && links?.kinds.includes(k) ? k : null;
+  };
   const fillable = fields.filter((f) => slots.has(String(f.slot ?? "")));
-  const later = fields.filter((f) => !slots.has(String(f.slot ?? "")));
+  const linkFields = fields.filter((f) => linkKind(f)).filter((f, i, all) => all.findIndex((g) => linkKind(g) === linkKind(f)) === i);
+  const later = fields.filter((f) => !slots.has(String(f.slot ?? "")) && !linkKind(f) && !String(f.slot ?? "").startsWith("link:"));
+  const typed = Object.values(values).some((v) => v.trim());
+  function apply() {
+    const slotValues = Object.fromEntries(Object.entries(values).filter(([k]) => !k.startsWith("link:")));
+    const linkValues = Object.fromEntries(Object.entries(values).filter(([k, v]) => k.startsWith("link:") && v.trim()).map(([k, v]) => [k.slice(5), v.trim()])) as Links;
+    const n = (fill && Object.values(slotValues).some((v) => v.trim()) ? fill.apply(slotValues) : 0) + (links && Object.keys(linkValues).length ? links.apply(linkValues) : 0);
+    setDone(n);
+  }
   const used = new Set<string>();
   return (
     <div style={card} data-component="MissingInfoForm">
@@ -122,6 +137,20 @@ function MissingInfoView({ title, intro, fields }: { title: string; intro?: stri
           </div>
         );
       })}
+      {linkFields.map((f) => {
+        const k = linkKind(f)!;
+        const id = `mf-link-${k}`;
+        return (
+          <div key={k} style={{ padding: "12px 0", borderTop: "1px solid #eef0f3" }} data-field={`link:${k}`}>
+            <label htmlFor={id} style={{ fontWeight: 500, fontSize: 14, display: "block" }}>
+              {String(f.label ?? LINK_LABELS[k][lang === "en" ? 0 : 1])}
+            </label>
+            <div style={{ ...muted, margin: "2px 0 8px" }}>{String(f.reason ?? "")}</div>
+            <div style={{ ...label, marginBottom: 6 }}>{L("optional · in your CV's contact line, never sent to the AI", "opsional · di baris kontak CV-mu, tidak dikirim ke AI")}</div>
+            <input id={id} style={input} type="url" inputMode="url" placeholder={LINK_PLACEHOLDERS[k]} onChange={(e) => setValues((x) => ({ ...x, [`link:${k}`]: e.target.value }))} />
+          </div>
+        );
+      })}
       {later.length > 0 && (
         <div style={{ padding: "12px 0", borderTop: "1px solid #eef0f3" }}>
           <div style={{ ...label, marginBottom: 4 }}>{L("also missing (add it in Edit when you know it)", "juga masih kurang (tambahkan di Edit kalau kamu tahu)")}</div>
@@ -134,13 +163,13 @@ function MissingInfoView({ title, intro, fields }: { title: string; intro?: stri
           </ul>
         </div>
       )}
-      {fill && fillable.length > 0 && (
+      {((fill && fillable.length > 0) || linkFields.length > 0) && (
         <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 8, flexWrap: "wrap" }}>
-          <button type="button" style={btn(true)} disabled={streaming || !Object.values(values).some((v) => v.trim())} onClick={() => setDone(fill.apply(values))} data-testid="fill-cv">
+          <button type="button" style={btn(true)} disabled={streaming || !typed} onClick={apply} data-testid="fill-cv">
             {L("Fill my CV", "Isi CV-ku")}
           </button>
           <span style={muted} data-testid="fill-result">
-            {done === null ? L("Only what you type is added. Empty fields stay as [blanks].", "Hanya yang kamu ketik yang ditambahkan. Kolom kosong tetap [kosong].") : L(`${done} blank(s) filled.`, `${done} bagian kosong terisi.`)}
+            {done === null ? L("Only what you type is added. Empty fields stay as [blanks].", "Hanya yang kamu ketik yang ditambahkan. Kolom kosong tetap [kosong].") : L(`${done} item(s) added.`, `${done} isian ditambahkan.`)}
           </span>
         </div>
       )}
