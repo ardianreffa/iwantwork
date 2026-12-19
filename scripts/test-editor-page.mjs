@@ -36,9 +36,11 @@ async function center(sel) {
 async function dragBy(sel, dx, dy) {
   const c = await center(sel);
   await page.mouse.move(c.x, c.y);
+  await page.keyboard.down("Alt"); // Alt: no guide lines, the plain drag is measured
   await page.mouse.down();
   for (let i = 1; i <= 8; i++) await page.mouse.move(c.x + (dx * i) / 8, c.y + (dy * i) / 8);
   await page.mouse.up();
+  await page.keyboard.up("Alt");
 }
 const scale = () => page.$eval(".page-editor-stage", (e) => Number(e.dataset.scale));
 async function pdfQr() {

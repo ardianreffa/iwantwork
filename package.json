@@ -34,6 +34,7 @@
     "test:interview-voice": "node scripts/test-interview-voice.mjs",
     "test:interview-report": "node scripts/test-interview-report.mjs",
     "test:editor": "esbuild scripts/test-editor.tsx --bundle --platform=node --format=esm --jsx=automatic --packages=external --alias:@=./src --outfile=.test-build/test-editor.mjs --log-level=error && node .test-build/test-editor.mjs",
+    "test:editor2-align": "esbuild scripts/test-editor2-align.tsx --bundle --platform=node --format=esm --jsx=automatic --packages=external --alias:@=./src --outfile=.test-build/tea.mjs --log-level=error && node .test-build/tea.mjs",
     "test:editor-ui": "node scripts/test-editor-ui.mjs",
     "test:editor-page": "node scripts/test-editor-page.mjs",
     "test:editor-instant": "node scripts/test-editor-instant.mjs",

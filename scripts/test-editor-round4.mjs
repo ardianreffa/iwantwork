@@ -42,9 +42,11 @@ const darkIn = (r) =>
 async function drag(sel, dx, dy) {
   const b = await rect(sel);
   await page.mouse.move(b.x + b.w / 2, b.y + b.h / 2);
+  await page.keyboard.down("Alt"); // Alt: no guide lines, the plain drag is measured
   await page.mouse.down();
   await page.mouse.move(b.x + b.w / 2 + dx, b.y + b.h / 2 + dy, { steps: 8 });
   await page.mouse.up();
+  await page.keyboard.up("Alt");
 }
 
 try {
@@ -85,9 +87,11 @@ try {
   await page.click('[data-testid="shape-1"]');
   const sb = await rect('[data-testid="shape-1-size"]');
   await page.mouse.move(sb.x + sb.w / 2, sb.y + sb.h / 2);
+  await page.keyboard.down("Alt"); // Alt: no guide lines, the plain drag is measured
   await page.mouse.down();
   await page.mouse.move(sb.x + 600, sb.y + 1500, { steps: 6 });
   await page.mouse.up();
+  await page.keyboard.up("Alt");
   const c1 = await rect('[data-testid="shape-vis-1"]');
   const st2 = await rect(".page-editor-stage");
   check(c1.x + c1.w <= st2.x + st2.w + 0.5 && c1.y + c1.h <= st2.y + st2.h + 0.5, "resizing a shape past the page edge is stopped at the edge");

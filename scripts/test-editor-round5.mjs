@@ -36,9 +36,11 @@ async function drag(sel, dx, dy) {
   await sleep(150);
   const b = await rect(sel);
   await page.mouse.move(b.x + b.w / 2, b.y + b.h / 2);
+  await page.keyboard.down("Alt"); // Alt: no guide lines, the plain drag is measured
   await page.mouse.down();
   await page.mouse.move(b.x + b.w / 2 + dx, b.y + b.h / 2 + dy, { steps: 8 });
   await page.mouse.up();
+  await page.keyboard.up("Alt");
 }
 const setInput = (sel, v) =>
   page.evaluate((sel, v) => {

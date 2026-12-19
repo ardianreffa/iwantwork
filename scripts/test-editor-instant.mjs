@@ -83,6 +83,7 @@ try {
   const v0 = await rect('[data-testid="shape-vis-0"]');
   const h0 = await rect('[data-testid="shape-0"]');
   await page.mouse.move(h0.x + h0.w / 2, h0.y + h0.h / 2);
+  await page.keyboard.down("Alt"); // Alt: no guide lines, the plain drag is measured
   await page.mouse.down();
   let lastErr = 0;
   const seen = [];
@@ -99,6 +100,7 @@ try {
   const hmid = await rect('[data-testid="shape-0"]');
   check(Math.abs(hmid.x - (h0.x - 150)) < 1.5 && Math.abs(hmid.y - (h0.y + 180)) < 1.5, "the handle moves with it");
   await page.mouse.up();
+  await page.keyboard.up("Alt");
   const vEnd = await rect('[data-testid="shape-vis-0"]');
   const prog = await code();
   const m = /FreeShape\("circle", ([-\d.]+), ([-\d.]+), ([\d.]+), ([\d.]+)/.exec(prog);
@@ -112,12 +114,14 @@ try {
   const s0 = await rect('[data-testid="shape-vis-0"]');
   const grip = await rect('[data-testid="shape-0-size"]');
   await page.mouse.move(grip.x + grip.w / 2, grip.y + grip.h / 2);
+  await page.keyboard.down("Alt"); // Alt: no guide lines, the plain drag is measured
   await page.mouse.down();
   await page.mouse.move(grip.x + grip.w / 2 + 40, grip.y + grip.h / 2 + 40, { steps: 4 });
   await sleep(40);
   const s1 = await rect('[data-testid="shape-vis-0"]');
   check(s1.w > s0.w + 30 && s1.h > s0.h + 30 && (await busy()) === "0", `resizing is instant too (${s0.w.toFixed(0)} → ${s1.w.toFixed(0)} px wide, still no PDF)`);
   await page.mouse.up();
+  await page.keyboard.up("Alt");
   await settled();
 
   // ---- colour and opacity show at once
@@ -137,12 +141,14 @@ try {
   const qr0 = await rect('[data-testid="qr-vis"]');
   const qh = await rect('[data-testid="qr-handle"]');
   await page.mouse.move(qh.x + qh.w / 2, qh.y + qh.h / 2);
+  await page.keyboard.down("Alt"); // Alt: no guide lines, the plain drag is measured
   await page.mouse.down();
   await page.mouse.move(qh.x + qh.w / 2 - 80, qh.y + qh.h / 2 - 100, { steps: 6 });
   await sleep(40);
   const qr1 = await rect('[data-testid="qr-vis"]');
   check(Math.abs(qr1.x - (qr0.x - 80)) < 1.5 && Math.abs(qr1.y - (qr0.y - 100)) < 1.5 && (await busy()) === "0", `the QR code follows the pointer instantly (${(qr1.x - qr0.x).toFixed(1)}, ${(qr1.y - qr0.y).toFixed(1)} px), no PDF work`);
   await page.mouse.up();
+  await page.keyboard.up("Alt");
   await settled();
   const qr2 = await rect('[data-testid="qr-vis"]');
   const qh2 = await rect('[data-testid="qr-handle"]');
