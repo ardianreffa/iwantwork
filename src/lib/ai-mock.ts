@@ -38,6 +38,23 @@ function dynamicMock(input: TaskInput): string | null {
     const ch = pairs.filter(([h]) => said.includes(h));
     return [`root = Col([review])`, `review = DictationReview(${q(en ? "Possible misheard words" : "Kata yang mungkin salah dengar")}, [${ch.map((_, i) => `c${i}`).join(", ")}])`, ...ch.map(([h, m], i) => `c${i} = DictationChange(${q(h)}, ${q(m)})`)].join("\n");
   }
+  if ((input.task === "cv-draft" || input.task === "cv-quick") && /Kilat Niaga/.test(input.text)) {
+    // the Bima story: a draft that loses a few facts on purpose (45%, Indonesian, the student role),
+    // so the "facts not in the CV yet" card can be tested
+    const en = input.lang === "en";
+    const draft = [
+      `draft = CvDraft(${q("Growth Marketer")}, ${q(en ? "Growth marketer with 5 years in digital marketing, from ads to team leadership." : "Growth marketer dengan 5 tahun pengalaman pemasaran digital, dari iklan sampai memimpin tim.")}, [e1, e2, e3], [d1, d2], ["Meta Ads", "Google Ads", "Google Analytics 4", "SEO", "SQL", "Looker Studio", "A/B Testing", "Copywriting", "HubSpot", "Canva"], [${q(en ? "Results of the customer retention analysis" : "Hasil analisis retensi pelanggan")}], [x1, x2])`,
+      `e1 = CvExperience("Senior Growth Marketer", "PT Kilat Niaga Digital", ${q(en ? "Jan 2023 - present" : "Jan 2023 - sekarang")}, [${q(en ? "Cut customer acquisition cost (CAC) by 30% through A/B tests on landing pages." : "Menurunkan biaya akuisisi pelanggan (CAC) 30% lewat uji A/B halaman landing.")}], "")`,
+      `e2 = CvExperience("Marketing Manager", "PT Sinar Ritel Nusantara", ${q(en ? "Jan 2021 - Dec 2022" : "Jan 2021 - Des 2022")}, [${q(en ? "Led a marketing team of 12 people." : "Memimpin tim pemasaran 12 orang.")}, ${q(en ? "Ran a national branding campaign." : "Menjalankan kampanye branding nasional.")}, ${q(en ? "Wrote a monthly customer retention analysis." : "Menyusun analisis retensi pelanggan setiap bulan.")}], "")`,
+      `e3 = CvExperience("Digital Marketing Specialist", "Kopi Senja Group", ${q(en ? "Jul 2019 - Dec 2020" : "Jul 2019 - Des 2020")}, [${q(en ? "Raised social media engagement by 25%." : "Menaikkan engagement media sosial 25%.")}, ${q(en ? "Managed an ad budget of IDR 150 million per month for Meta Ads and Google Ads." : "Mengelola anggaran iklan Rp150 juta per bulan untuk Meta Ads dan Google Ads.")}], "")`,
+      `d1 = CvEducation(${q(en ? "Bachelor of Management" : "S1 Manajemen")}, "Universitas Indonesia", "2015 - 2019", [${q(en ? "GPA 3.75" : "IPK 3,75")}])`,
+      `d2 = CvEducation(${q(en ? "Master of Management" : "S2 Magister Manajemen")}, "Universitas Gadjah Mada", "2019 - 2021", [${q(en ? "GPA 3.89" : "IPK 3,89")}])`,
+      `x1 = CvExtra(${q(en ? "Certifications" : "Sertifikasi")}, ["Google Ads Search Certification (2023)", "Meta Certified Digital Marketing Associate (2022)"])`,
+      `x2 = CvExtra(${q(en ? "Languages" : "Bahasa")}, [${q(en ? "English (fluent, TOEFL ITP 560, IELTS 7.0)" : "Bahasa Inggris (aktif, TOEFL ITP 560, IELTS 7.0)")}])`,
+    ];
+    if (input.task === "cv-draft") return [`root = Col([draft])`, ...draft].join("\n");
+    return [`root = Col([result])`, `result = CvResult(draft, "highlight", ${q(en ? "Clear and modern for HR who read your CV directly." : "Rapi dan modern untuk HR yang membaca langsung.")})`, ...draft].join("\n");
+  }
   if (input.task === "cv-style") {
     // colour from the wish, a different preset for each "Try another style"
     const w = input.wish.toLowerCase();

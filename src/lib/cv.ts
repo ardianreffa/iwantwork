@@ -2,6 +2,7 @@
  * The structured CV and helpers to read/change one sentence of it.
  * All of this lives only in the browser (see src/lib/store.ts).
  */
+import { languageCode } from "./story-facts";
 import type { Links } from "./links";
 
 export type SectionKey = "summary" | "experience" | "education" | "skills" | "projects" | "activities" | "extras";
@@ -36,7 +37,7 @@ export function normalizeCv(cv: Cv): Cv {
 const LANG_NAMES =
   "indonesia|indonesian|inggris|english|mandarin|chinese|tionghoa|kanton|cantonese|hokkien|jepang|japanese|korea|korean|arab|arabic|melayu|malay|thai|thailand|vietnam|vietnamese|tagalog|filipino|spanyol|spanish|prancis|perancis|french|jerman|german|belanda|dutch|italia|italian|portugis|portuguese|rusia|russian|hindi|tamil|jawa|javanese|sunda|sundanese|turki|turkish";
 const LANG_LEVEL =
-  "native|fluent|fasih|lancar|aktif|pasif|dasar|menengah|mahir|basic|beginner|elementary|intermediate|advanced|upper|proficient|professional|working|conversational|business|bilingual|mother|tongue|ibu|percakapan|lisan|tulisan|written|spoken|level|good|excellent|baik|cukup|sangat";
+  "native|fluent|fasih|lancar|aktif|pasif|dasar|menengah|mahir|basic|beginner|elementary|intermediate|advanced|upper|proficient|professional|working|conversational|business|bilingual|mother|tongue|ibu|asli|penutur|bahasa|first|language|itp|ibt|pbt|percakapan|lisan|tulisan|written|spoken|level|good|excellent|baik|cukup|sangat";
 const LANGUAGE_RE = new RegExp(
   `^(?:bahasa\\s+)?(?:${LANG_NAMES})(?:\\s+language)?(?:\\s*(?:[(:,–—-]|\\s)\\s*(?:(?:${LANG_LEVEL}|[a-c][12]|toefl|ielts|toeic|jlpt|hsk|topik|n[1-5]|\\d+(?:[.,]\\d+)?|[/&+()\\s,.-])+))?\\)?$`,
   "i",
@@ -45,8 +46,9 @@ const LANGUAGE_RE = new RegExp(
 /** "Bahasa Inggris (aktif)", "English – fluent", "Japanese (JLPT N3)" → true; "Java", "English Teaching" → false. */
 export const isLanguageName = (s: string) => LANGUAGE_RE.test(s.trim());
 
-const langKey = (s: string) => s.toLowerCase().replace(/[(:,–—-].*$/, "").trim();
-function dedupeLanguages(items: string[]) {
+// "Bahasa Indonesia (bahasa ibu)" and "Indonesian (native)" are the same language
+const langKey = (s: string) => languageCode(s) ?? s.toLowerCase().replace(/[(:,–—-].*$/, "").trim();
+export function dedupeLanguages(items: string[]) {
   const out: string[] = [];
   for (const it of items) {
     const j = out.findIndex((o) => langKey(o) === langKey(it) && isLanguageName(o) && isLanguageName(it));

@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AiScreenView } from "@/components/ai-screen";
 import { AppShell } from "@/components/app-shell";
 import { LinksFields } from "@/components/links-fields";
+import { MissingFacts } from "@/components/missing-facts";
 import { ProactivePanel } from "@/components/proactive-panel";
 import { classifyExtra, type Cv, emptyCv, newId, type Profile } from "@/lib/cv";
 import { useT } from "@/lib/i18n";
@@ -28,7 +29,8 @@ export default function CreatePage() {
 function Create() {
   const t = useT();
   const router = useRouter();
-  const lang = useApp((s) => s.lang);
+  // the CV language chosen on the home page, else the app language
+  const lang = useApp((s) => s.cvLang ?? s.lang);
   const profile = useApp((s) => s.profile);
   const setProfile = useApp((s) => s.setProfile);
   const story = useApp((s) => s.storyDraft);
@@ -133,7 +135,7 @@ function Create() {
         {!profile.fullName.trim() && <p className="small muted">{t("create.needName")}</p>}
         {profile.fullName.trim() && story.trim().length < 40 && <p className="small muted">{t("create.needStory")}</p>}
         <div className="row gap-16">
-          <button type="button" className="btn btn-accent" disabled={!canGenerate} onClick={generate}>
+          <button type="button" className="btn btn-accent" disabled={!canGenerate} onClick={generate} data-testid="generate">
             {ai.program ? t("create.regenerate") : t("create.generate")}
           </button>
           <button type="button" className="link-btn" onClick={() => setShowSent((v) => !v)} disabled={!story.trim()}>
@@ -155,6 +157,12 @@ function Create() {
         <section className="ai-area" style={{ marginTop: 24 }} ref={areaRef}>
           <AiScreenView program={ai.program} streaming={ai.streaming} error={ai.error} meta={ai.meta} />
         </section>
+      )}
+
+      {draftDone && (
+        <div style={{ marginTop: 16 }}>
+          <MissingFacts story={story} />
+        </div>
       )}
 
       {missingBody && (
@@ -316,7 +324,7 @@ function ConfirmBar(props: {
           </div>
         )}
       </div>
-      <button type="button" className="btn btn-accent" disabled={nothing || !data} onClick={save}>
+      <button type="button" className="btn btn-accent" disabled={nothing || !data} onClick={save} data-testid="confirm-save">
         {props.labels.confirm}
       </button>
     </div>

@@ -9,6 +9,7 @@ import { SpellLine, UseButton } from "@/components/use-button";
 import { splitSentences } from "@/lib/cv";
 import { type I18nKey, translate } from "@/lib/i18n";
 import { fillSlots } from "@/lib/slots";
+import { addFact } from "@/lib/story-facts";
 import { type DraftData, draftSentences, useApp, useDraft } from "@/lib/store";
 
 /* ---------------- definitions the AI writes ---------------- */
@@ -134,8 +135,11 @@ function CvDraftView({ raw }: { raw: Obj }) {
 
   // The user's answers in the "missing info" form fill the [blanks] (code only, see lib/slots).
   const fills = useDraft((s) => s.fills);
+  const adds = useDraft((s) => s.adds);
+  const lang0 = useApp((s) => s.cvLang ?? s.lang);
   const base = normalizeDraft(raw);
-  const data = fillSlots(base, fills).result;
+  // facts from the story the user added (see MissingFacts), in the order they were added
+  const data = adds.reduce((d, a) => addFact(d, a.fact, a.to, lang0).data, fillSlots(base, fills).result);
   const signature = JSON.stringify(data);
   const baseSignature = JSON.stringify(base);
   useEffect(() => {

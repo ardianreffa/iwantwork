@@ -6,6 +6,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import { type CvCustom, cleanCustom, type PaperId } from "./cv-style";
+import type { FactTarget, StoryFact } from "./story-facts";
 import { type Cv, EMPTY_PROFILE, normalizeCv, type Profile, type SentenceRef, setSentence } from "./cv";
 
 export type Lang = "id" | "en";
@@ -74,6 +75,10 @@ type State = {
    * also after a backup is restored), with the user's wish. null = the template as designed.
    */
   aiStyle: AiStyleSaved | null;
+  /** Language the CV is written in (home page choice); null = the app language. */
+  cvLang: Lang | null;
+  /** OpenUI Lang of the one-click CV screen (home page → /cv), personal data as tokens. */
+  quickProgram: string;
 };
 
 export type AiStyleSaved = { program: string; wish: string; at: string };
@@ -106,6 +111,8 @@ type Actions = {
   saveTailored: (t: TailoredCv) => void;
   deleteTailored: (id: string) => void;
   setAiStyle: (s: AiStyleSaved | null) => void;
+  setCvLang: (l: Lang | null) => void;
+  setQuickProgram: (p: string) => void;
   wipeAll: () => void;
 };
 
@@ -125,6 +132,8 @@ const initial: State = {
   paper: null,
   tailored: [],
   aiStyle: null,
+  cvLang: null,
+  quickProgram: "",
 };
 
 export const STORE_KEY = "iwantwork-data";
@@ -153,6 +162,8 @@ export const useApp = create<State & Actions>()(
       saveTailored: (t) => set((s) => ({ tailored: [t, ...s.tailored.filter((x) => x.id !== t.id)].slice(0, 30) })),
       deleteTailored: (id) => set((s) => ({ tailored: s.tailored.filter((x) => x.id !== id) })),
       setAiStyle: (aiStyle) => set({ aiStyle: aiStyle && aiStyle.program.length <= 8000 ? { program: aiStyle.program, wish: aiStyle.wish.slice(0, 300), at: aiStyle.at } : null }),
+      setCvLang: (cvLang) => set({ cvLang }),
+      setQuickProgram: (quickProgram) => set({ quickProgram }),
       wipeAll: () => set({ ...initial }),
     }),
     {
@@ -216,6 +227,9 @@ type DraftState = {
   used: Record<string, boolean>;
   /** Skill → ticked by the user. Nothing is ticked by default. */
   skills: Record<string, boolean>;
+  /** Facts from the story the user added with "Add" (code only, see lib/story-facts), in order. */
+  adds: { fact: StoryFact; to: FactTarget }[];
+  addFact: (fact: StoryFact, to: FactTarget, key: string) => void;
   setData: (data: DraftData, base?: DraftData) => void;
   toggleUsed: (key: string) => void;
   markUsed: (keys: string[]) => void;
@@ -231,12 +245,15 @@ export const useDraft = create<DraftState>()(
       fills: {},
       used: {},
       skills: {},
+      adds: [],
+      // the added line is the user's own words: it is used in the CV right away
+      addFact: (fact, to, key) => set((s) => ({ adds: [...s.adds, { fact, to }], used: { ...s.used, [key]: true } })),
       setData: (data, base) => set(base ? { data, base } : { data }),
       setFills: (values) => set((s) => ({ fills: { ...s.fills, ...values } })),
       toggleUsed: (key) => set((s) => ({ used: { ...s.used, [key]: !s.used[key] } })),
       markUsed: (keys) => set((s) => ({ used: { ...s.used, ...Object.fromEntries(keys.map((k) => [k, true])) } })),
       toggleSkill: (skill) => set((s) => ({ skills: { ...s.skills, [skill]: !s.skills[skill] } })),
-      reset: () => set({ data: null, base: null, fills: {}, used: {}, skills: {} }),
+      reset: () => set({ data: null, base: null, fills: {}, used: {}, skills: {}, adds: [] }),
     }),
     {
       name: "iwantwork-draft",
