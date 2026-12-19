@@ -23,12 +23,22 @@ export async function makeCvPdf(props: CvDocumentProps): Promise<Blob> {
 }
 
 /** Live preview: re-renders the real PDF shortly after any change. `onFit` reports auto-shrinking. */
-export default function PdfPreview({ doc, loadingLabel, onFit }: { doc: CvDocumentProps; loadingLabel: string; onFit?: (info: FitInfo) => void }) {
+export default function PdfPreview({ doc, loadingLabel, onFit, onBlob, onBusy, updatingLabel, hidden = false }: { doc: CvDocumentProps; loadingLabel: string; onFit?: (info: FitInfo) => void; onBlob?: (blob: Blob) => void; onBusy?: (busy: boolean) => void; updatingLabel?: string; hidden?: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
   const key = JSON.stringify(doc);
+  // the key the PDF on screen was made from: when it differs, a new PDF is being made
+  const [madeFor, setMadeFor] = useState<string | null>(null);
+  const busy = madeFor !== key;
+  const busyRef = useRef(onBusy);
+  useEffect(() => {
+    busyRef.current?.(busy);
+  }, [busy]);
   const fitRef = useRef(onFit);
+  const blobRef = useRef(onBlob);
   useEffect(() => {
     fitRef.current = onFit;
+    blobRef.current = onBlob;
+    busyRef.current = onBusy;
   });
 
   useEffect(() => {
@@ -38,8 +48,10 @@ export default function PdfPreview({ doc, loadingLabel, onFit }: { doc: CvDocume
       const { blob, ...info } = await makeCvPdfFitted(JSON.parse(key));
       if (cancelled) return;
       fitRef.current?.(info);
+      blobRef.current?.(blob);
       made = URL.createObjectURL(blob);
       setUrl(made);
+      setMadeFor(key);
     }, 250);
     return () => {
       cancelled = true;
@@ -55,5 +67,15 @@ export default function PdfPreview({ doc, loadingLabel, onFit }: { doc: CvDocume
       </div>
     );
   }
-  return <iframe title="CV PDF" className="pdf-frame" src={`${url}#toolbar=0&navpanes=0&view=FitH`} data-testid="pdf-preview" />;
+  return (
+    <div style={{ position: "relative" }} data-busy={busy ? "1" : "0"} data-testid="pdf-preview-box">
+      {!hidden && <iframe title="CV PDF" className="pdf-frame" src={`${url}#toolbar=0&navpanes=0&view=FitH`} data-testid="pdf-preview" />}
+      {hidden && <iframe title="CV PDF" src={`${url}#toolbar=0`} data-testid="pdf-preview" style={{ display: "none" }} />}
+      {busy && updatingLabel && !hidden && (
+        <span className="pdf-updating" role="status" data-testid="pdf-updating">
+          {updatingLabel}
+        </span>
+      )}
+    </div>
+  );
 }

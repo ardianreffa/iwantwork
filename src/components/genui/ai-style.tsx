@@ -22,6 +22,8 @@ import {
   shapeProps,
   styleCardProps,
   textStyleProps,
+  freeShapeProps,
+  placeProps,
   styleFromProgram,
 } from "@/lib/ai-style";
 import { type TemplateId, useApp } from "@/lib/store";
@@ -52,6 +54,8 @@ export const SectionStyle = defineComponent({ name: "SectionStyle", description:
 export const AccentBand = defineComponent({ name: "AccentBand", description: DESCRIPTIONS.AccentBand, props: accentBandProps, component: () => null });
 export const Shape = defineComponent({ name: "Shape", description: DESCRIPTIONS.Shape, props: shapeProps, component: () => null });
 export const TextStyle = defineComponent({ name: "TextStyle", description: DESCRIPTIONS.TextStyle, props: textStyleProps, component: () => null });
+export const FreeShape = defineComponent({ name: "FreeShape", description: DESCRIPTIONS.FreeShape, props: freeShapeProps, component: () => null });
+export const Place = defineComponent({ name: "Place", description: DESCRIPTIONS.Place, props: placeProps, component: () => null });
 export const StyleCard = defineComponent({ name: "StyleCard", description: DESCRIPTIONS.StyleCard, props: styleCardProps, component: () => <StyleCardView /> });
 
 /** CSS font stacks matching the PDF pairs (files in public/fonts). */

@@ -48,7 +48,7 @@ import {
   TopMatches,
 } from "@/components/genui/proactive";
 import { SkillPoint, SkillRadar } from "@/components/genui/skill-radar";
-import { AccentBand, FontPair, Layout, SectionStyle, Shape, StyleCard, TextStyle } from "@/components/genui/ai-style";
+import { AccentBand, FontPair, Layout, SectionStyle, Shape, StyleCard, TextStyle, FreeShape, Place } from "@/components/genui/ai-style";
 import { MAX_SHAPES } from "@/lib/ai-style";
 
 export const library = baseLibrary.extend!({
@@ -114,6 +114,8 @@ export const library = baseLibrary.extend!({
       AccentBand,
       Shape,
       TextStyle,
+      FreeShape,
+      Place,
     ],
   },
 });

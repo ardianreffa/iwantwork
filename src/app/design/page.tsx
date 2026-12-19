@@ -9,6 +9,8 @@ import { AiStylePanel } from "@/components/ai-style-panel";
 import { AppShell } from "@/components/app-shell";
 import { CustomizePanel } from "@/components/customize-panel";
 import { DesignEditor } from "@/components/design-editor";
+import { PageEditor } from "@/components/page-editor";
+import { isAts } from "@/lib/cv-style";
 import type { FitInfo } from "@/components/pdf/pdf-preview";
 import { ProactivePanel } from "@/components/proactive-panel";
 import type { CvDocumentProps } from "@/components/pdf/cv-document";
@@ -64,6 +66,10 @@ function Design() {
   const setAccent = useApp((s) => s.setAccent);
   const setShowPhoto = useApp((s) => s.setShowPhoto);
   const [fit, setFit] = useState<FitInfo>({ fit: 1, pages: 1, onePageMissed: false });
+  // the design editor on the page: page 1 of the same PDF, with handles over it
+  const [onPage, setOnPage] = useState(true);
+  const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
   // A3: AI template advice, from the user's goal (format, job types, how they apply).
   const lang = useApp((s) => s.lang);
   const baseCv = useApp((s) => s.cv);
@@ -274,7 +280,18 @@ function Design() {
         </div>
 
         <div className="sticky">
-          <PdfPreview doc={doc} loadingLabel={t("design.previewLoading")} onFit={setFit} />
+          {!isAts(doc.template) && (
+            <div className="row gap-8" style={{ marginBottom: 8 }} role="group" aria-label={t("design.previewMode")}>
+              <button type="button" className={`chip ${onPage ? "on" : ""}`} onClick={() => setOnPage(true)} data-testid="mode-edit-page">
+                ✎ {t("design.editOnPage")}
+              </button>
+              <button type="button" className={`chip ${!onPage ? "on" : ""}`} onClick={() => setOnPage(false)} data-testid="mode-all-pages">
+                {t("design.allPages")}
+              </button>
+            </div>
+          )}
+          {!isAts(doc.template) && onPage && <PageEditor blob={pdfBlob} busy={pdfBusy} busyLabel={t("design.previewUpdating")} />}
+          <PdfPreview doc={doc} loadingLabel={t("design.previewLoading")} onFit={setFit} onBlob={setPdfBlob} onBusy={setPdfBusy} updatingLabel={t("design.previewUpdating")} hidden={!isAts(doc.template) && onPage} />
         </div>
       </div>
       <Link href="/edit" className="btn btn-ghost floating-back" data-testid="back-to-edit-floating">

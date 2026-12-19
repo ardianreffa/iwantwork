@@ -18,7 +18,7 @@ import { Fragment } from "react";
 import { type Cv, displayPhone, type Extra, type Profile, type SectionKey, SKILL_GROUP_MIN, skillGroups, splitLanguages } from "@/lib/cv";
 import type { CvFormat, TemplateId } from "@/lib/store";
 
-import { type AiStyle, applyAiStyle, drawStyle, type EditorFont, isAiLayout } from "@/lib/ai-style";
+import { type AiStyle, applyAiStyle, drawStyle, type EditorFont, freePrims, isAiLayout, QR_SIZE } from "@/lib/ai-style";
 import { type CvCustom, DENSITY, type FontPairId, isAts, type PaperId, SIZE_DELTA } from "@/lib/cv-style";
 import { filledLinks, hrefOf, shortUrl, LINK_LABELS } from "@/lib/links";
 
@@ -725,6 +725,7 @@ function GridPage(props: CvDocumentProps) {
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, padding: 38 })}>
       <AiShapes p={props} />
+      <PlacedQr p={props} />
       <RunningHead p={props} />
       <View style={{ flexDirection: "row", borderBottomWidth: 0.6, borderBottomColor: rule, paddingBottom: 16 + 8 * t.k }}>
         <View style={{ flex: 1 }}>
@@ -780,6 +781,7 @@ function SidebarPhotoPage(props: CvDocumentProps) {
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, flexDirection: flip(props) ? "row-reverse" : "row", paddingTop: 28, paddingBottom: 32 })}>
       <AiShapes p={props} />
+      <PlacedQr p={props} />
       <RunningHead p={props} inset={flip(props) ? { left: 40, right: W + 30 } : { left: W + 30, right: 40 }} />
       <View fixed style={{ position: "absolute", top: 0, bottom: 0, width: W, backgroundColor: dark, ...(flip(props) ? { right: 0 } : { left: 0 }) }} />
       <View style={{ width: W }}>
@@ -837,6 +839,7 @@ function HighlightPage(props: CvDocumentProps) {
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 46, paddingLeft: 50, paddingRight: 70 })}>
       <AiShapes p={props} />
+      <PlacedQr p={props} />
       <RunningHead p={props} />
       <View style={{ position: "absolute", top: 130, right: -12, transform: "rotate(90deg)" }}>
         <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: 12, letterSpacing: 6, color: tint(accent, 0.35) }}>RESUME</Text>
@@ -910,7 +913,9 @@ function qrLink(profile: Profile) {
  * there is no portfolio-type link, or when the user chose "Hide" under Customize. `onDark` puts
  * it on a white tile (sidebar). Never in ATS templates.
  */
-function QrBlock({ p, size = 52, align = "flex-start", onDark = false, color = INK, style = {} }: { p: CvDocumentProps; size?: number; align?: "flex-start" | "center" | "flex-end"; onDark?: boolean; color?: string; style?: Record<string, unknown> }) {
+function QrBlock({ p, size = 52, align = "flex-start", onDark = false, color = INK, style = {}, placed = false }: { p: CvDocumentProps; size?: number; align?: "flex-start" | "center" | "flex-end"; onDark?: boolean; color?: string; style?: Record<string, unknown>; placed?: boolean }) {
+  // moved in the design editor (Place("qr", x, y)): drawn by PlacedQr, not in the template's flow
+  if (!placed && p.aiStyle?.places.qr) return null;
   const qr = p.custom?.qr === false || isAts(p.template) ? null : qrLink(p.profile);
   if (!qr) return null;
   return (
@@ -921,6 +926,24 @@ function QrBlock({ p, size = 52, align = "flex-start", onDark = false, color = I
           <QrCode url={qr.href} size={size} />
         </View>
       </Link>
+    </View>
+  );
+}
+
+/**
+ * The QR code moved in the design editor: an absolute block on page 1 at the saved place (inside
+ * the margin). Drawn after the shapes and before the text, inside a 1 pt box at the page corner
+ * (see AiShapes) so react-pdf never paginates it.
+ */
+function PlacedQr({ p }: { p: CvDocumentProps }) {
+  const at = p.aiStyle?.places.qr;
+  if (!at || isAts(p.template)) return null;
+  const size = QR_SIZE[p.template] ?? 54;
+  return (
+    <View style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1 }}>
+      <View style={{ position: "absolute", left: at.x, top: at.y, width: size + (p.template === "sidebar" ? 8 : 0) }}>
+        <QrBlock p={p} size={size} placed onDark={p.template === "sidebar"} color={p.template === "sidebar" ? "#b9c3d1" : INK} />
+      </View>
     </View>
   );
 }
@@ -953,6 +976,7 @@ function MinimalPage(props: CvDocumentProps) {
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 46, paddingHorizontal: 44 })}>
       <AiShapes p={props} />
+      <PlacedQr p={props} />
       <RunningHead p={props} />
       <View style={{ flexDirection: "row" }}>
         <View style={{ width: L, paddingRight: PADR, alignItems: "flex-end" }}>
@@ -1016,7 +1040,8 @@ function RunningHead({ p, inset = { left: 40, right: 40 } }: { p: CvDocumentProp
 function AiShapes({ p }: { p: CvDocumentProps }) {
   if (!p.aiStyle) return null;
   const drawn = drawStyle(p.aiStyle, p.paper ?? "a4", p.custom?.side === "right");
-  if (!drawn.length) return null;
+  const free = p.aiStyle.free ?? [];
+  if (!drawn.length && !free.length) return null;
   // Plain absolute Views inside a 1 pt box at the page corner: a shape that starts in the
   // bottom margin, placed on the page itself, is pushed to the next page again and again
   // (react-pdf never finishes); inside this box it is not paginated. An Svg as tall as the
@@ -1032,6 +1057,13 @@ function AiShapes({ p }: { p: CvDocumentProps }) {
           ),
         ),
       )}
+      {free.flatMap((f, i) => freePrims(f).map((x, j) =>
+        x.type === "rect" ? (
+          <View key={`f${i}-${j}`} style={{ position: "absolute", left: x.x, top: x.y, width: x.w, height: x.h, backgroundColor: x.fill, borderRadius: x.r ?? 0, opacity: f.opacity }} />
+        ) : (
+          <View key={`f${i}-${j}`} style={{ position: "absolute", left: x.cx - x.r, top: x.cy - x.r, width: x.r * 2, height: x.r * 2, borderRadius: x.r, backgroundColor: x.fill, opacity: f.opacity }} />
+        ),
+      ))}
     </View>
   );
 }
@@ -1182,6 +1214,7 @@ function SwissCleanPage(props: CvDocumentProps) {
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 40, paddingHorizontal: 42 })}>
       <AiShapes p={props} />
+      <PlacedQr p={props} />
       <RunningHead p={props} />
       <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
         <View style={{ flex: 1, paddingRight: 24 }}>
@@ -1265,6 +1298,7 @@ function AccentGridPage(props: CvDocumentProps) {
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 38, paddingHorizontal: 40 })}>
       <AiShapes p={props} />
+      <PlacedQr p={props} />
       <RunningHead p={props} />
       <View style={{ flexDirection: "row", alignItems: "stretch" }}>
         <View style={{ flex: 1, justifyContent: "flex-end" }}>
@@ -1336,6 +1370,7 @@ function BoldNamePage(props: CvDocumentProps) {
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 40, paddingHorizontal: 42 })}>
       <AiShapes p={props} />
+      <PlacedQr p={props} />
       <RunningHead p={props} />
       <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
         <View style={{ flex: 1 }}>
@@ -1416,6 +1451,7 @@ function SideProfilePage(props: CvDocumentProps) {
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 44, paddingHorizontal: 44 })}>
       <AiShapes p={props} />
+      <PlacedQr p={props} />
       <RunningHead p={props} />
       <View style={{ flexDirection: flip(props) ? "row-reverse" : "row" }}>
         <View style={flip(props) ? { width: "40%", paddingLeft: 26 } : { width: "40%", paddingRight: 26 }}>

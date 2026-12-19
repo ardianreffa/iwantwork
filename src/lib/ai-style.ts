@@ -40,6 +40,15 @@ export const EDITOR_FONTS = ["display", "serif", "sans", "tinos", "arimo", "carl
 export type EditorFont = (typeof EDITOR_FONTS)[number];
 export const TEXT_TARGETS = ["name", "headings", "body"] as const;
 export type TextTarget = (typeof TEXT_TARGETS)[number];
+/** FreeShape: kinds, limits. All shapes together (Shape + FreeShape) are at most MAX_ALL_SHAPES. */
+export const FREE_KINDS = ["circle", "corner-block", "line", "band", "dot-grid"] as const;
+export type FreeKind = (typeof FREE_KINDS)[number];
+export const MAX_ALL_SHAPES = 8;
+/** Positions snap to this grid (points). */
+export const SNAP = 4;
+export const PLACE_TARGETS = ["qr"] as const;
+/** QR code size per creative layout (keep in step with QrBlock in cv-document.tsx); the label adds ~10 pt. */
+export const QR_SIZE: Record<string, number> = { grid: 56, sidebar: 64, highlight: 54, minimal: 56, swissclean: 56, accentgrid: 54, boldname: 50, sideprofile: 56 };
 /** Name size range of TextStyle (points); a template may still shrink a long name to fit its column. */
 export const NAME_SIZE = { min: 14, max: 64 } as const;
 export const MAX_SHAPES = 5;
@@ -74,8 +83,12 @@ export const shapeProps = z.object({
 
 // lenient types: the reader checks every value (a wrong one drops only that value)
 export const textStyleProps = z.object({ target: z.string(), font: z.string().optional(), size: z.number().optional(), color: z.string().optional() });
+export const freeShapeProps = z.object({ kind: z.string(), x: z.number(), y: z.number(), w: z.number(), h: z.number(), color: z.string().optional(), opacity: z.number().optional() });
+export const placeProps = z.object({ target: z.string(), x: z.number(), y: z.number() });
 
 export const DESCRIPTIONS = {
+  FreeShape: `A decorative shape at a free place on page 1, drawn BEHIND the text. kind: ${FREE_KINDS.join(", ")}. x, y: top-left corner in points from the top-left of the page (A4 is 595 x 842); w, h: size in points. color: #rrggbb. opacity: 0.05-1. A shape over the text area is made pale automatically so text keeps contrast 4.5:1; only shapes in the page margin may be strong. At most ${MAX_ALL_SHAPES} shapes in all.`,
+  Place: "Moves one element on page 1. target: qr (the portfolio QR code). x, y: its top-left corner in points from the top-left of the page; it stays inside the page margin.",
   TextStyle: `Font, size and colour of one kind of text. target: name, headings or body. font: ${EDITOR_FONTS.join(", ")} (display = modern grotesk, serif = Noto Serif, sans = Noto Sans, tinos = Times-like, arimo = Arial-like, carlito = Calibri-like). size: only for the name, ${NAME_SIZE.min}-${NAME_SIZE.max} points. color: #rrggbb for the name or the headings (the app darkens or lightens it until text contrast is at least 4.5:1). Body text keeps the ink colour.`,
   Layout: `The page layout: one creative CV template id (${AI_LAYOUTS.join(", ")}). ATS templates are not allowed.`,
   FontPair: "Heading and body fonts: display (modern grotesk), serif (classic serif headings, sans body), tinos (Times-like), arimo (Arial-like).",
@@ -93,6 +106,8 @@ const SectionStyle = defineComponent({ name: "SectionStyle", description: DESCRI
 const AccentBand = defineComponent({ name: "AccentBand", description: DESCRIPTIONS.AccentBand, props: accentBandProps, component: null });
 const Shape = defineComponent({ name: "Shape", description: DESCRIPTIONS.Shape, props: shapeProps, component: null });
 const TextStyle = defineComponent({ name: "TextStyle", description: DESCRIPTIONS.TextStyle, props: textStyleProps, component: null });
+const FreeShape = defineComponent({ name: "FreeShape", description: DESCRIPTIONS.FreeShape, props: freeShapeProps, component: null });
+const Place = defineComponent({ name: "Place", description: DESCRIPTIONS.Place, props: placeProps, component: null });
 
 export const styleCardProps = z.object({
   // optional for the parser (an undefined reference must not drop the whole card)
@@ -106,6 +121,9 @@ export const styleCardProps = z.object({
   band: z.optional(AccentBand.ref),
   // design editor (newer programs): font, size and colour per kind of text
   texts: z.array(TextStyle.ref).optional(),
+  // design editor: shapes at a free place, and moved elements
+  free: z.array(FreeShape.ref).optional(),
+  places: z.array(Place.ref).optional(),
 });
 
 /* ------------------------------------ parsing ------------------------------------ */
@@ -115,7 +133,7 @@ function getParser() {
   if (parser) return parser;
   const StyleCard = defineComponent({ name: "StyleCard", description: DESCRIPTIONS.StyleCard, props: styleCardProps, component: null });
   const Col = defineComponent({ name: "Col", description: "Vertical layout", props: z.object({ children: z.array(z.any()) }), component: null });
-  const lib = createLibrary({ root: "Col", components: [Col, StyleCard, Layout, FontPair, SectionStyle, AccentBand, Shape, TextStyle] });
+  const lib = createLibrary({ root: "Col", components: [Col, StyleCard, Layout, FontPair, SectionStyle, AccentBand, Shape, TextStyle, FreeShape, Place] });
   parser = createParser(lib.toJSONSchema(), "Col");
   return parser;
 }
@@ -134,9 +152,15 @@ export type AiStyle = {
   reason: string;
   /** TextStyle: per kind of text (only what was set). Colours are already readable on their background. */
   text: TextStyles;
+  /** FreeShape: checked boxes in points on page 1 (opacity already capped over the text area). */
+  free: FreeShapeT[];
+  /** Place: moved elements (snapped, inside the margin). */
+  places: { qr?: { x: number; y: number } };
   /** What the reader changed to keep the rules (for the card and the tests). */
   fixes: string[];
 };
+
+export type FreeShapeT = { kind: FreeKind; x: number; y: number; w: number; h: number; color: string; opacity: number };
 
 export type TextStyles = {
   name?: { font?: EditorFont; size?: number; color?: string };
@@ -293,7 +317,96 @@ export function styleFromProgram(program: string, fallback: { layout?: TemplateI
     else text.body = { ...text.body, ...(f && { font: f }) };
   }
 
-  return { layout, accent, font, heading, band, shapes, reason, text, fixes };
+  // FreeShape: inside the page, snapped, at most MAX_ALL_SHAPES with the AI shapes
+  const page = PAGE_PT.a4;
+  const free: FreeShapeT[] = [];
+  // the text colours a shape may sit behind (ink, muted grey, accent, the chosen name / heading colours)
+  const textColors = [TEXT_INK, "#555555", accent, text.name?.color, text.headings?.color].filter((c): c is string => !!c);
+  for (const f of Array.isArray(p.free) ? p.free : []) {
+    const x = propsOf(f);
+    const kind = pick(FREE_KINDS, x.kind);
+    const nums = [x.x, x.y, x.w, x.h].map(Number);
+    if (!kind || nums.some((n) => !Number.isFinite(n))) {
+      fixes.push(`free shape dropped (${!kind ? `unknown kind ${JSON.stringify(x.kind)}` : "bad numbers"})`);
+      continue;
+    }
+    if (shapes.length + free.length >= MAX_ALL_SHAPES) {
+      fixes.push(`more than ${MAX_ALL_SHAPES} shapes: the rest dropped`);
+      break;
+    }
+    const snap = (n: number) => Math.round(n / SNAP) * SNAP;
+    let w = Math.max(kind === "line" ? 8 : 8, Math.min(page.w, snap(nums[2])));
+    let h = Math.max(kind === "line" ? 1 : 8, Math.min(page.h, kind === "line" ? Math.min(nums[3], 8) : snap(nums[3])));
+    if (kind === "circle") w = h = Math.max(w, h);
+    const fx = Math.max(-w / 2, Math.min(page.w - w / 2, snap(nums[0])));
+    const fy = Math.max(-h / 2, Math.min(page.h - h / 2, snap(nums[1])));
+    const color = normHex(x.color) ?? accent;
+    let opacity = typeof x.opacity === "number" && Number.isFinite(x.opacity) ? Math.max(0.05, Math.min(1, x.opacity)) : 0.15;
+    // over the text area a shape must stay pale enough for every text colour on the page
+    if (!inMargin({ x: fx, y: fy, w, h }, layout)) {
+      const cap = maxOpacity(color, textColors);
+      if (opacity > cap) {
+        fixes.push(`free shape over the text area: opacity ${opacity} → ${cap} so text stays readable`);
+        opacity = cap;
+      }
+    }
+    free.push({ kind, x: fx, y: fy, w, h, color, opacity: Math.round(opacity * 100) / 100 });
+  }
+
+  // Place: the QR code, inside the margin
+  const places: AiStyle["places"] = {};
+  for (const pl of Array.isArray(p.places) ? p.places : []) {
+    const x = propsOf(pl);
+    const target = pick(PLACE_TARGETS, x.target);
+    if (!target || !Number.isFinite(Number(x.x)) || !Number.isFinite(Number(x.y))) {
+      fixes.push(`place dropped (${JSON.stringify(x.target)})`);
+      continue;
+    }
+    const box = qrBox(layout);
+    const pad = LAYOUT_PAD[layout];
+    const snap = (n: number) => Math.round(n / SNAP) * SNAP;
+    const qx = Math.max(pad.l, Math.min(page.w - pad.r - box.w, snap(Number(x.x))));
+    const qy = Math.max(pad.t, Math.min(page.h - pad.b - box.h, snap(Number(x.y))));
+    if (qx !== snap(Number(x.x)) || qy !== snap(Number(x.y))) fixes.push("QR code kept inside the page margin");
+    places.qr = { x: qx, y: qy };
+  }
+
+  return { layout, accent, font, heading, band, shapes, reason, text, free, places, fixes };
+}
+
+/** What to draw for a FreeShape (points; the opacity is applied by the caller). */
+export function freePrims(f: FreeShapeT): Prim[] {
+  if (f.kind === "circle") return [{ type: "circle", cx: f.x + f.w / 2, cy: f.y + f.h / 2, r: Math.min(f.w, f.h) / 2, fill: f.color }];
+  if (f.kind === "dot-grid") return dots(f.x, f.y, f.w, f.h, f.color, Math.max(1.2, Math.min(3, Math.min(f.w, f.h) / 12)));
+  if (f.kind === "corner-block") return [{ type: "rect", x: f.x, y: f.y, w: f.w, h: f.h, fill: f.color, r: 0 }];
+  if (f.kind === "line") return [{ type: "rect", x: f.x, y: f.y, w: f.w, h: Math.max(1, f.h), fill: f.color }];
+  return [{ type: "rect", x: f.x, y: f.y, w: f.w, h: f.h, fill: f.color, r: Math.min(f.h / 2, 6) }];
+}
+
+/** The QR block (label + code) of a layout, in points. */
+export const qrBox = (layout: AiLayout) => {
+  const s = QR_SIZE[layout] ?? 54;
+  const tile = layout === "sidebar" ? 8 : 0;
+  return { w: s + tile, h: s + tile + 12 };
+};
+
+/** A box lies wholly in the page margin (outside the content area of page 1). */
+export function inMargin(b: { x: number; y: number; w: number; h: number }, layout: AiLayout) {
+  const { w: W, h: H } = PAGE_PT.a4;
+  const pad = LAYOUT_PAD[layout];
+  return b.x + b.w <= pad.l || b.x >= W - pad.r || b.y + b.h <= pad.t || b.y >= H - pad.b;
+}
+
+/** Colour over white at an opacity. */
+export const blend = (hex: string, opacity: number) => tintHex(hex, 1 - opacity);
+
+/** The highest opacity (0.05 steps) at which every text colour keeps contrast >= 4.5 on the shape. */
+export function maxOpacity(color: string, textColors: string[]) {
+  for (let o = 1; o >= 0.05; o -= 0.05) {
+    const c = blend(color, o);
+    if (textColors.every((t) => contrast(t, c) >= 4.5)) return Math.round(o * 100) / 100;
+  }
+  return 0.05;
 }
 
 /* ------------------------------ writing a program ------------------------------- */
@@ -310,17 +423,23 @@ export function programFromStyle(s: Omit<AiStyle, "fixes">): string {
   if (t.headings && (t.headings.font || t.headings.color)) texts.push(`TextStyle("headings", ${t.headings.font ? q(t.headings.font) : "null"}, null, ${t.headings.color ? q(t.headings.color) : "null"})`);
   if (t.body?.font) texts.push(`TextStyle("body", ${q(t.body.font)})`);
   const textRefs = texts.map((_, i) => `t${i + 1}`);
-  lines.push(`card = StyleCard(${q(s.reason ?? "")}, ${q(s.accent)}, layout, font, section, [${shapeRefs.join(", ")}], ${s.band ? "band" : "null"}, [${textRefs.join(", ")}])`);
+  const free = s.free ?? [];
+  const freeRefs = free.map((_, i) => `f${i + 1}`);
+  const places = s.places?.qr ? [`Place("qr", ${s.places.qr.x}, ${s.places.qr.y})`] : [];
+  const placeRefs = places.map((_, i) => `p${i + 1}`);
+  lines.push(`card = StyleCard(${q(s.reason ?? "")}, ${q(s.accent)}, layout, font, section, [${shapeRefs.join(", ")}], ${s.band ? "band" : "null"}, [${textRefs.join(", ")}], [${freeRefs.join(", ")}], [${placeRefs.join(", ")}])`);
   lines.push(`layout = Layout(${q(s.layout)})`, `font = FontPair(${q(s.font)})`, `section = SectionStyle(${q(s.heading)})`);
   if (s.band) lines.push(`band = AccentBand(${q(s.band.edge)}, ${q(s.band.thickness)})`);
   s.shapes.forEach((x, i) => lines.push(`${shapeRefs[i]} = Shape(${q(x.kind)}, ${q(x.position)}, ${q(x.tone)}, ${q(x.size)})`));
   texts.forEach((x, i) => lines.push(`${textRefs[i]} = ${x}`));
+  free.forEach((f, i) => lines.push(`${freeRefs[i]} = FreeShape(${q(f.kind)}, ${f.x}, ${f.y}, ${f.w}, ${f.h}, ${q(f.color)}, ${f.opacity})`));
+  places.forEach((x, i) => lines.push(`${placeRefs[i]} = ${x}`));
   return lines.join("\n");
 }
 
 /** The style an editor session starts from: the template as it is (own headings, no shapes). */
 export function startStyle(layout: AiLayout, accent: string, font: AiFont): Omit<AiStyle, "fixes"> {
-  return { layout, accent: readableAccent(normHex(accent) ?? "#1f5fbf"), font, heading: "template", band: null, shapes: [], reason: "", text: {} };
+  return { layout, accent: readableAccent(normHex(accent) ?? "#1f5fbf"), font, heading: "template", band: null, shapes: [], reason: "", text: {}, free: [], places: {} };
 }
 
 /* ------------------------------------ colour ------------------------------------- */
