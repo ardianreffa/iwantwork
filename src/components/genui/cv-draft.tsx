@@ -9,6 +9,7 @@ import { SpellLine, UseButton } from "@/components/use-button";
 import { splitSentences } from "@/lib/cv";
 import { type I18nKey, translate } from "@/lib/i18n";
 import { fillSlots } from "@/lib/slots";
+import { localizeDraft } from "@/lib/cv-lang";
 import { addFact } from "@/lib/story-facts";
 import { type DraftData, draftSentences, useApp, useDraft } from "@/lib/store";
 
@@ -123,14 +124,24 @@ export function normalizeDraft(p: Obj): DraftData {
 
 /** The draft the user sees: the AI's draft, its [blanks] filled from the form, plus the facts
  *  the user added from their story. Kept in the draft store (Save, Edit, the one-click CV). */
+/** The home city put as the place of every job (the AI fills it in when the story does not say
+ *  where a job was) adds nothing: the city is in the contact line already. */
+export function homeCityOff(d: DraftData, city: string): DraftData {
+  const c = city.trim().toLowerCase();
+  if (!c || !d.experiences.length || !d.experiences.every((e) => e.location.trim().toLowerCase() === c)) return d;
+  return { ...d, experiences: d.experiences.map((e) => ({ ...e, location: "" })) };
+}
+
 export function useDraftData(raw: Obj): DraftData {
   const setData = useDraft((s) => s.setData);
   const fills = useDraft((s) => s.fills);
   const adds = useDraft((s) => s.adds);
   const lang0 = useApp((s) => s.cvLang ?? s.lang);
-  const base = normalizeDraft(raw);
+  const home = useApp((s) => s.profile.city);
+  const base = homeCityOff(normalizeDraft(raw), home);
   // facts from the story the user added (see MissingFacts), in the order they were added
-  const data = adds.reduce((d, a) => addFact(d, a.fact, a.to, lang0).data, fillSlots(base, fills).result);
+  // and everything in the CV language (titles, skill categories, languages, months: lib/cv-lang)
+  const data = localizeDraft(adds.reduce((d, a) => addFact(d, a.fact, a.to, lang0).data, fillSlots(base, fills).result), lang0);
   const signature = JSON.stringify(data);
   const baseSignature = JSON.stringify(base);
   useEffect(() => {

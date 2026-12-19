@@ -257,6 +257,10 @@
       "signature": "CvResult(draft: CvDraft, template: string, reason?: string)",
       "description": "The one-click CV screen: the CV draft and the CV template recommended for it. The app draws the whole screen (PDF preview, identity check, numbers, skills, next steps) from it. template: one template id. reason: one short sentence (at most 14 words) why that template fits the user's field."
     },
+    "FactLines": {
+      "signature": "FactLines(lines: string[])",
+      "description": "The user's facts translated into the CV language, one CV line per input line, same order. Only for the fact-translate task."
+    },
     "CvExperience": {
       "signature": "CvExperience(role: string, organization: string, period: string, bullets: string[], location?: string)",
       "description": "One job, internship or organisation role inside CvDraft. period like '2021 - 2023' or [periode] if unknown. bullets: 1-5 duty/result sentences."
@@ -941,6 +945,9 @@
       "CvResult": {
         "$ref": "#/$defs/CvResult"
       },
+      "FactLines": {
+        "$ref": "#/$defs/FactLines"
+      },
       "CvExperience": {
         "$ref": "#/$defs/CvExperience"
       },
@@ -1124,6 +1131,7 @@
       "InterviewSummary",
       "CvDraft",
       "CvResult",
+      "FactLines",
       "CvExperience",
       "CvEducation",
       "CvExtra",
@@ -3319,6 +3327,22 @@
         ],
         "additionalProperties": false,
         "description": "The one-click CV screen: the CV draft and the CV template recommended for it. The app draws the whole screen (PDF preview, identity check, numbers, skills, next steps) from it. template: one template id. reason: one short sentence (at most 14 words) why that template fits the user's field."
+      },
+      "FactLines": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "additionalProperties": false,
+        "description": "The user's facts translated into the CV language, one CV line per input line, same order. Only for the fact-translate task."
       },
       "RewriteOption": {
         "type": "object",

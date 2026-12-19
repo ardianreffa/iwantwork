@@ -7,6 +7,8 @@
  * false claim made only of words the user did write. It makes additions visible; the user decides.
  */
 
+import { detectLang } from "./cv-lang";
+
 export type HonestySpan = { text: string; flagged: boolean };
 
 // Words that carry no factual claim: function words (ID + EN) and common CV verbs/nouns.
@@ -106,6 +108,16 @@ peran role roles
 posisi position
 pengalaman experience experienced
 meja desk counter
+rp idr rupiah
+humas public relations pr
+divisi division
+himpunan association
+ipk gpa
+s1 sarjana bachelor bachelors
+s2 magister master masters
+juta million millions
+ribu thousand thousands
+miliar billion billions
 `
   .trim()
   .split("\n")
@@ -195,13 +207,31 @@ function sourceIndex(sources: string[]) {
       if (cg.length >= 5) cognates.add(cg.slice(0, 6));
       // "40" in "40-an" or "3 bulan" → keep bare numbers too
       for (const n of w.match(/\d+/g) ?? []) words.add(n);
+      // "Rp150" → "rp" too (so "IDR 150" is a translation of it)
+      for (const part of w.split(/\d+/)) {
+        if (part.length < 2 || part === w) continue;
+        words.add(part);
+        const pg = GROUP_OF.get(part);
+        if (pg !== undefined) groups.add(pg);
+      }
     }
   }
   return { words, stems, prefixes, groups, cognates, families };
 }
 
+/**
+ * A CV sentence in another language than the user's text (an English CV from an Indonesian
+ * story) is a translation: a word-by-word check would flag almost every word. Then only what a
+ * translation cannot invent is checked: numbers, and names (capitalised words inside the
+ * sentence: companies, tools, schools) that the user's text does not hold.
+ */
 export function checkHonesty(suggestion: string, sources: string[]): { spans: HonestySpan[]; flagged: string[] } {
   const idx = sourceIndex(sources);
+  const sl = detectLang(suggestion);
+  const srcLang = detectLang(sources.join(" "));
+  const cross = !!sl && !!srcLang && sl !== srcLang;
+  const lowerSources = cross ? normalize(sources.join(" ")) : "";
+  let atStart = true;
   const pieces = (suggestion || "").split(WORD_RE);
   const raw: HonestySpan[] = [];
   const flagged: string[] = [];
@@ -209,9 +239,12 @@ export function checkHonesty(suggestion: string, sources: string[]): { spans: Ho
   for (const piece of pieces) {
     if (!piece) continue;
     if (!WORD_RE.test(piece) || piece.startsWith("[")) {
+      if (/[.!?:;]\s*$/.test(piece) || /^\s*[(•-]/.test(piece)) atStart = true;
       raw.push({ text: piece, flagged: false });
       continue;
     }
+    const first = atStart;
+    atStart = false;
     const w = normalize(piece);
     const isNumber = /\d/.test(w);
     let known: boolean;
@@ -230,6 +263,9 @@ export function checkHonesty(suggestion: string, sources: string[]): { spans: Ho
         idx.families.has(wordFamily(w)) ||
         idx.stems.has(st) ||
         (st.length >= 6 && idx.prefixes.has(st.slice(0, 6)));
+      // a translation: plain words are the translator's; a name must come from the user
+      // ("Indonesian" from "Indonesia", "Kopi Senja" as written)
+      if (!known && cross) known = first || !/^\p{Lu}/u.test(piece) || (w.length >= 4 && lowerSources.includes(w.slice(0, Math.max(4, w.length - 3))));
     }
     if (!known) flagged.push(piece);
     raw.push({ text: piece, flagged: !known });

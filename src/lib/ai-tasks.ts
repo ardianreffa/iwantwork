@@ -5,7 +5,7 @@
 import { AI_LAYOUTS, type AiLayout, LAYOUT_NOTES, MAX_REASON_WORDS, MAX_SHAPES, isAiLayout, wishChangesLayout } from "@/lib/ai-style";
 import { redactContactPatterns } from "@/lib/pii";
 
-export type AiTask = "cv-draft" | "cv-rewrite" | "job-match" | "keyword-help" | "ask" | "interview-turn" | "interview-summary" | "interview-cv" | "dictation-fix" | "cv-style" | "cv-quick" | ProactiveTask;
+export type AiTask = "cv-draft" | "cv-rewrite" | "job-match" | "keyword-help" | "ask" | "interview-turn" | "interview-summary" | "interview-cv" | "dictation-fix" | "cv-style" | "cv-quick" | "fact-translate" | ProactiveTask;
 /** Screens the app builds on its own from a page's data (no question). */
 export const PROACTIVE_TASKS = ["missing-form", "cv-check", "template-advice", "jobs-top", "jobs-retry", "interview-prep"] as const;
 export type ProactiveTask = (typeof PROACTIVE_TASKS)[number];
@@ -20,6 +20,7 @@ const MAX = { text: 12000, sentence: 600, context: 6000 };
 export type TaskInput =
   | { task: "cv-draft"; lang: AiLang; text: string }
   | { task: "cv-quick"; lang: AiLang; text: string; format: "id" | "intl" }
+  | { task: "fact-translate"; lang: AiLang; lines: string[] }
   | { task: "cv-rewrite"; lang: AiLang; sentence: string; context: string }
   | {
       task: "job-match";
@@ -75,6 +76,10 @@ export function parseTaskInput(body: unknown): TaskInput | string {
   if (b.task === "cv-draft") {
     const text = str(b.text, MAX.text);
     return text ? { task: "cv-draft", lang, text } : `text wajib diisi (maks ${MAX.text} karakter)`;
+  }
+  if (b.task === "fact-translate") {
+    const lines = (Array.isArray(b.lines) ? b.lines : []).filter((x): x is string => typeof x === "string" && !!x.trim()).slice(0, 12).map((x) => x.slice(0, 400));
+    return lines.length ? { task: "fact-translate", lang, lines } : "lines wajib diisi (1-12)";
   }
   if (b.task === "cv-quick") {
     const text = str(b.text, MAX.text);
@@ -390,6 +395,17 @@ export function buildPrompt(input: TaskInput): string {
     ].join("\n");
   }
 
+  if (input.task === "fact-translate") {
+    return [
+      language,
+      `TASK: the user's CV is in ${LANGUAGE[input.lang]}, but these facts from their story are written in another language. Translate each line into ${LANGUAGE[input.lang]} as one CV line: start with a verb or a noun, no "I"/"saya", end with a full stop for sentences.`,
+      "Keep every number, amount, percentage, period, name of a company, school, organisation, product or tool EXACTLY. Add nothing, drop nothing: same facts, same order, one output line per input line.",
+      "Answer exactly root = Col([FactLines([\"line 1\", \"line 2\", ...])]) and nothing else.",
+      "LINES (the user's own words):",
+      fence(input.lines.map((l, i) => `${i + 1}. ${l}`).join("\n")),
+    ].join("\n");
+  }
+
   if (input.task === "cv-quick") {
     return [
       language,
@@ -478,14 +494,16 @@ export const QUICK_TEMPLATES = [
 /** The rules for a CV draft from the user's text (cv-draft and cv-quick). */
 function draftRules(lang: AiLang): string[] {
   const input = { lang };
+  const L = LANGUAGE[lang];
   return [
     "Rules:",
-    "- Use only facts in the user's text. Personal data appears as tokens like [NAMA], [HP], [EMAIL], [ALAMAT], [KOTA], [LINK]; never put these tokens in the CV.",
+    `- CV LANGUAGE: write the WHOLE CV in ${L}, even when the user's text is in another language: translate every sentence, the headline, CvExtra titles (${lang === "en" ? "Certifications, Languages, Activities, Projects" : "Sertifikasi, Bahasa, Kegiatan, Proyek"}), CvSkillGroup names, language names and levels (${lang === "en" ? "'Indonesian (native)', 'English (fluent)'" : "'Bahasa Indonesia (bahasa ibu)', 'Bahasa Inggris (aktif)'"}), degrees and months (${lang === "en" ? "'Dec', 'present'" : "'Des', 'sekarang'"}). Never mix languages. Keep names of companies, schools, products, tools and certificates as written.`,
+    "- Use only facts in the user's text. Personal data appears as tokens like [NAMA], [HP], [EMAIL], [ALAMAT], [KOTA], [LINK]; never put these tokens in the CV. [KOTA] is where the user lives, not where they worked: leave a job's location empty unless the user named the place of that job.",
     "- KEEP EVERY FACT. Every number, percentage, amount of money, team size, result, duty, role, employer, period, GPA/IPK, test score (TOEFL, IELTS…), certificate, organisation role and language in the user's text MUST appear in the CV, in the section it belongs to. Never summarise a fact away, never merge two jobs, never drop a job, study or activity. A job the user describes gets one bullet per duty or result they mention (no limit of bullets when they gave more).",
     "- Write numbers exactly as given (you may translate the words around them: 'Rp150 juta' → 'IDR 150 million' in English). GPA/IPK goes in that study's details (e.g. 'GPA 3.75').",
     "- A [placeholder] is ONLY for information the text really does not contain. Never replace a fact the user gave with a placeholder.",
     "- headline: 2-6 words naming the user's target role or field, from their text.",
-    "- summary: 2-3 short sentences built only from facts the user gave.",
+    "- summary: a PROFILE in 2-3 short sentences, built only from facts the user gave: their role or field, how long they have worked (count it from the job periods; 'more than N years' is fine), their main skills, and 1-2 of their best results. It is not one achievement bullet. Write 2 or 3 separate sentences, each ending with a full stop. For someone without full-time work yet: their degree, school and GPA, their internship or organisation role, and their main skills. Every result in the summary ALSO stays as a bullet in the job where it happened.",
     `- Each bullet: one duty or result, starts with a verb, at most 25 words. Where a number would make it stronger but is not given, write a placeholder like ${input.lang === "en" ? "[number] or [percentage]" : "[jumlah] or [persentase]"} (placeholders in the UI language).`,
     `- If a job or study period is not given, write ${input.lang === "en" ? "[period]" : "[periode]"} instead of guessing.`,
     "- skills: skills the user names or that a described task directly shows, at most 15, each 1-3 words. The user will tick the ones to keep. Languages (Bahasa Indonesia, English, Mandarin…) are NOT skills: put them in a CvExtra titled 'Bahasa'/'Languages', with the level and test scores the user gave (e.g. 'English (aktif, TOEFL ITP 560)'). List EVERY language the user names, also their mother tongue: an English CV writes Bahasa Indonesia as 'Indonesian (native)'.",

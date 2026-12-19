@@ -78,7 +78,7 @@ export function numbersIn(text: string): Num[] {
       /^(19[5-9]\d|20[0-4]\d)$/.test(digits)
     )
       continue;
-    const scoreBefore = /\b(toefl|ielts|toeic|jlpt|hsk|topik|ipk|gpa)\b[\s\p{L}]{0,8}$/iu.test(text.slice(Math.max(0, m.index! - 16), m.index));
+    const scoreBefore = /\b(toefl|ielts|toeic|jlpt|hsk|topik|ipk|c?gpa)\b[\s\p{L}]{0,8}$/iu.test(text.slice(Math.max(0, m.index! - 16), m.index));
     if (!pct && !cur && !SCALE[unit] && !isDecimal && v < 10 && !scoreBefore) continue;
     out.push({
       key: `${pct ? "%" : "#"}${Math.round(scaled * 100) / 100}`,
@@ -92,7 +92,7 @@ export function numbersIn(text: string): Num[] {
 
 /* ------------------------------- languages ------------------------------- */
 
-const LANGS: { code: string; id: string; en: string; re: RegExp }[] = [
+export const LANGS: { code: string; id: string; en: string; re: RegExp }[] = [
   {
     code: "id",
     id: "Bahasa Indonesia",
@@ -158,6 +158,12 @@ const LANGS: { code: string; id: string; en: string; re: RegExp }[] = [
     id: "Bahasa Prancis",
     en: "French",
     re: /\bbahasa\s+(?:prancis|perancis)\b|\bfrench\b/i,
+  },
+  {
+    code: "fil",
+    id: "Bahasa Filipina",
+    en: "Filipino",
+    re: /\bbahasa\s+filipina\b|\bfilipino\b|\btagalog\b/i,
   },
 ];
 /** Language code of a CV line that names a language ("Indonesian (native)", "Inggris (aktif)")
@@ -232,7 +238,15 @@ function languageFacts(story: string, cvLang: "id" | "en"): StoryFact[] {
           ? cvLang === "en"
             ? "fluent"
             : "aktif"
-          : "";
+          : /\b(basic|dasar|elementary|pasif)\b/i.test(own)
+            ? cvLang === "en"
+              ? "basic"
+              : "dasar"
+            : /\b(intermediate|menengah|conversational|percakapan)\b/i.test(own)
+              ? cvLang === "en"
+                ? "intermediate"
+                : "menengah"
+              : "";
       const extra = [level, ...scores].filter(Boolean).join(", ");
       const name = cvLang === "en" ? l.en : l.id;
       if (out.some((f) => f.id === `lang:${l.code}`)) continue;
@@ -324,11 +338,11 @@ export function storyFacts(story: string, cvLang: "id" | "en"): StoryFact[] {
       continue;
     if (/\bi'?m\s*$/i.test(story.slice(Math.max(0, n.at - 5), n.at))) continue;
     const gpa =
-      /\b(ipk|gpa|indeks prestasi)(\s+(?:of|sebesar|kumulatif))?\s*:?\s*$/i.exec(
+      /\b(ipk|c?gpa|indeks prestasi)(\s+(?:of|sebesar|kumulatif))?\s*:?\s*$/i.exec(
         pre,
       );
     const item = gpa
-      ? `${cvLang === "en" ? "GPA" : "IPK"} ${n.text}`
+      ? `${/^cgpa$/i.test(gpa[1]) ? "CGPA" : cvLang === "en" ? "GPA" : "IPK"} ${n.text}`
       : undefined;
     // one fact per clause: "CAC 30% … conversion 45%" is one line to add
     const same = nums.find(
@@ -496,7 +510,7 @@ export function targetOf(
     return [...tokens(words)].filter((w) => t.has(w)).length;
   };
   if (
-    (f.item || /\b(ipk|gpa|nilai|grade|cum laude|predikat)\b/i.test(near)) &&
+    (f.item || /\b(ipk|c?gpa|nilai|grade|cum laude|predikat)\b/i.test(near)) &&
     draft.education.length
   ) {
     // the school named closest before the number

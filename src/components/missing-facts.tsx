@@ -7,6 +7,8 @@
  */
 import { useMemo, useState } from "react";
 
+import { factLinesOf } from "@/components/genui/fact-lines";
+import { detectLang } from "@/lib/cv-lang";
 import { redact } from "@/lib/pii";
 import { type DraftData, useApp, useDraft } from "@/lib/store";
 import {
@@ -16,6 +18,7 @@ import {
   type StoryFact,
   targetOf,
 } from "@/lib/story-facts";
+import { useAiScreen } from "@/lib/use-ai-screen";
 
 const keyOf = (t: FactTarget) =>
   "index" in t ? `${t.kind}:${t.index}` : t.kind;
@@ -45,6 +48,30 @@ export function MissingFacts({ story, usedOnly }: { story: string; usedOnly?: bo
   const used = useDraft((s) => s.used);
   const missing = useMemo(() => (data ? missingFacts(clean, usedOnly ? usedPart(data, used) : data, cvLang) : []), [clean, data, cvLang, usedOnly, used]);
   const [choice, setChoice] = useState<Record<string, string>>({});
+  // a story in another language than the CV: the user's words are translated first (numbers
+  // and names kept, checked by the honesty check), so the CV stays in one language
+  const storyLang = useMemo(() => detectLang(clean), [clean]);
+  const ai = useAiScreen();
+  const [busy, setBusy] = useState(false);
+  const [trFailed, setTrFailed] = useState(false);
+  const needsTr = (f: StoryFact) => !!storyLang && storyLang !== cvLang && (f.kind === "activity" || (f.kind === "number" && !f.item));
+  const inCvLang = async (fs: StoryFact[]): Promise<StoryFact[]> => {
+    const todo = fs.filter(needsTr);
+    if (!todo.length) return fs;
+    setBusy(true);
+    const r = await ai.run({ task: "fact-translate", lang: cvLang, lines: todo.map((f) => f.item ?? f.clause) }, L("Translate facts", "Terjemahkan fakta"));
+    setBusy(false);
+    const lines = r ? factLinesOf(r.program) : null;
+    if (!lines || lines.length !== todo.length) {
+      setTrFailed(true);
+      return fs;
+    }
+    setTrFailed(false);
+    return fs.map((f) => {
+      const i = todo.indexOf(f);
+      return i < 0 ? f : { ...f, clause: lines[i], item: f.item ? lines[i].replace(/\.$/, "") : undefined };
+    });
+  };
   if (!data || !missing.length) return null;
 
   const targets: { key: string; label: string; t: FactTarget }[] = [
@@ -74,12 +101,13 @@ export function MissingFacts({ story, usedOnly }: { story: string; usedOnly?: bo
       t: { kind: "summary" },
     },
   ];
-  const doAdd = (f: StoryFact) => {
+  const doAdd = async (f0: StoryFact) => {
     const t =
       targets.find(
-        (x) => x.key === (choice[f.id] ?? keyOf(targetOf(f, clean, data))),
-      )?.t ?? targetOf(f, clean, data);
-    add(f, t, addFact(data, f, t, cvLang).key);
+        (x) => x.key === (choice[f0.id] ?? keyOf(targetOf(f0, clean, data))),
+      )?.t ?? targetOf(f0, clean, data);
+    const [f] = await inCvLang([f0]);
+    add(f, t, addFact(useDraft.getState().data ?? data, f, t, cvLang).key);
   };
 
   return (
@@ -146,7 +174,8 @@ export function MissingFacts({ story, usedOnly }: { story: string; usedOnly?: bo
               <button
                 type="button"
                 className="btn btn-accent btn-sm"
-                onClick={() => doAdd(f)}
+                onClick={() => void doAdd(f)}
+                disabled={busy}
                 data-testid="fact-add"
               >
                 {L("Add", "Tambahkan")}
@@ -155,20 +184,33 @@ export function MissingFacts({ story, usedOnly }: { story: string; usedOnly?: bo
           );
         })}
       </ul>
+      {busy && (
+        <p className="small muted" data-testid="facts-translating">
+          {L(`Translating into ${cvLang === "en" ? "English" : "Indonesian"} so the CV stays in one language…`, `Menerjemahkan ke ${cvLang === "en" ? "bahasa Inggris" : "bahasa Indonesia"} supaya CV tetap satu bahasa…`)}
+        </p>
+      )}
+      {trFailed && !busy && (
+        <p className="small" style={{ color: "var(--warn-ink, #8a5a00)" }} data-testid="facts-translate-failed">
+          {L("The translation did not work, so the fact was added in your own words. You can rewrite it in the editor.", "Terjemahan gagal, jadi fakta ditambahkan dengan kata-katamu sendiri. Kamu bisa menulis ulang di editor.")}
+        </p>
+      )}
       {missing.length > 1 && (
         <button
           type="button"
           className="link-btn small"
           style={{ alignSelf: "flex-start" }}
           data-testid="facts-add-all"
-          onClick={() => {
-            let d = data;
-            for (const f of missing) {
+          disabled={busy}
+          onClick={async () => {
+            const tr = await inCvLang(missing);
+            let d = useDraft.getState().data ?? data;
+            for (const [n, f0] of missing.entries()) {
+              const f = tr[n];
               const t =
                 targets.find(
                   (x) =>
-                    x.key === (choice[f.id] ?? keyOf(targetOf(f, clean, d))),
-                )?.t ?? targetOf(f, clean, d);
+                    x.key === (choice[f0.id] ?? keyOf(targetOf(f0, clean, d))),
+                )?.t ?? targetOf(f0, clean, d);
               const r = addFact(d, f, t, cvLang);
               add(f, t, r.key);
               d = r.data;

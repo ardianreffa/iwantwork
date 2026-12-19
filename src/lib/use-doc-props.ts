@@ -6,7 +6,8 @@ import { useMemo } from "react";
 import type { CvDocumentProps, CvLabels } from "@/components/pdf/cv-document";
 import { applyAiStyle, styleFromProgram } from "./ai-style";
 import { paperFor } from "./cv-style";
-import { useT } from "./i18n";
+import { detectLang } from "./cv-lang";
+import { type I18nKey, translate } from "./i18n";
 import { useApp } from "./store";
 
 /** Everything the PDF needs, from the saved choices. */
@@ -33,8 +34,14 @@ export function useDocProps(versionId: string | null): CvDocumentProps | null {
   return style ? applyAiStyle({ ...base, custom: aiCustoms[style.layout] }, style) : base;
 }
 
+/** The CV's section titles in the CV language (picked on the home page; for an older CV, the
+ *  language its text is written in), never simply the app language. */
 export function useCvLabels(): CvLabels {
-  const t = useT();
+  const appLang = useApp((s) => s.lang);
+  const cvLang = useApp((s) => s.cvLang);
+  const text = useApp((s) => (s.cv ? [s.cv.summary, ...s.cv.experiences.flatMap((e) => e.bullets)].join(" ") : ""));
+  const lang = cvLang ?? detectLang(text) ?? appLang;
+  const t = (k: I18nKey) => translate(lang, k);
   return {
     summary: t("section.summary"),
     experience: t("section.experience"),

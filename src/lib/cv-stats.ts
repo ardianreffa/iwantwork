@@ -39,3 +39,11 @@ export function skillsNamedIn(story: string, skills: string[]): string[] {
     return re.test(story);
   });
 }
+
+/** Facts the app counts itself (they are true without being in the story): "1 … 7 years",
+ *  so "more than 6 years of experience" in a summary is not a new claim. */
+export function countedFacts(d: DraftData | null): string {
+  if (!d) return "";
+  const { years } = experienceYears(d);
+  return years > 0 ? Array.from({ length: years }, (_, i) => `${i + 1} years ${i + 1} tahun ${i + 1}+`).join(" ") : "";
+}

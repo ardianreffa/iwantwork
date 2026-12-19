@@ -5,14 +5,17 @@ import { useMemo } from "react";
 import { checkHonesty } from "@/lib/honesty";
 import { translate } from "@/lib/i18n";
 import { useTailor } from "@/lib/job-store";
-import { useApp } from "@/lib/store";
+import { countedFacts } from "@/lib/cv-stats";
+import { useApp, useDraft } from "@/lib/store";
 
 /** The user's own words: what AI text is checked against. */
 export function useHonestySources() {
   const userTexts = useApp((s) => s.userTexts);
   const storyDraft = useApp((s) => s.storyDraft);
   const extra = useTailor((s) => s.extra);
-  return useMemo(() => [...userTexts, ...(storyDraft ? [storyDraft] : []), ...extra], [userTexts, storyDraft, extra]);
+  // the years of experience counted from the job periods of the draft on screen
+  const counted = useDraft((s) => countedFacts(s.data));
+  return useMemo(() => [...userTexts, ...(storyDraft ? [storyDraft] : []), ...extra, ...(counted ? [counted] : [])], [userTexts, storyDraft, extra, counted]);
 }
 
 /** Shows AI text with words not found in the user's data highlighted yellow. */
