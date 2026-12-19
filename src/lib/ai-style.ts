@@ -321,7 +321,6 @@ export function styleFromProgram(program: string, fallback: { layout?: TemplateI
   const page = PAGE_PT.a4;
   const free: FreeShapeT[] = [];
   // the text colours a shape may sit behind (ink, muted grey, accent, the chosen name / heading colours)
-  const textColors = [TEXT_INK, "#555555", accent, text.name?.color, text.headings?.color].filter((c): c is string => !!c);
   for (const f of Array.isArray(p.free) ? p.free : []) {
     const x = propsOf(f);
     const kind = pick(FREE_KINDS, x.kind);
@@ -338,17 +337,18 @@ export function styleFromProgram(program: string, fallback: { layout?: TemplateI
     let w = Math.max(kind === "line" ? 8 : 8, Math.min(page.w, snap(nums[2])));
     let h = Math.max(kind === "line" ? 1 : 8, Math.min(page.h, kind === "line" ? Math.min(nums[3], 8) : snap(nums[3])));
     if (kind === "circle") w = h = Math.max(w, h);
-    const fx = Math.max(-w / 2, Math.min(page.w - w / 2, snap(nums[0])));
-    const fy = Math.max(-h / 2, Math.min(page.h - h / 2, snap(nums[1])));
+    // wholly inside the page: x + w <= page width, y + h <= page height
+    w = Math.min(w, page.w);
+    h = Math.min(h, page.h);
+    const fx = Math.max(0, Math.min(page.w - w, snap(nums[0])));
+    const fy = Math.max(0, Math.min(page.h - h, snap(nums[1])));
     const color = normHex(x.color) ?? accent;
     let opacity = typeof x.opacity === "number" && Number.isFinite(x.opacity) ? Math.max(0.05, Math.min(1, x.opacity)) : 0.15;
     // over the text area a shape must stay pale enough for every text colour on the page
-    if (!inMargin({ x: fx, y: fy, w, h }, layout)) {
-      const cap = maxOpacity(color, textColors);
-      if (opacity > cap) {
-        fixes.push(`free shape over the text area: opacity ${opacity} → ${cap} so text stays readable`);
-        opacity = cap;
-      }
+    const cap = opacityCap({ x: fx, y: fy, w, h }, color, layout, accent, text);
+    if (opacity > cap) {
+      fixes.push(`free shape over the text area: opacity ${opacity} → ${cap} so text stays readable`);
+      opacity = cap;
     }
     free.push({ kind, x: fx, y: fy, w, h, color, opacity: Math.round(opacity * 100) / 100 });
   }
@@ -395,6 +395,17 @@ export function inMargin(b: { x: number; y: number; w: number; h: number }, layo
   const { w: W, h: H } = PAGE_PT.a4;
   const pad = LAYOUT_PAD[layout];
   return b.x + b.w <= pad.l || b.x >= W - pad.r || b.y + b.h <= pad.t || b.y >= H - pad.b;
+}
+
+/**
+ * The most opaque a shape may be at this place: 1 in the page margin, else the highest opacity at
+ * which every text colour on the page (ink, grey, accent, the chosen name / heading colours) keeps
+ * contrast >= 4.5. The reader enforces it; the page editor's slider shows it.
+ */
+export function opacityCap(box: { x: number; y: number; w: number; h: number }, color: string, layout: AiLayout, accent: string, text: TextStyles) {
+  if (inMargin(box, layout)) return 1;
+  const textColors = [TEXT_INK, "#555555", accent, text.name?.color, text.headings?.color].filter((c): c is string => !!c);
+  return maxOpacity(color, textColors);
 }
 
 /** Colour over white at an opacity. */

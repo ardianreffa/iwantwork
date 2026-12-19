@@ -2373,7 +2373,8 @@ body:has(.landing) {
 }
 .pe-handle {
   position: absolute;
-  border: 1.5px dashed rgba(41, 141, 255, 0.55);
+  /* the outline shows only for the hovered or selected shape */
+  border: 1.5px dashed transparent;
   cursor: move;
   box-sizing: border-box;
 }
@@ -2382,8 +2383,8 @@ body:has(.landing) {
   border: 2px solid #298dff;
   background: rgba(41, 141, 255, 0.06);
 }
-.pe-qr {
-  border-color: rgba(23, 102, 58, 0.6);
+.pe-qr:hover {
+  border-color: rgba(23, 102, 58, 0.8);
 }
 .pe-size {
   position: absolute;
@@ -2407,5 +2408,26 @@ body:has(.landing) {
   }
   100% {
     box-shadow: 0 0 0 14px rgba(41, 141, 255, 0);
+  }
+}
+
+/* Design page, edit mode: the page preview stays in view on the right (as tall as the screen, scrolls by itself) and the left panel scrolls by itself */
+@media (min-width: 1100px) {
+  /* two columns as tall as the screen, each scrolling by itself: the page preview is always in view */
+  .split-design.edit-mode {
+    height: calc(100vh - 120px);
+    min-height: 560px;
+    align-items: stretch;
+  }
+  .split-design.edit-mode > .scroll-left,
+  .split-design.edit-mode > .sticky {
+    position: static;
+    height: 100%;
+    max-height: none;
+    overflow-y: auto;
+    min-height: 0;
+  }
+  .split-design.edit-mode > .scroll-left {
+    padding-right: 8px;
   }
 }

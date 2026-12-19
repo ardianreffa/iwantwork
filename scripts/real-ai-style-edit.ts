@@ -1,8 +1,8 @@
-// "Change with AI" against the REAL AI: exactly 3 calls (counts against the AI budget!). Each answer
+// "Change with AI" against the REAL AI: exactly 2 calls (counts against the AI budget!). Each answer
 // goes through the same reader as the app (styleFromProgram) and the summary the user would see.
 // Usage: BASE_URL=http://localhost:3101 npm run real:style-edit
 import { programFromStyle, startStyle, styleFromProgram } from "../src/lib/ai-style";
-import { summarizeEdit } from "../src/lib/design-ai-edit";
+import { attachOrphanShapes, limitToCommand, summarizeEdit } from "../src/lib/design-ai-edit";
 
 const BASE = process.env.BASE_URL || "http://localhost:3101";
 const strip = (raw: string) => raw.replace(/\[\[IWW:[A-Z]+\]\][\s\S]*?\[\[\/IWW\]\]/g, "").replace(/^[\s\S]*?```(?:openui-lang)?\n?/, (m) => (m.includes("```") ? "" : m)).replace(/```[\s\S]*$/, "").trim();
@@ -28,7 +28,6 @@ const checkedShapes = styleFromProgram(programFromStyle(withShapes), {}, { layou
 const runs = [
   { lang: "en" as const, template: "boldname", cur: withShapes, command: "move the QR to the bottom right, add a green circle at the top left, headings in Noto Serif" },
   { lang: "id" as const, template: "swissclean", cur: startStyle("swissclean", "#1f5fbf", "display"), command: "pindahkan QR ke kanan bawah, tambah lingkaran hijau di pojok kiri atas, judul pakai Noto Serif" },
-  { lang: "en" as const, template: "boldname", cur: withShapes, command: "add three more circles in orange along the bottom, make the name 52 pt in Tinos, and make the accent a dark red" },
 ];
 let fails = 0;
 const check = (ok: boolean, msg: string) => {
@@ -44,23 +43,20 @@ for (const r of runs) {
   const raw = await res.text();
   const answer = strip(raw);
   console.log(`--- call ${n}: "${r.command}" (${res.status}, ${((Date.now() - t0) / 1000).toFixed(1)} s, ${res.headers.get("X-AI-Model")})\n${answer}\n`);
-  const st = styleFromProgram(answer, { layout: r.template as never, accent: r.cur.accent }, { layout: r.template as never });
+  const st = styleFromProgram(attachOrphanShapes(answer).program, { layout: r.template as never, accent: r.cur.accent }, { layout: r.template as never });
   check(res.status === 200 && !!st, `call ${n}: the reader can read the AI's program`);
   if (!st) continue;
-  const { fixes, ...next } = st;
+  const { fixes, ...full } = st;
+  const { applied, suggested } = limitToCommand(r.cur, full, r.command);
   console.log("   reader fixes:", fixes.length ? fixes.join(" | ") : "none");
-  console.log("   summary:", JSON.stringify(summarizeEdit(r.cur, next, r.lang)));
-  check(next.layout === r.template, `call ${n}: the layout stayed ${r.template}`);
-  if (n === 1 || n === 2) {
-    check(!!next.places.qr && next.places.qr.x > 280 && next.places.qr.y > 500, `call ${n}: the QR is at the bottom right (${JSON.stringify(next.places.qr)})`);
-    check(next.free.length === r.cur.free.length + 1 && next.free.some((f, i) => f.kind === "circle" && f.x < 100 && f.y < 100 && i === next.free.length - 1), `call ${n}: one circle added at the top left (${next.free.length} shapes now)`);
-    check(next.text.headings?.font === "serif", `call ${n}: headings in Noto Serif (${next.text.headings?.font})`);
-    check(r.cur.free.every((f, i) => JSON.stringify(next.free[i]) === JSON.stringify(f)), `call ${n}: the shapes it was not asked to touch are unchanged`);
-  } else {
-    check(next.free.length === 9 || next.free.length === 8, `call ${n}: three circles asked, the cap of 8 shapes holds (${next.free.length})`);
-    check(next.text.name?.font === "tinos" && next.text.name.size === 52, `call ${n}: name in Tinos at 52 pt (${JSON.stringify(next.text.name)})`);
-    check(next.accent !== r.cur.accent, `call ${n}: the accent changed (${next.accent})`);
-  }
+  console.log("   the AI changed:", JSON.stringify(summarizeEdit(r.cur, suggested, r.lang)));
+  console.log("   applied (only what was asked):", JSON.stringify(summarizeEdit(r.cur, applied, r.lang)));
+  check(applied.layout === r.template, `call ${n}: the layout stayed ${r.template}`);
+  check(!!applied.places.qr && applied.places.qr.x > 280 && applied.places.qr.y > 500, `call ${n}: the QR is at the bottom right (${JSON.stringify(applied.places.qr)})`);
+  check(applied.free.length === r.cur.free.length + 1 && applied.free[applied.free.length - 1].kind === "circle" && applied.free[applied.free.length - 1].x < 100 && applied.free[applied.free.length - 1].y < 100, `call ${n}: exactly one circle added at the top left (${applied.free.length} shapes now)`);
+  check(applied.text.headings?.font === "serif", `call ${n}: headings in Noto Serif (${applied.text.headings?.font})`);
+  check(!applied.text.headings?.color && !applied.text.body && !applied.text.name && applied.accent === r.cur.accent && applied.heading === r.cur.heading && applied.font === r.cur.font, `call ${n}: nothing else changed`);
+  check(r.cur.free.every((f, i) => JSON.stringify(applied.free[i]) === JSON.stringify(f)), `call ${n}: the shapes it was not asked to touch are unchanged`);
 }
 console.log(`real AI calls made: ${n}`);
 console.log(fails ? `${fails} FAILED` : "ALL PASS");

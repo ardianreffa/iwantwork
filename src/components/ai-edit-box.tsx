@@ -12,11 +12,11 @@ import { useState } from "react";
 
 import { programFromStyle, styleFromProgram } from "@/lib/ai-style";
 import { commit, type Editable, useDesignUi } from "@/lib/design-edit";
-import { summarizeEdit } from "@/lib/design-ai-edit";
+import { attachOrphanShapes, limitToCommand, summarizeEdit } from "@/lib/design-ai-edit";
 import { type TemplateId, useApp } from "@/lib/store";
 import { LIMIT_ERROR, QUOTA_ERROR, useAiScreen } from "@/lib/use-ai-screen";
 
-type Pending = { basedOn: string; program: string; lines: string[]; next: Editable; adjusted: number; unattached: number };
+type Pending = { basedOn: string; program: string; lines: string[]; next: Editable; adjusted: number; unattached: number; suggested: string[] };
 
 export function AiEditBox({ shown }: { shown: Editable }) {
   const lang = useApp((s) => s.lang);
@@ -40,18 +40,24 @@ export function AiEditBox({ shown }: { shown: Editable }) {
     const res = await ai.run({ task: "style-edit", lang, command: text, program: sent, current: { template, accent: shown.accent } }, text);
     if (!res) return;
     // the same reader as every other edit: margins, contrast, at most 8 shapes
-    const checked = styleFromProgram(res.program, { layout: template, accent: shown.accent }, { layout: template });
+    const fixedUp = attachOrphanShapes(res.program);
+    const checked = styleFromProgram(fixedUp.program, { layout: template, accent: shown.accent }, { layout: template });
     if (!checked) {
       setInvalid(true);
       return;
     }
-    const { fixes, ...next } = checked;
+    const { fixes, ...full } = checked;
+    // ONLY what the command asks: everything else stays as it was (decided by code, not by the AI);
+    // the rest of what the AI wrote is listed as a suggestion and never applied by itself
+    const lim = limitToCommand(shown, full, text);
+    const again = styleFromProgram(programFromStyle(lim.applied), { layout: template, accent: shown.accent }, { layout: template });
+    const { fixes: fixes2, ...next } = again ?? { ...lim.applied, fixes: [] as string[] };
     // shapes / places the AI wrote but did not list in the card are not part of the design (seen with a real model)
     const dropped = fixes.some((f) => /free shape dropped|more than|place dropped/.test(f));
-    const wrote = (res.program.match(/=\s*(FreeShape|Place)\(/g) ?? []).length;
-    const kept = next.free.length + (next.places.qr ? 1 : 0);
+    const wrote = (fixedUp.program.match(/=\s*(FreeShape|Place)\(/g) ?? []).length;
+    const kept = full.free.length + (full.places.qr ? 1 : 0);
     const unattached = dropped ? 0 : Math.max(0, wrote - kept);
-    setPending({ basedOn: sent, program: programFromStyle(next), lines: summarizeEdit(shown, next, lang), next, adjusted: fixes.length, unattached });
+    setPending({ basedOn: sent, program: programFromStyle(next), lines: summarizeEdit(shown, next, lang), next, adjusted: fixes2.length, unattached, suggested: summarizeEdit(next, full, lang) });
   }
 
   function use() {
@@ -121,6 +127,16 @@ export function AiEditBox({ shown }: { shown: Editable }) {
             <span className="small muted" data-testid="ai-edit-adjusted">
               {L(`The app adjusted ${pending.adjusted} detail(s) to keep the page rules (margins, readable colours, at most 8 shapes).`, `Aplikasi menyesuaikan ${pending.adjusted} detail agar aturan halaman terjaga (margin, warna terbaca, maks 8 bentuk).`)}
             </span>
+          )}
+          {pending.suggested.length > 0 && (
+            <div className="small stack gap-4" data-testid="ai-edit-suggested">
+              <span className="muted">{L("The AI also suggested these, which you did not ask for (not applied):", "AI juga menyarankan ini, yang tidak kamu minta (tidak diterapkan):")}</span>
+              <ul style={{ paddingLeft: 18, margin: 0, color: "var(--faint, #6b7280)" }}>
+                {pending.suggested.map((x, i) => (
+                  <li key={i}>{x}</li>
+                ))}
+              </ul>
+            </div>
           )}
           <details open={pending.lines.length > 0}>
             <summary className="small" style={{ cursor: "pointer" }}>

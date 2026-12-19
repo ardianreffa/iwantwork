@@ -104,7 +104,7 @@ try {
   // a shape the AI wrote but did not attach to the card (seen with a real model): said out loud, not silently lost
   await page.click('[data-testid="ai-edit-cancel"]').catch(() => {});
   await ask("!!dangling");
-  check(!!(await page.$('[data-testid="ai-edit-unattached"]')), "a FreeShape the AI forgot to list in the card → a warning that it is ignored");
+  check(!!(await page.$('[data-testid="ai-edit-unattached"]')), "a Place the AI forgot to list in the card → a warning that it is ignored");
   await page.click('[data-testid="ai-edit-cancel"]').catch(() => {});
 
   // ---- a hand edit while a proposal waits: the proposal is not offered any more

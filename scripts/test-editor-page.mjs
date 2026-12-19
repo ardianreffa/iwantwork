@@ -111,8 +111,9 @@ try {
   await settled();
   const fs4 = await free();
   check(fs4[0].color === "#2f6b3a" && fs4[0].opacity < 1, `colour green, asked 100% over the text → kept at ${Math.round(fs4[0].opacity * 100)}%`);
-  const note = await page.$eval('[data-testid="editor-contrast-note"]', (e) => e.innerText).catch(() => "");
-  check(/Bentuk 1 ada di belakang teks, jadi dibuat lebih pucat/.test(note) && !/#[0-9a-f]{6}/i.test(note), `note in Indonesian, no hex: ${note.slice(0, 90)}`);
+  // the slider itself is limited now (round 4): the limit is said in Indonesian, no hex codes
+  const note = await page.$eval('[data-testid="opacity-cap-note"]', (e) => e.textContent).catch(() => "");
+  check(/Maks \d+% karena di belakang teks/.test(note) && /Geser ke margin/.test(note) && !/#[0-9a-f]{6}/i.test(note), `limit note in Indonesian, no hex: ${note.slice(0, 90)}`);
   // a band in the top margin stays strong
   await page.click('[data-testid="add-band"]');
   await settled();

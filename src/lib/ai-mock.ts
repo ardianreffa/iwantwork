@@ -225,8 +225,8 @@ export function mockFor(input: TaskInput): (c: AICandidate) => MockPlan {
  */
 function styleEditMock(input: Extract<TaskInput, { task: "style-edit" }>): string {
   if (input.command.includes("!!invalid")) return 'root = Col([t])\nt = Title("not a design")'; // test: an answer the reader cannot use
-  // test: a real model once wrote a FreeShape and forgot to list it in the card
-  if (input.command.includes("!!dangling")) return `${input.program}\nzz = FreeShape("circle", 20, 20, 96, 96, "#2f6b3a", 0.6)`;
+  // test: a real model once wrote a statement and forgot to list it in the card (a FreeShape is repaired; a Place is only reported)
+  if (input.command.includes("!!dangling")) return `${input.program}\nzz = Place("qr", 100, 100)`;
   const cur = styleFromProgram(input.program, {}, { layout: input.template as never });
   if (!cur) return input.program;
   const { fixes, ...st } = cur;
@@ -261,6 +261,11 @@ function styleEditMock(input: Extract<TaskInput, { task: "style-edit" }>): strin
       else if (/nama|name/.test(w)) st.text = { ...st.text, name: { ...st.text.name, font } };
       else if (/isi|body|teks/.test(w)) st.text = { ...st.text, body: { font } };
     }
+  }
+  // test: a model that also changes things it was not asked to (as the real one did)
+  if (input.command.includes("!!extras")) {
+    st.text = { ...st.text, headings: { ...st.text.headings, color: "#8a2236" }, body: { font: "tinos" } };
+    st.free = [...st.free, ...(["band", "band", "band"] as const).map((kind, i) => ({ kind, x: 0, y: 700 + i * 24, w: PAGE_PT.a4.w, h: 16, color: "#1f5fbf", opacity: 1 }))];
   }
   return programFromStyle(st);
 }

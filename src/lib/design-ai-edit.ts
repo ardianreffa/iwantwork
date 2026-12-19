@@ -93,3 +93,162 @@ export function pageFacts(layout: StyleLike["layout"]) {
     qr: { w: q.w, h: q.h, topLeft: [pad.l, pad.t], topRight: [Math.floor((W - pad.r - q.w) / 4) * 4, pad.t], bottomLeft: [pad.l, Math.floor((H - pad.b - q.h) / 4) * 4], bottomRight: [Math.floor((W - pad.r - q.w) / 4) * 4, Math.floor((H - pad.b - q.h) / 4) * 4] },
   };
 }
+
+/* ------------------------- only what was asked ------------------------- */
+
+const COLOURS = "hijau|green|merah|red|biru|blue|ungu|purple|oranye|orange|kuning|yellow|abu|grey|gray|hitam|black|putih|white|pink|merah muda|coklat|brown|emas|gold|gelap|dark|terang|light";
+const has = (c: string, re: string) => new RegExp(`(?:^|[^a-z])(?:${re})(?:s|es)?(?:[^a-z]|$)`, "i").test(c);
+const FONTW = "font|huruf|noto|serif|sans|times|tinos|arial|arimo|calibri|carlito|grotesk|host";
+const SIZEW = "ukuran|size|pt|besar|kecil|bigger|smaller|larger|lebih besar|lebih kecil";
+const COLOURW = `warna|colou?r|${COLOURS}`;
+const KIND_WORDS: Record<FreeKind, string> = { circle: "lingkaran|circle|bulat", "corner-block": "blok|block|kotak|square|sudut", line: "garis|line", band: "pita|ribbon|band|strip", "dot-grid": "titik|dots?|dot-grid|dot grid" };
+const SHAPEW = `bentuk|shapes?|hiasan|dekorasi|decorations?|ornamen|${Object.values(KIND_WORDS).join("|")}`;
+const NUM: Record<string, number> = { satu: 1, one: 1, a: 1, an: 1, dua: 2, two: 2, tiga: 3, three: 3, empat: 4, four: 4, lima: 5, five: 5, beberapa: 3, several: 3, some: 3 };
+
+/** How many of a thing the command asks to add: its number, else 1. */
+function howMany(c: string, kindRe: string) {
+  const m = new RegExp(`(\\d+|${Object.keys(NUM).join("|")})\\s+(?:[a-z]+\\s+){0,2}(?:${kindRe})(?:s|es)?`, "i").exec(c);
+  if (!m) return 1;
+  return Math.max(1, Math.min(5, /^\d+$/.test(m[1]) ? Number(m[1]) : NUM[m[1].toLowerCase()] ?? 1));
+}
+
+/**
+ * Keeps ONLY what the command asks for. The AI's program may change other things too (it did: a
+ * heading colour, the body font, three extra ribbons); those are put back as they were and offered
+ * separately as `suggested` (shown, never applied by itself). Decided by code from the words of the
+ * command (English or Bahasa Indonesia), not by the AI. Everything else of the program stays identical.
+ */
+export function limitToCommand(before: StyleLike, after: StyleLike, command: string): { applied: StyleLike; suggested: StyleLike } {
+  // clause by clause: "move the QR bottom right, add a green circle top left, headings in Noto Serif"
+  // (the green belongs to the circle, not to the headings)
+  const allowText: Record<"name" | "headings" | "body", Set<string>> = { name: new Set(), headings: new Set(), body: new Set() };
+  const want = { accent: false, fontPair: false, heading: false, band: false, shapes: false, qr: false };
+  const kinds = new Map<FreeKind, number>(); // kind → how many may be added
+  let anyShape = false;
+  let anyKind = false;
+  let anyAdd = 0;
+  for (const c of command.toLowerCase().split(/[,;]|\band\b|\bdan\b|\blalu\b|\bthen\b|\bserta\b|\bkemudian\b/)) {
+    const name = has(c, "nama|name");
+    const head = has(c, "judul|heading|headings|title|titles");
+    const body = has(c, "isi|body|teks|text|paragraf|paragraph");
+    const shape = has(c, SHAPEW);
+    const qr = has(c, "qr");
+    const band = has(c, "pita aksen|accent band");
+    const font = has(c, FONTW);
+    const size = has(c, SIZEW);
+    const colour = has(c, COLOURW);
+    const anyTarget = name || head || body || shape || qr || band || has(c, "aksen|accent|tema|theme|bagian|section");
+    if (qr) want.qr = true;
+    if (shape) {
+      want.shapes = true;
+      anyShape = true;
+      const named = (Object.keys(KIND_WORDS) as FreeKind[]).filter((k) => has(c, KIND_WORDS[k]));
+      for (const k of named) {
+        anyKind = true;
+        kinds.set(k, (kinds.get(k) ?? 0) + howMany(c, KIND_WORDS[k]));
+      }
+      if (!named.length) anyAdd = Math.max(anyAdd, howMany(c, SHAPEW));
+    }
+    if (band) want.band = true;
+    if (has(c, "aksen|accent|tema|theme") || (colour && !anyTarget)) want.accent = true;
+    if (has(c, "gaya judul|heading style|section|bagian|nomor|numbered|pill|caps|kapital|underline|garis bawah")) want.heading = true;
+    if (name) {
+      if (font) allowText.name.add("font");
+      if (size) allowText.name.add("size");
+      if (colour) allowText.name.add("color");
+    }
+    if (head) {
+      if (font) allowText.headings.add("font");
+      if (colour) allowText.headings.add("color");
+    }
+    if (body && font) allowText.body.add("font");
+    if (font && !name && !head && !body && !shape) {
+      // "use Noto Serif" with no target: every text font
+      want.fontPair = true;
+      for (const k of ["name", "headings", "body"] as const) allowText[k].add("font");
+    }
+  }
+
+  const applied: StyleLike = JSON.parse(JSON.stringify(before));
+  if (want.accent) applied.accent = after.accent;
+  if (want.fontPair) applied.font = after.font;
+  if (want.heading) applied.heading = after.heading;
+  if (want.band) applied.band = after.band;
+  if (want.shapes) applied.shapes = after.shapes;
+  if (want.qr) applied.places = after.places;
+  const text: StyleLike["text"] = {};
+  for (const k of ["name", "headings", "body"] as const) {
+    const out = { ...((before.text ?? {})[k] ?? {}) } as Record<string, unknown>;
+    const src = ((after.text ?? {})[k] ?? {}) as Record<string, unknown>;
+    for (const pr of allowText[k]) {
+      if (src[pr] === undefined) delete out[pr];
+      else out[pr] = src[pr];
+    }
+    if (Object.keys(out).length) (text as Record<string, unknown>)[k] = out;
+  }
+  applied.text = text;
+
+  if (anyShape) {
+    // what was kept stays; removals and changes are allowed; new shapes only of the kinds named, and as many as asked
+    const bf = before.free ?? [];
+    const used = new Set<number>();
+    const fresh: FreeShapeT[] = [];
+    const keep: FreeShapeT[] = [];
+    for (const x of after.free ?? []) {
+      const j = bf.findIndex((y, jj) => same(x, y) && !used.has(jj));
+      if (j >= 0) {
+        used.add(j);
+        keep.push(x);
+      } else fresh.push(x);
+    }
+    const added = new Map<FreeKind, number>();
+    let total = 0;
+    const takes = fresh.filter((x) => {
+      if (anyKind && !kinds.has(x.kind)) return false;
+      const limit = anyKind ? kinds.get(x.kind)! : anyAdd;
+      const n = (added.get(x.kind) ?? 0) + 1;
+      added.set(x.kind, n);
+      total++;
+      return anyKind ? n <= limit : total <= limit;
+    });
+    applied.free = [...keep, ...takes];
+  }
+  return { applied, suggested: after };
+}
+
+/**
+ * A real model sometimes writes `f1 = FreeShape(...)` and leaves the card's FreeShape list empty (`[]`),
+ * so the shape is never part of the design. When such a statement is used nowhere else, it is clearly
+ * meant: its name is added to the card's list. Only the plain form is repaired (the card on one line,
+ * the list written as `[...]`); anything else is left for the warning. Returns the program and how many were attached.
+ */
+export function attachOrphanShapes(program: string): { program: string; attached: number } {
+  const names = [...program.matchAll(/^\s*([A-Za-z_]\w*)\s*=\s*FreeShape\(/gm)].map((m) => m[1]);
+  const orphans = names.filter((n) => (program.match(new RegExp(`\\b${n}\\b`, "g")) ?? []).length === 1);
+  if (!orphans.length) return { program, attached: 0 };
+  const m = /^(\s*card\s*=\s*StyleCard\()(.*)\)\s*$/m.exec(program);
+  if (!m) return { program, attached: 0 };
+  const args: string[] = [];
+  let depth = 0;
+  let quote = false;
+  let cur = "";
+  for (const ch of m[2]) {
+    if (ch === '"' && !cur.endsWith("\\")) quote = !quote;
+    if (!quote) {
+      if (ch === "[" || ch === "(") depth++;
+      if (ch === "]" || ch === ")") depth--;
+      if (ch === "," && depth === 0) {
+        args.push(cur.trim());
+        cur = "";
+        continue;
+      }
+    }
+    cur += ch;
+  }
+  args.push(cur.trim());
+  const list = args[8];
+  if (list === undefined || !/^\[[^\]]*\]$/.test(list)) return { program, attached: 0 };
+  const inner = list.slice(1, -1).trim();
+  args[8] = `[${[inner, ...orphans].filter(Boolean).join(", ")}]`;
+  return { program: program.replace(m[0], `${m[1]}${args.join(", ")})`), attached: orphans.length };
+}

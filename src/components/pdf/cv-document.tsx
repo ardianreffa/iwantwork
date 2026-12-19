@@ -930,12 +930,17 @@ function QrBlock({ p, size = 52, align = "flex-start", onDark = false, color = I
   const qr = qrInfo(p);
   if (!qr) return null;
   return (
-    <View wrap={false} style={{ alignItems: align, ...style, ...(p.bare ? { opacity: 0 } : {}) }}>
-      <Text style={{ fontSize: 6.5, letterSpacing: 0.6, marginBottom: 3, color }}>{qr.label.toUpperCase()}</Text>
+    <View wrap={false} style={{ alignItems: align, ...style }}>
+      {/* bare (editor view): nothing is painted, but the label's line and the link box keep their size and place */}
+      <Text style={{ fontSize: 6.5, letterSpacing: 0.6, marginBottom: 3, color, ...(p.bare ? { opacity: 0 } : {}) }}>{p.bare ? " " : qr.label.toUpperCase()}</Text>
       <Link src={qr.href}>
-        <View style={onDark ? { backgroundColor: "#ffffff", padding: 4 } : {}}>
-          <QrCode url={qr.href} size={size} />
-        </View>
+        {p.bare ? (
+          <View style={{ width: size + (onDark ? 8 : 0), height: size + (onDark ? 8 : 0) }} />
+        ) : (
+          <View style={onDark ? { backgroundColor: "#ffffff", padding: 4 } : {}}>
+            <QrCode url={qr.href} size={size} />
+          </View>
+        )}
       </Link>
     </View>
   );

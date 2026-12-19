@@ -163,7 +163,7 @@ for (const layout of AI_LAYOUTS) {
   const props = applyAiStyle({ ...base, template: layout, profile: { ...bimaProfile, photo: "", links: { behance: "behance.net/bima-example" } } }, st3);
   const full = await inspect(props);
   const bare = await inspect({ ...props, bare: true });
-  const pos = (r: typeof full) => r.items.map((i) => `${i.str}@${i.transform[4].toFixed(1)},${i.transform[5].toFixed(1)}`).join("|");
+  const pos = (r: typeof full) => r.items.filter((i) => !/^behance$/i.test(i.str.trim())).map((i) => `${i.str}@${i.transform[4].toFixed(1)},${i.transform[5].toFixed(1)}`).join("|");
   const linkOf = async (buf: Buffer) => {
     const pg = await (await getDocument({ data: new Uint8Array(buf) }).promise).getPage(1);
     const a = (await pg.getAnnotations()).filter((x: { subtype: string; rect: number[] }) => x.subtype === "Link" && Math.abs(x.rect[2] - x.rect[0] - (x.rect[3] - x.rect[1])) < 1 && x.rect[2] - x.rect[0] > 40) as { rect: number[] }[];
@@ -173,8 +173,8 @@ for (const layout of AI_LAYOUTS) {
   check(pos(full) === pos(bare) && full.pages === bare.pages, `${layout}: bare view has every text at the same place as the real PDF (${full.items.length} items, ${full.pages} page(s))`);
   check(lf === lb, `${layout}: the QR's link box is the same in both (${lf})`);
   check(full.fills.has("#8a2236") && !bare.fills.has("#8a2236"), `${layout}: the free shapes are in the real PDF and not in the bare view`);
-  // the QR is in the bare PDF but invisible (opacity 0): still there for the geometry, never seen
-  check(bare.raw.includes("/ca 0") || bare.raw.includes("/CA 0"), `${layout}: the bare QR is invisible (opacity 0)`);
+  // the QR is not painted in the bare PDF (only its link box stays, for the geometry)
+  check(bare.raw.length < full.raw.length && !bare.items.some((i) => i.str.trim() === "BEHANCE"), `${layout}: the bare view paints no QR code and no QR label (${bare.raw.length} < ${full.raw.length} bytes)`);
 }
 
 // ---- round 3: "Change with AI"
@@ -217,6 +217,53 @@ for (const layout of AI_LAYOUTS) {
   check(capped.free.length === MAX_ALL_SHAPES && capped.fixes.some((x) => /more than 8/.test(x)), `the AI cannot go past ${MAX_ALL_SHAPES} shapes (kept ${capped.free.length})`);
   const strong = styleFromProgram(card2(['FreeShape("band", 0, 300, 595, 60, "#000000", 1)']), {}, { layout: "boldname" })!;
   check(strong.free[0].opacity < 0.3 && strong.fixes.some((x) => /text stays readable/.test(x)), `a strong black band over the text is made pale (${strong.free[0].opacity})`);
+}
+
+
+// ---- round 4: shapes stay inside the page; the opacity limit; only what was asked
+{
+  const { opacityCap } = await import("../src/lib/ai-style");
+  const { limitToCommand } = await import("../src/lib/design-ai-edit");
+  const W = PAGE_PT.a4.w;
+  const H = PAGE_PT.a4.h;
+  const out = styleFromProgram(card2(['FreeShape("band", 40, 0, 595, 24, "#1f5fbf", 1)', 'FreeShape("circle", 560, 800, 96, 96, "#1f5fbf", 0.2)', 'FreeShape("corner-block", -50, -30, 120, 28, "#1f5fbf", 1)', 'FreeShape("line", 500, 830, 200, 2, "#1f5fbf", 1)']), {}, { layout: "boldname" })!;
+  check(out.free.length === 4 && out.free.every((f) => f.x >= 0 && f.y >= 0 && f.x + f.w <= W + 0.01 && f.y + f.h <= H + 0.01), `every shape lies wholly inside the page: ${out.free.map((f) => `${f.kind} ${f.x},${f.y} ${f.w}x${f.h}`).join(" | ")}`);
+  check(out.free[0].x === 0 && out.free[0].w <= W, "a full-width band with x > 0 is pulled back to x = 0");
+  const pad = LAYOUT_PAD.boldname;
+  check(opacityCap({ x: 0, y: 0, w: W, h: pad.t - 16 }, "#1f5fbf", "boldname", "#1f5fbf", {}) === 1, "in the margin the limit is 100%");
+  const over = opacityCap({ x: 200, y: 300, w: 100, h: 100 }, "#2f6b3a", "boldname", "#1f5fbf", {});
+  check(over < 0.5 && over >= 0.05, `over the text the limit is ${Math.round(over * 100)}%`);
+  const g = styleFromProgram(card2(['FreeShape("circle", 200, 300, 100, 100, "#2f6b3a", 1)']), {}, { layout: "boldname" })!;
+  check(g.free[0].opacity === over, "the reader applies exactly that limit");
+
+  // only what was asked
+  const cur = { ...startStyle("boldname", "#1f5fbf", "display"), free: [{ kind: "band" as const, x: 0, y: 0, w: W, h: 24, color: "#1f5fbf", opacity: 1 }] };
+  const ai = { ...cur, text: { headings: { font: "serif" as const, color: "#8a2236" }, body: { font: "tinos" as const } }, accent: "#2f6b3a", places: { qr: { x: 500, y: 736 } }, free: [...cur.free, { kind: "circle" as const, x: 20, y: 20, w: 80, h: 80, color: "#2f6b3a", opacity: 0.2 }, ...[0, 1, 2].map((i) => ({ kind: "band" as const, x: 0, y: 700 + 24 * i, w: W, h: 16, color: "#1f5fbf", opacity: 1 }))] };
+  let r = limitToCommand(cur, ai, "move the QR to the bottom right, add a green circle at the top left, headings in Noto Serif");
+  check(r.applied.text.headings?.font === "serif" && !r.applied.text.headings?.color && !r.applied.text.body && r.applied.accent === cur.accent, "EN: heading font yes; heading colour, body font and accent NOT applied");
+  check(r.applied.free.length === 2 && r.applied.free[1].kind === "circle" && r.applied.places.qr?.x === 500, "EN: one circle and the QR; the three extra ribbons are not applied");
+  r = limitToCommand(cur, ai, "pindahkan QR ke kanan bawah, tambah lingkaran hijau di pojok kiri atas, judul pakai Noto Serif");
+  check(r.applied.text.headings?.font === "serif" && !r.applied.text.headings?.color && !r.applied.text.body && r.applied.free.length === 2, "ID: the same result");
+  r = limitToCommand(cur, ai, "ganti warna jadi hijau");
+  check(r.applied.accent === "#2f6b3a" && !r.applied.text.headings && r.applied.free.length === 1 && !r.applied.places.qr, "'ganti warna jadi hijau' → only the accent");
+  r = limitToCommand(cur, ai, "add 3 ribbons");
+  check(r.applied.free.length === 4 && r.applied.free.slice(1).every((f) => f.kind === "band") && !r.applied.free.some((f) => f.kind === "circle"), "'add 3 ribbons' → 3 ribbons, no circle");
+  r = limitToCommand(cur, ai, "make it prettier");
+  check(JSON.stringify(r.applied) === JSON.stringify(cur), "an unspecific command changes nothing");
+  r = limitToCommand(cur, ai, "name in Tinos, size 50");
+  check(!r.applied.text.name || (!r.applied.text.name.font && !r.applied.text.name.size), "a name command does not take what the AI did not write for the name");
+}
+
+
+{
+  const { attachOrphanShapes } = await import("../src/lib/design-ai-edit");
+  const real = ['root = Col([card])', 'card = StyleCard("", "#1f5fbf", layout, font, section, [], null, textStyles, [], places)', 'layout = Layout("swissclean")', 'font = FontPair("display")', 'section = SectionStyle("template")', 'textStyles = [h]', 'h = TextStyle("headings", "serif", null, null)', 'f1 = FreeShape("circle", 20, 20, 80, 80, "#2f6b3a", 0.6)', 'places = [q]', 'q = Place("qr", 496, 732)'].join("\n");
+  const fixed = attachOrphanShapes(real);
+  const st = styleFromProgram(fixed.program, {}, { layout: "swissclean" })!;
+  check(fixed.attached === 1 && st.free.length === 1 && st.free[0].kind === "circle" && st.places.qr?.x === 496, "a FreeShape the real model wrote but forgot to list is attached to the card");
+  check(styleFromProgram(real, {}, { layout: "swissclean" })!.free.length === 0, "(without the repair it is lost)");
+  const ok = programFromStyle({ ...startStyle("grid", "#1f5fbf", "display"), free: [{ kind: "line", x: 40, y: 20, w: 100, h: 2, color: "#1f5fbf", opacity: 1 }] });
+  check(attachOrphanShapes(ok).attached === 0 && attachOrphanShapes(ok).program === ok, "a normal program is left exactly as it is");
 }
 
 console.log(fails ? `${fails} FAILED` : "ALL PASS");

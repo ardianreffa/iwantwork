@@ -109,6 +109,7 @@ function Design() {
   const current = TEMPLATES.find((x) => x.id === template) ?? TEMPLATES[0];
   const styled = !!doc.aiStyle;
   const photoOn = showPhoto ?? format === "id";
+  const editMode = !isAts(doc.template) && onPage;
   const group = (ats: boolean) => (
     <div className="tpl-grid">
       {TEMPLATES.filter((x) => x.ats === ats).map((tpl) => (
@@ -135,8 +136,8 @@ function Design() {
 
   return (
     <main className="page" style={{ maxWidth: 1320 }}>
-      <div className="split-design">
-        <div className="stack gap-24">
+      <div className={`split-design ${editMode ? "edit-mode" : ""}`} data-testid="split-design">
+        <div className="stack gap-24 scroll-left" data-testid="left-column">
           <div>
             <Link href="/edit" className="back-link" data-testid="back-to-edit" style={{ marginBottom: 16 }}>
               ← {t("design.back")}

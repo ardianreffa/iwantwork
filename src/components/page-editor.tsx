@@ -15,7 +15,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 
-import { FREE_KINDS, type FreeKind, freePrims, type FreeShapeT, LAYOUT_PAD, MAX_ALL_SHAPES, PAGE_PT, QR_SIZE, qrBox, SNAP, styleFromProgram } from "@/lib/ai-style";
+import { FREE_KINDS, type FreeKind, freePrims, type FreeShapeT, LAYOUT_PAD, MAX_ALL_SHAPES, opacityCap, PAGE_PT, QR_SIZE, qrBox, SNAP, styleFromProgram } from "@/lib/ai-style";
 import { commit, type Editable, useDesignUi, useEditable } from "@/lib/design-edit";
 import { qrPath } from "@/lib/qr-path";
 import { useApp } from "@/lib/store";
@@ -156,8 +156,11 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null }: { 
     if (!d || d.what !== what || d.i !== i) return b;
     const dx = d.dx / k;
     const dy = d.dy / k;
-    if (d.mode === "move") return { ...b, x: d.orig.x + dx, y: d.orig.y + dy };
-    return { ...b, w: Math.max(8, d.orig.w + dx), h: Math.max(what === "shape" && free[i]?.kind === "line" ? 1 : 8, d.orig.h + dy) };
+    const { w: PW, h: PH } = PAGE_PT.a4;
+    const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
+    // always wholly inside the page (the reader keeps the same rule)
+    if (d.mode === "move") return { ...b, x: clamp(d.orig.x + dx, 0, PW - b.w), y: clamp(d.orig.y + dy, 0, PH - b.h) };
+    return { ...b, w: clamp(d.orig.w + dx, 8, PW - b.x), h: clamp(d.orig.h + dy, what === "shape" && free[i]?.kind === "line" ? 1 : 8, PH - b.y) };
   };
   const snap = (n: number) => Math.round(n / SNAP) * SNAP;
 
@@ -193,6 +196,7 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null }: { 
   }
 
   const sel = selected?.kind === "shape" ? free[selected.i] : null;
+  const capPct = sel ? Math.round(opacityCap(sel, sel.color, shown.layout, shown.accent, shown.text) * 100) : 100;
   const setShape = (patch: Partial<FreeShapeT>, wait = 0) => selected?.kind === "shape" && commit({ ...shown, free: free.map((x, j) => (j === selected.i ? { ...x, ...patch } : x)) }, wait);
   // geometry warnings: the QR over text (other than its own label)
   const qrOverText = !!qrNow && !!geo && geo.texts.some((t) => overlaps(qrNow, t) && !(t.x >= qrNow.x - 1 && t.x + t.w <= qrNow.x + qrNow.w + 1 && t.y >= qrNow.y - 2 && t.y + t.h <= qrNow.y + qrLabelH + 4));
@@ -234,9 +238,10 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null }: { 
       </div>
 
       {/* a fixed-height slot: selecting something must never shift the page under the pointer mid-drag */}
-      <div style={{ height: 56 }} data-testid="shape-panel-slot">
+      <div style={{ height: 76 }} data-testid="shape-panel-slot">
         {sel && selected?.kind === "shape" ? (
-          <div className="card-soft row gap-12 wrap" style={{ alignItems: "center", padding: "8px 12px", height: "100%", boxSizing: "border-box", overflow: "hidden" }} data-testid="shape-panel">
+          <div className="card-soft stack gap-4" style={{ padding: "8px 12px", height: "100%", boxSizing: "border-box", overflow: "hidden", justifyContent: "center" }} data-testid="shape-panel">
+           <div className="row gap-12 wrap" style={{ alignItems: "center" }}>
             <strong className="small">
               {KIND_NAMES[sel.kind][lang === "en" ? 0 : 1]} {selected.i + 1}
             </strong>
@@ -246,8 +251,24 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null }: { 
             </label>
             <label className="row gap-4 small" style={{ alignItems: "center" }}>
               {L("Opacity", "Transparansi")}
-              <input type="range" min={5} max={100} step={5} value={Math.round(sel.opacity * 100)} onChange={(e) => setShape({ opacity: Number(e.target.value) / 100 }, 300)} data-testid="shape-opacity" />
-              <span className="mono">{Math.round(sel.opacity * 100)}%</span>
+              <span style={{ position: "relative", display: "inline-flex", alignItems: "center" }}>
+                <input
+                  type="range"
+                  min={5}
+                  max={100}
+                  step={5}
+                  value={Math.min(Math.round(sel.opacity * 100), capPct)}
+                  onChange={(e) => setShape({ opacity: Math.min(Number(e.target.value), capPct) / 100 }, 300)}
+                  data-testid="shape-opacity"
+                  data-cap={capPct}
+                  style={{ width: 120 }}
+                />
+                {capPct < 100 && (
+                  // the part above the limit is greyed out and cannot be reached
+                  <span aria-hidden data-testid="opacity-blocked" style={{ position: "absolute", top: "50%", height: 8, marginTop: -4, left: `calc(8px + (100% - 16px) * ${(capPct - 5) / 95})`, right: 8, borderRadius: 4, background: "repeating-linear-gradient(45deg, #c9ccd2 0 3px, #e6e8ec 3px 6px)", pointerEvents: "none", opacity: 0.9 }} />
+                )}
+              </span>
+              <span className="mono">{Math.min(Math.round(sel.opacity * 100), capPct)}%</span>
             </label>
             <button
               type="button"
@@ -260,6 +281,14 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null }: { 
             >
               {L("Delete", "Hapus")}
             </button>
+           </div>
+            {capPct < 100 ? (
+              <span className="small" style={{ color: "#8a5a00" }} data-testid="opacity-cap-note">
+                {L(`Max ${capPct}% because it is behind text. Move it into the margin for a solid colour.`, `Maks ${capPct}% karena di belakang teks. Geser ke margin untuk warna pekat.`)}
+              </span>
+            ) : (
+              <span className="small muted">{L("In the margin: up to 100%.", "Di margin: sampai 100%.")}</span>
+            )}
           </div>
         ) : (
           <div className="small muted" style={{ padding: "8px 12px" }}>
