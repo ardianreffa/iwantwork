@@ -295,14 +295,14 @@ function Design() {
           )}
           {!isAts(doc.template) && onPage && <PageEditor blob={pdfBlob} busy={pdfBusy} busyLabel={t("design.previewUpdating")} qr={qrInfo(doc)} />}
           <PdfPreview doc={doc} loadingLabel={t("design.previewLoading")} onFit={setFit} onBlob={setPdfBlob} onBusy={setPdfBusy} updatingLabel={t("design.previewUpdating")} hidden={!isAts(doc.template) && onPage} bare={!isAts(doc.template) && onPage} />
+          {/* the next step sits in the page flow, under the preview (a fixed corner button hid behind system notifications) */}
+          <div className="row" style={{ justifyContent: "flex-end", margin: "16px 0 8px" }}>
+            <Link href="/jobs" className="btn btn-primary" data-testid="to-jobs">
+              {t("design.toJobs")}
+            </Link>
+          </div>
         </div>
       </div>
-      <Link href="/edit" className="btn btn-ghost floating-back" data-testid="back-to-edit-floating">
-        ← {t("design.back")}
-      </Link>
-      <Link href="/jobs" className="btn btn-primary floating-next" data-testid="to-jobs">
-        {t("design.toJobs")}
-      </Link>
     </main>
   );
 }
