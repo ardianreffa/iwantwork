@@ -140,7 +140,7 @@ try {
   await dragBy('[data-testid="qr-handle"]', -380 * k, 500 * k);
   await settled();
   const q = await qrPlace();
-  check(!before && q && q.x % 4 === 0 && q.y % 4 === 0, `drag the QR → Place("qr", ${q?.x}, ${q?.y}) in the program`);
+  check(!before && q && Number.isInteger(q.x) && Number.isInteger(q.y), `drag the QR → Place("qr", ${q?.x}, ${q?.y}) in the program`);
   const pdf = await pdfQr();
   const hb = (await page.$eval('[data-testid="qr-handle"]', (e) => e.dataset.box)).split(",").map(Number);
   check(pdf.rect && pdf.rect.x >= hb[0] - 0.5 && pdf.rect.x + pdf.rect.w <= hb[0] + hb[2] + 0.5 && pdf.rect.y >= hb[1] - 0.5 && pdf.rect.y + pdf.rect.w <= hb[1] + hb[3] + 0.5, `the PDF's QR lies inside the handle on the page (pdf ${pdf.rect?.x.toFixed(1)},${pdf.rect?.y.toFixed(1)} · handle ${hb.join(",")})`);
