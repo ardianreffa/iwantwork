@@ -140,10 +140,11 @@ export function useDraftData(raw: Obj): DraftData {
   const adds = useDraft((s) => s.adds);
   const lang0 = useApp((s) => s.cvLang ?? s.lang);
   const home = useApp((s) => s.profile.city);
+  const sources = useHonestySources();
   const base = homeCityOff(normalizeDraft(raw), home);
   // facts from the story the user added (see MissingFacts), in the order they were added
   // and everything in the CV language (titles, skill categories, languages, months: lib/cv-lang)
-  const data = localizeDraft(adds.reduce((d, a) => addFact(d, a.fact, a.to, lang0).data, shapeSummary(orgToExtras(fillSlots(base, fills).result, lang0), lang0)), lang0);
+  const data = localizeDraft(adds.reduce((d, a) => addFact(d, a.fact, a.to, lang0).data, shapeSummary(orgToExtras(fillSlots(base, fills).result, lang0), lang0, (s) => !hasFlags(s, sources))), lang0);
   const signature = JSON.stringify(data);
   const baseSignature = JSON.stringify(base);
   useEffect(() => {

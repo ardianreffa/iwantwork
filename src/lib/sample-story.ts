@@ -75,7 +75,7 @@ Bahasa Indonesia adalah bahasa ibu saya, dan bahasa Inggris saya aktif (TOEFL IT
     flag: "🇵🇭",
     name: "Miguel Santos",
     role: "Software Engineer · Manila",
-    level: ["Mid-level · 4 years", "Menengah · 4 tahun"],
+    level: ["Mid-level · 5 years", "Menengah · 5 tahun"],
     story: `Hi, I'm Miguel Santos, a software engineer based in Manila, Philippines. Email miguel.santos@example.com, phone +63 917 000 0003, GitHub github.com/miguel-example.
 
 Since March 2022 I have been a Backend Engineer at Lakbay Tech (Mar 2022 – present). I built REST APIs in Node.js and TypeScript that serve 2 million requests per day, and cut the average API response time by 40% with Redis caching. I moved 15 services to AWS (ECS, Lambda, RDS), which lowered hosting costs by 25%.
@@ -95,7 +95,7 @@ Filipino is my native language and my English is fluent.`,
     flag: "🇲🇾",
     name: "Aisyah Rahman",
     role: "UX/UI Designer · Kuala Lumpur",
-    level: ["Senior · 5 years", "Senior · 5 tahun"],
+    level: ["Senior · 6 years", "Senior · 6 tahun"],
     story: `My name is Aisyah Rahman, a UX/UI designer living in Kuala Lumpur, Malaysia. Email aisyah.rahman@example.com, phone +60 12-000 0004, Behance behance.net/aisyah-example, Dribbble dribbble.com/aisyah-example.
 
 Since June 2022 I have been a Senior Product Designer at Kedai Pay (Jun 2022 – present). I redesigned the checkout flow and raised completed payments by 18%, ran 30 user interviews, and built a design system with 120 components used by four product teams.

@@ -32,7 +32,8 @@ export function numberWordValue(word: string): number | null {
 }
 
 const NUMW = [...EN_UNITS, "(?:dua|tiga|empat|lima|enam|tujuh|delapan|sembilan) belas", "dua puluh", ...ID_UNITS].sort((a, b) => b.length - a.length).join("|");
-const NUM = `(?:\\d{1,2}|${NUMW})`;
+// "N years" is what an AI writes when told the app fills the number in
+const NUM = `(?:\\d{1,2}|[NX]|${NUMW})`;
 const QUAL = "(?:more than|over|almost|nearly|about|around|approximately|roughly|close to|at least|lebih dari|lebih|hampir|sekitar|kurang lebih|sekurangnya|minimal)";
 const GAP = "(?:\\s+[\\p{L}-]+)";
 
@@ -55,8 +56,9 @@ export function fixExperienceYears(sentence: string, years: number): string {
   return s;
 }
 
-const PROFILE_EN = /\b(years?|yrs?|experience[d]?|professional|specializ\w*|specialis\w*|skilled|passionate|proficient|expertise|graduate|background|focused|seasoned|driven|oriented)\b/i;
-const PROFILE_ID = /\b(tahun|pengalaman|berpengalaman|lulusan|profesional|ahli|mahir|berfokus|memiliki|menguasai|spesialis|fresh graduate)\b/i;
+// who the user is: years of work, experience, or (for a new graduate) the degree
+const PROFILE_EN = /\b(years?|yrs?|experience[d]?|graduate|graduated|background)\b/i;
+const PROFILE_ID = /\b(tahun|pengalaman|berpengalaman|lulusan|fresh graduate)\b/i;
 export const isProfileSentence = (s: string) => PROFILE_EN.test(s) || PROFILE_ID.test(s);
 
 const stripPoint = (s: string) => s.replace(/^\s*(?:[-*•·–—]|\d+[.)])\s+/, "").trim();
@@ -76,7 +78,7 @@ function profileSentence(d: DraftData, years: number, lang: CvLang): string {
  * The summary as one paragraph of 2-3 sentences: points joined, years counted by code, a profile
  * sentence first when the AI sent only achievements. Achievements stay in their jobs.
  */
-export function shapeSummary(d: DraftData, lang: CvLang): DraftData {
+export function shapeSummary(d: DraftData, lang: CvLang, clean?: (sentence: string) => boolean): DraftData {
   if (!d.summary.length) return d;
   const years = experienceYears(d).years;
   const sentences = d.summary
@@ -88,6 +90,12 @@ export function shapeSummary(d: DraftData, lang: CvLang): DraftData {
     .map((s) => fixExperienceYears(s, years));
   if (!sentences.length) return d;
   const first = profileSentence(d, years, lang);
-  if (first && !sentences.some(isProfileSentence)) sentences.unshift(first);
+  // a profile sentence the honesty check flags is not in the CV until the user confirms it, so it
+  // does not count as the profile: the code-made one goes first (and replaces a flagged twin)
+  const usable = (s: string) => isProfileSentence(s) && (!clean || clean(s));
+  if (first && !sentences.some(usable)) {
+    const rest = sentences.filter((s) => !(isProfileSentence(s) && /\b(\d+|years?|tahun)\b/i.test(s) && s.includes(String(years))));
+    return { ...d, summary: [first, ...rest].slice(0, 3) };
+  }
   return { ...d, summary: sentences.slice(0, 3) };
 }

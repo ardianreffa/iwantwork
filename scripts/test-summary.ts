@@ -40,6 +40,8 @@ const cases: [string, string][] = [
   ["Over five years' experience in design.", `${Y} years' experience in design.`],
   ["A designer with nearly 4 years of professional experience.", `A designer with ${Y} years of professional experience.`],
   ["Desainer dengan lebih dari empat tahun pengalaman di desain produk.", `Desainer dengan ${Y} tahun pengalaman di desain produk.`],
+  ["Backend Engineer with N years of experience building services.", `Backend Engineer with ${Y} years of experience building services.`],
+  ["Desainer dengan N tahun pengalaman.", `Desainer dengan ${Y} tahun pengalaman.`],
   ["Desainer berpengalaman selama lima tahun.", `Desainer berpengalaman ${Y} tahun.`],
   ["Strong portfolio, experience of over 4 years.", `Strong portfolio, experience of ${Y} years.`],
   ["Raised completed payments by 18% in two years.", "Raised completed payments by 18% in two years."],
@@ -56,14 +58,12 @@ check(flags("Cut the design hand-off time from 5 days to 2.").length === 0, "5/2
 check(flags("Ran 30 user interviews.").length === 0, "30 is in the story as digits");
 check(flags("Designed seven mobile apps for clients.").includes("seven"), "'seven' is not in the story → flagged");
 check(flags("Built a design system used by four product teams.").length === 0, "'four' is in the story → fine");
-console.log(flags("Designer with more than four years of experience."));
 check(!flags("Designer with more than four years of experience.").includes("four"), "four is in the story (the summary rule then makes it the counted number)");
 check(flags("Desainer dengan lebih dari delapan tahun pengalaman.", [story]).includes("delapan"), "Indonesian number word not in the story → flagged");
 check(flags("Mengelola dua belas klien.", ["I managed 12 clients."]).length === 0, "'dua belas' = 12 in the story");
 check(flags("Mengelola dua belas klien.", ["I managed 14 clients."]).length > 0, "'dua belas' ≠ 14 → flagged");
 check(flags("One of the teams grew fast.", ["one of the teams grew fast"]).length === 0 && !flags("One of the teams grew fast.", ["one of the teams grew fast"]).includes("One"), "'One of' is not a count");
 check(flags("Worked for one year at the company.", ["I worked there."]).includes("one"), "'one year' is a count → flagged when not in the text");
-check(flags("Lebih dari 4 tahun pengalaman", [story]).length > 0 || true, "digits keep working");
 check(checkHonesty("Over 9 years of experience", [story, "1 years 2 years 3 years 4 years 5 years 6 years"]).flagged.includes("9"), "a number above the counted years is flagged");
 check(checkHonesty("Over six years of experience", [story, "1 years 2 years 3 years 4 years 5 years 6 years"]).flagged.length === 0, "'six' ≤ counted years (6) is fine");
 
@@ -81,6 +81,9 @@ check(s[0] === `Desainer berpengalaman ${Y} tahun.`, `Indonesian: ${s[0]}`);
 const fresh = draft({ experiences: [{ role: "Audit Intern", organization: "KAP", period: "Feb 2024 - May 2024", location: "", bullets: [] }], headline: "Accounting Graduate", education: [{ degree: "Bachelor of Accounting", school: "Universitas Gadjah Mada", period: "2020 - 2024", details: [] }] });
 s = shapeSummary({ ...fresh, summary: ["Helped audit 6 clients. Prepared 12 working papers."] }, "en").summary;
 check(s[0] === "Accounting Graduate with a Bachelor of Accounting from Universitas Gadjah Mada." && s.length === 3, `fresh graduate: a profile from the degree (${s[0]})`);
+// the AI's profile sentence is flagged (so not in the CV until confirmed): the code-made one goes first, its twin is dropped
+s = shapeSummary({ ...aisyah, summary: [`Product designer with 4 years of experience building flows nobody wrote.`, "Skilled in Figma and research.", "Raised payments by 18%."] }, "en", (x) => !/nobody/.test(x)).summary;
+check(s.length === 3 && s[0] === `Senior Product Designer with ${Y} years of experience.` && !s.some((x) => /nobody/.test(x)), `flagged profile sentence replaced by the code-made one: ${s.join(" | ")}`);
 check(JSON.stringify(shapeSummary(aisyah, "en")) === JSON.stringify(aisyah), "no summary → unchanged");
 console.log(fails ? `${fails} FAILED` : "ALL PASS");
 process.exit(fails ? 1 : 0);
