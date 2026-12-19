@@ -182,6 +182,31 @@ type Recognition = {
 };
 
 /** Dictation with the Web Speech API. Final text is handed to onFinal; interim text is shown live. */
+/**
+ * Can this browser really dictate? Speech recognition needs Google's speech service, so only Chrome and
+ * Microsoft Edge work. Brave has the API but blocks the service ("network" error), Firefox has no API,
+ * Safari's is unreliable. `why` says which case it is, for an honest message.
+ */
+export function dictationSupport(): { ok: boolean; why: "api" | "brave" | "browser" | null } {
+  if (typeof window === "undefined") return { ok: false, why: null };
+  const w = window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown };
+  if (!(w.SpeechRecognition || w.webkitSpeechRecognition)) return { ok: false, why: "api" };
+  if ((navigator as unknown as { brave?: unknown }).brave) return { ok: false, why: "brave" };
+  const ua = navigator.userAgent;
+  // Chrome and Edge both say "Chrome/"; Opera, Samsung Internet and the like are not promised
+  if (!/Chrome\//.test(ua) || /OPR\/|SamsungBrowser|Vivaldi|YaBrowser/.test(ua)) return { ok: false, why: "browser" };
+  return { ok: true, why: null };
+}
+
+/** What a dictation error means for a person (never the raw code). */
+export function dictationErrorText(code: string, L: (en: string, id: string) => string) {
+  if (code === "network") return L("Voice dictation could not reach the speech service (this browser may block it). Use Google Chrome or Microsoft Edge, or type your answer.", "Dikte suara tidak bisa tersambung ke layanan suara (browser ini mungkin memblokirnya). Pakai Google Chrome atau Microsoft Edge, atau ketik jawabanmu.");
+  if (code === "not-allowed" || code === "service-not-allowed") return L("The microphone is blocked. Allow it in your browser (the lock icon in the address bar), or type your answer. Dictation works best in Chrome or Edge.", "Mikrofon diblokir. Izinkan di browsermu (ikon gembok di address bar), atau ketik jawabanmu. Dikte paling andal di Chrome atau Edge.");
+  if (code === "audio-capture") return L("No microphone was found. Connect one, or type your answer.", "Mikrofon tidak ditemukan. Sambungkan satu, atau ketik jawabanmu.");
+  if (code === "no-speech") return L("No speech was heard. Try again, or type your answer.", "Tidak ada suara terdengar. Coba lagi, atau ketik jawabanmu.");
+  return L("Dictation stopped. You can try again in Chrome or Edge, or type your answer.", "Dikte berhenti. Kamu bisa coba lagi di Chrome atau Edge, atau mengetik jawabanmu.");
+}
+
 export function useDictation(lang: "en" | "id", onFinal: (text: string) => void) {
   const [supported, setSupported] = useState(false);
   const [listening, setListening] = useState(false);
@@ -194,8 +219,9 @@ export function useDictation(lang: "en" | "id", onFinal: (text: string) => void)
   });
   useEffect(() => {
     const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
+    void w;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- feature check after mount
-    setSupported(!!(w.SpeechRecognition || w.webkitSpeechRecognition));
+    setSupported(dictationSupport().ok);
     // leaving the page: the microphone goes off at once
     return () => abortRecognizer(rec.current);
   }, []);

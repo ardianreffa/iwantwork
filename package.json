@@ -21,6 +21,8 @@
     "test:organisation": "esbuild scripts/test-organisation.ts --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-build/torg.mjs --log-level=error && node .test-build/torg.mjs",
     "test:qr-ui": "node scripts/test-qr-ui.mjs .test-build",
     "test:interview-weakest": "esbuild scripts/test-interview-weakest.ts --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-build/tiw.mjs --log-level=error && node .test-build/tiw.mjs",
+    "test:browser-support": "esbuild scripts/test-browser-support.ts --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-build/tbs.mjs --log-level=error && node .test-build/tbs.mjs",
+    "test:interview-browser": "node scripts/test-interview-browser.mjs",
     "test:interview-voice": "node scripts/test-interview-voice.mjs",
     "test:interview-report": "node scripts/test-interview-report.mjs",
     "test:editor": "esbuild scripts/test-editor.tsx --bundle --platform=node --format=esm --jsx=automatic --packages=external --alias:@=./src --outfile=.test-build/test-editor.mjs --log-level=error && node .test-build/test-editor.mjs",

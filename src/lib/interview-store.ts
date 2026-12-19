@@ -199,9 +199,12 @@ export function weakestAnswer(turns: Turn[], summary = ""): AnswerScore | null {
 /** What the interviewer says before the first question (fixed text, so its audio can be made early). */
 export function greetingOf(id: InterviewerId, lang: "en" | "id", minutes: number): string {
   const p = INTERVIEWERS[id];
+  // only the first letter is lowered; a leading acronym ("HR recruiter") is kept
+  const low = (r: string) => (/^[A-Z]{2}/.test(r) ? r : r.charAt(0).toLowerCase() + r.slice(1));
+  const en = low(p.role.en);
   return lang === "en"
-    ? `Hi, I'm ${p.name}, a ${p.role.en.toLowerCase()}. This is a ${minutes}-minute practice interview.`
-    : `Halo, saya ${p.name}, ${p.role.id.toLowerCase()}. Ini latihan wawancara ${minutes} menit.`;
+    ? `Hi, I'm ${p.name}, ${/^(HR|hr|[aeiou])/i.test(p.role.en) ? "an" : "a"} ${en}. This is a ${minutes}-minute practice interview.`
+    : `Halo, saya ${p.name}, ${low(p.role.id)}. Ini latihan wawancara ${minutes} menit.`;
 }
 
 /** Answers that count for the scores: answered, not a "practise again" repeat. */

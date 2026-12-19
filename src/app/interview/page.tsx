@@ -19,7 +19,7 @@ import { useAiScreen } from "@/lib/use-ai-screen";
 import { DictationContext } from "@/components/genui/dictation-review";
 import { applyFixes } from "@/lib/dictation";
 import { closeMedia, openMedia, stopAllMedia, stopMediaOnPageExit } from "@/lib/media";
-import { prefetchSpeech, say, type SpeakOpts, stopSpeaking, useDictation } from "@/lib/voice";
+import { dictationErrorText, dictationSupport, prefetchSpeech, say, type SpeakOpts, stopSpeaking, useDictation } from "@/lib/voice";
 
 export default function InterviewPage() {
   return (
@@ -88,6 +88,14 @@ function Setup({ jobParam, onStart, onOpen }: { jobParam: string | null; onStart
   // The interviewers depend on the session language (EN: Mike / Eryn, ID: Agus / Arunika).
   const [gender, setGender] = useState<Gender>("female");
   const [input, setInput] = useState<"voice" | "type">("type");
+  // dictation only where it really works (Chrome, Edge); checked after mount, Type is chosen otherwise
+  const [dictOk, setDictOk] = useState(true);
+  useEffect(() => {
+    const ok = dictationSupport().ok;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- browser check after mount
+    setDictOk(ok);
+    if (!ok) setInput("type");
+  }, []);
   const [readAloud, setReadAloud] = useState(true);
   const [eleven, setEleven] = useState<{ available: boolean; perSession: number }>({ available: false, perSession: 0 });
   const [useEleven, setUseEleven] = useState(false);
@@ -256,10 +264,18 @@ function Setup({ jobParam, onStart, onOpen }: { jobParam: string | null; onStart
               <button type="button" className={seg(input === "type")} onClick={() => setInput("type")} data-testid="iv-type">
                 {L("Type", "Ketik")}
               </button>
-              <button type="button" className={seg(input === "voice")} onClick={() => setInput("voice")} data-testid="iv-voice">
+              <button type="button" className={seg(input === "voice")} onClick={() => setInput("voice")} disabled={!dictOk} title={dictOk ? undefined : L("Voice dictation needs Google Chrome or Microsoft Edge.", "Dikte suara butuh Google Chrome atau Microsoft Edge.")} data-testid="iv-voice">
                 {L("Speak (dictation)", "Bicara (dikte)")}
               </button>
+              <span className="small muted" style={{ alignSelf: "center" }} data-testid="iv-voice-browser">
+                {L("Needs Google Chrome or Microsoft Edge.", "Butuh Google Chrome atau Microsoft Edge.")}
+              </span>
             </div>
+            {!dictOk && (
+              <p className="notice small" data-testid="iv-voice-unsupported">
+                {L("Voice dictation needs Google Chrome or Microsoft Edge. In this browser, use Type.", "Dikte suara butuh Google Chrome atau Microsoft Edge. Di browser ini, pakai Ketik.")}
+              </p>
+            )}
             {input === "voice" && (
               <p className="notice small">
                 {L(
@@ -275,10 +291,7 @@ function Setup({ jobParam, onStart, onOpen }: { jobParam: string | null; onStart
             {eleven.available && readAloud && (
               <label className="row gap-8 small">
                 <input type="checkbox" checked={useEleven} onChange={(e) => setUseEleven(e.target.checked)} />
-                {L(
-                  `Realistic voice (ElevenLabs, recommended; uses your ElevenLabs credits, at most ${eleven.perSession} characters per session, about ${minutes === 5 ? "1,500–1,900" : "3,000–3,600"} expected; untick for the free browser voice)`,
-                  `Suara realistis (ElevenLabs, disarankan; memakai kredit ElevenLabs-mu, paling banyak ${eleven.perSession} karakter per sesi, perkiraan sekitar ${minutes === 5 ? "1.500–1.900" : "3.000–3.600"}; hilangkan centang untuk suara bawaan browser yang gratis)`,
-                )}
+                {L("Realistic voice (ElevenLabs), recommended. Untick for the browser's built-in voice.", "Suara realistis (ElevenLabs), disarankan. Hilangkan centang untuk suara bawaan browser.")}
               </label>
             )}
           </section>
@@ -896,7 +909,7 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
                   <span className="muted">{L("Audio goes to Google for speech-to-text. Correct the text below before sending.", "Suara dikirim ke Google untuk diubah jadi teks. Koreksi teks di bawah sebelum dikirim.")}</span>
                 </div>
               )}
-              {dictation.error && <p className="small notice-danger">{L("Dictation stopped", "Dikte berhenti")}: {dictation.error}. {L("You can type instead.", "Kamu bisa mengetik.")}</p>}
+              {dictation.error && <p className="small notice-danger" data-testid="iv-dictation-error">{dictationErrorText(dictation.error, L)}</p>}
               <textarea
                 className="input"
                 rows={5}
