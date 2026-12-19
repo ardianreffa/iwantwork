@@ -221,6 +221,9 @@ function SiteFooter({ compact }: { compact: boolean }) {
           <Logo />
         </div>
         <p className="footer-tagline">{t("footer.tagline")}</p>
+        <p className="browser-note" data-testid="browser-note">
+          {t("footer.browser")}
+        </p>
         <div className="row gap-24 wrap" style={{ justifyContent: "space-between", marginTop: 48 }}>
           {links}
           <span className="footer-note">

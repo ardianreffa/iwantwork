@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { AppShell, Toast } from "@/components/app-shell";
 import { BackupPanel } from "@/components/backup-panel";
@@ -52,7 +52,14 @@ function Landing() {
 
   function goToStory() {
     window.scrollTo({ top: 0, behavior: "smooth" });
-    setTimeout(() => document.getElementById("hero-story")?.focus(), 400);
+    // focus once the smooth scroll has arrived (the cursor is then ready to type), not before
+    const t0 = Date.now();
+    const timer = setInterval(() => {
+      if (window.scrollY < 4 || Date.now() - t0 > 2500) {
+        clearInterval(timer);
+        document.getElementById("hero-story")?.focus({ preventScroll: true });
+      }
+    }, 60);
   }
 
   function wipe() {
@@ -65,6 +72,7 @@ function Landing() {
 
   return (
     <main className="landing">
+      <BackToTop />
       <section className="hero hero-story">
         <Glow follow />
         <div className="mono-label">{t("landing.kicker")}</div>
@@ -97,7 +105,7 @@ function Landing() {
       <StepScreen n={3} title={t("landing.f3a")} sub={t("landing.f3b")} text={t("landing.f3c")}>
         <MiniJob />
       </StepScreen>
-      <StepScreen n={4} title={t("landing.f4a")} sub={t("landing.f4b")} text={t("landing.f4c")} soon={t("landing.soon")} flip>
+      <StepScreen n={4} title={t("landing.f4a")} sub={t("landing.f4b")} text={t("landing.f4c")} flip>
         <MiniInterview />
       </StepScreen>
 
@@ -391,12 +399,30 @@ function StoryBox({ agreed, setAgreed }: { agreed: boolean; setAgreed: (v: boole
 }
 
 /** One full-screen step: big mono number, title, text and a mini view of the app. */
+/** A round "back to top" button, bottom right, after the hero has scrolled away. */
+function BackToTop() {
+  const t = useT();
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const on = () => setShow(window.scrollY > Math.max(480, window.innerHeight * 0.8));
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, []);
+  return (
+    <button type="button" className={`back-top ${show ? "on" : ""}`} onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} aria-label={t("back.top")} title={t("back.top")} tabIndex={show ? 0 : -1} aria-hidden={!show} data-testid="back-to-top">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M12 19V5M5 12l7-7 7 7" />
+      </svg>
+    </button>
+  );
+}
+
 function StepScreen(props: {
   n: number;
   title: string;
   sub: string;
   text: string;
-  soon?: string;
   flip?: boolean;
   tone?: "white" | "blue";
   children: React.ReactNode;
@@ -412,7 +438,6 @@ function StepScreen(props: {
               <span>{props.sub}</span>
             </h3>
             <p className="step-text">{props.text}</p>
-            {props.soon && <span className="mono-label soon">{props.soon}</span>}
           </Reveal>
         </div>
         <div className="step-visual">
