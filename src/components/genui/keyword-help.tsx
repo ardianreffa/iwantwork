@@ -14,7 +14,7 @@ export const KeywordSuggestion = defineComponent({
   name: "KeywordSuggestion",
   description:
     "One suggested CV addition that uses a job keyword, based ONLY on facts in the user's CV. " +
-    "kind: 'bullet' (evidence is a job: add to the experience number experienceIndex, 0-based), 'activity' (evidence is an organisation, committee, event, volunteering or project: add to the Activities section), 'summary' (add to the summary) or 'skill' (add the keyword to the skills list; text = the keyword). " +
+    "kind: 'bullet' (evidence is a job: add to the experience number experienceIndex, 0-based), 'activity' (evidence is an organisation, committee, event, volunteering or project: add to the Organisational Experience section), 'summary' (add to the summary) or 'skill' (add the keyword to the skills list; text = the keyword). " +
     "text: the full sentence (or the keyword for 'skill'). evidence: the few words of the CV it rests on.",
   props: z.object({
     keyword: z.string(),

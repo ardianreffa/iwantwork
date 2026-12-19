@@ -34,8 +34,8 @@ const runs = only.length ? ALL.filter((r) => only.includes(`${r[0]}:${r[2] ?? "o
 
 // words that must not appear in a CV of the other language (titles, categories, languages, months)
 const FOREIGN = {
-  en: /\b(RINGKASAN|PENGALAMAN|PENDIDIKAN|KEAHLIAN|SERTIFIKASI|BAHASA|KEGIATAN|ORGANISASI|KONTAK|Bahasa (Indonesia|Inggris|Filipina|Melayu|Mandarin)|bahasa ibu|aktif\b|sekarang|Iklan digital|Analitik|Alat kerja|Pemasaran|Lainnya|Des \d{4}|Agu \d{4}|Okt \d{4}|Mei \d{4})/,
-  id: /\b(SUMMARY|EXPERIENCE|EDUCATION|SKILLS|CERTIFICATIONS|LANGUAGES|ACTIVITIES|CONTACT|Indonesian|English \(|Filipino \(|native|fluent|present\b|Digital advertising|(?<!Google )Analytics|Tools\b|Dec \d{4}|Aug \d{4}|Oct \d{4}|May \d{4})/,
+  en: /\b(RINGKASAN|PENGALAMAN|PENDIDIKAN|KEAHLIAN|SERTIFIKASI|BAHASA|KEGIATAN|ORGANISASI|PENGALAMAN ORGANISASI|KONTAK|Bahasa (Indonesia|Inggris|Filipina|Melayu|Mandarin)|bahasa ibu|aktif\b|sekarang|Iklan digital|Analitik|Alat kerja|Pemasaran|Lainnya|Des \d{4}|Agu \d{4}|Okt \d{4}|Mei \d{4})/,
+  id: /\b(SUMMARY|EXPERIENCE|EDUCATION|SKILLS|CERTIFICATIONS|LANGUAGES|ACTIVITIES|ORGANISATIONAL|CONTACT|Indonesian|English \(|Filipino \(|native|fluent|present\b|Digital advertising|(?<!Google )Analytics|Tools\b|Dec \d{4}|Aug \d{4}|Oct \d{4}|May \d{4})/,
 };
 // the CV language of a sentence: the AI writes the content, so a whole sentence in the other
 // language is a mixed CV (a few common words of each)
@@ -71,6 +71,22 @@ async function pdfText() {
   }
   return { lines, text: lines.join("\n"), pages: pdf.numPages };
 }
+
+// link annotations of page 1 of the PDF on /result: [clickable addresses, square QR links]
+async function pdfLinks() {
+  const b64 = await page.evaluate(async () => {
+    const src = document.querySelector('[data-testid="pdf-preview"]').src.split("#")[0];
+    const buf = new Uint8Array(await (await fetch(src)).arrayBuffer());
+    let s = "";
+    for (const c of buf) s += String.fromCharCode(c);
+    return btoa(s);
+  });
+  const pdf = await getDocument({ data: new Uint8Array(Buffer.from(b64, "base64")) }).promise;
+  const ann = (await (await pdf.getPage(1)).getAnnotations()).filter((a) => a.subtype === "Link" && a.url);
+  return { urls: ann.map((a) => a.url), qr: ann.filter((a) => Math.abs(a.rect[2] - a.rect[0] - (a.rect[3] - a.rect[1])) < 1 && a.rect[2] - a.rect[0] > 40).map((a) => a.url) };
+}
+const NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, satu: 1, dua: 2, tiga: 3, empat: 4, lima: 5, enam: 6, tujuh: 7, delapan: 8, sembilan: 9, sepuluh: 10 };
+const digitsOf = (t) => [...t.matchAll(/\d[\d.,]*/g)].map((m) => m[0].replace(/\D/g, "")).filter(Boolean);
 
 // REAL=1 (a real AI): only the CV itself and the fact translation are asked; the side screens
 // of /result (missing-info form, CV check) are answered "rate limited" so they use no call
@@ -175,6 +191,33 @@ try {
     const summary = state.cv.summary ?? "";
     const sents = summary.split(/(?<=[.!?])\s+/).filter(Boolean);
     check(sents.length >= 2 && sents.length <= 3, `${tag} summary is a 2-3 sentence profile (${sents.length}): ${summary.slice(0, 120)}`);
+    // the summary is one paragraph (no points), starts with a profile sentence, and its years are the counted ones
+    const counted = await page.$eval('[data-testid="stat-years"]', (e) => Number(e.dataset.value));
+    const yearsClaims = [...summary.matchAll(/(\d+|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh)\b)\+?\s+(?:years?|tahun)/gi)].map((m) => Number(m[1]) || NUMW[m[1].toLowerCase()]);
+    check(!/\n|^\s*[-•*]/m.test(summary) && /(years|tahun|experience|pengalaman|graduate|lulusan)/i.test(sents[0] ?? "") && yearsClaims.every((y) => y === counted), `${tag} summary: one paragraph, profile first, years = counted ${counted}${yearsClaims.length ? ` (says ${yearsClaims})` : ""}`);
+    // no invented number: every number of the CV is in the story (digits or as a word) or is a counted year
+    const storyNums = new Set([...digitsOf(ex.story), ...[...ex.story.toLowerCase().matchAll(/\b[a-z]+\b/g)].map((m) => NUMW[m[0]]).filter(Boolean).map(String)]);
+    const cvNums = digitsOf(JSON.stringify({ ...state.cv, id: 0, experiences: state.cv.experiences.map((e) => ({ ...e, id: "" })), education: state.cv.education.map((e) => ({ ...e, id: "" })), extras: state.cv.extras.map((x) => ({ ...x, id: "" })) }).replace(/"(id|order)":(\[[^\]]*\]|"[^"]*"|\d+)/g, ""));
+    const invented = [...new Set(cvNums)].filter((n) => !storyNums.has(n) && !(Number(n) >= 1 && Number(n) <= counted) && !(n.length === 4 && /^(19|20)/.test(n) && ex.story.includes(n)));
+    check(!invented.length, `${tag} no number outside the story${invented.length ? ": " + invented : ""}`);
+    // links of the story are in the PDF text and clickable (creative templates also carry a QR to the portfolio)
+    const pl = await pdfLinks();
+    const flatText = pdf.text.replace(/\s+/g, "");
+    const want = card.links.map((x) => x.trim());
+    check(want.every((u) => flatText.includes(u.replace(/\s+/g, ""))), `${tag} every link of the story is in the PDF: ${want.join(", ")}`);
+    const creative = !["classic", "modern", "professional", "compact"].includes(card.template);
+    const qrPick = want.find((u) => /^(?!.*linkedin)/i.test(u) && !/linkedin/i.test(u));
+    check(creative ? (qrPick ? pl.qr.length === 1 : pl.qr.length === 0) : pl.qr.length === 0, `${tag} template ${card.template}: QR ${pl.qr.length} (${creative ? (qrPick ? "wanted 1" : "no portfolio link, wanted 0") : "ATS, wanted 0"})`);
+    if (exId === "aisyah") check(creative, `${tag} a designer with Behance/Dribbble gets a creative template (${card.template})`);
+    const why = await page.$eval('[data-testid="cv-result-template"]', (e) => e.textContent).catch(() => "");
+    if (exId === "aisyah") check(/ATS/.test(why), `${tag} the reason names the ATS alternative: ${why.slice(0, 120)}`);
+    // languages the story names are all in the CV (Aisyah: Malay)
+    if (exId === "aisyah") check(/Malay|Melayu/.test(pdf.text) && /Mandarin/.test(pdf.text) && /Malay|Melayu/.test(JSON.stringify(state.cv.extras)), `${tag} Malay (native language) is in the CV languages`);
+    // Sari: the student association is Organisational Experience, not a job, and not a job keyword
+    if (exId === "sari") {
+      const title = cvLang === "en" ? /Organisational Experience/i : /Pengalaman Organisasi/i;
+      check(!state.cv.experiences.some((e) => /Bendahara|Treasurer/i.test(e.role)) && title.test(pdf.text) && state.cv.extras.some((x) => /Bendahara|Treasurer/i.test(x.items.join(" "))), `${tag} treasurer role is under "${title.source}", not Work Experience`);
+    }
     check(pdf.text.replace(/\s+/g, " ").includes(state.cv.experiences[0].bullets[0].slice(0, 30)) || state.cv.experiences[0].bullets.length === 0, `${tag} PDF = the saved CV (first bullet)`);
     fs.writeFileSync(`${out}/examples-${exId}-${cvLang}.txt`, pdf.text);
     fs.writeFileSync(`${out}/examples-${exId}-${cvLang}.program.txt`, state.quickProgram ?? "");
@@ -185,6 +228,12 @@ try {
     const editVals = await page.evaluate(() => document.querySelector("main").innerText + "\n" + [...document.querySelectorAll("main input, main textarea")].map((e) => e.value).join("\n"));
     const flat = (x) => x.replace(/\s+/g, " ");
     check(flat(editVals).includes(flat(sents[0] ?? "").slice(0, 30)) && flat(editVals).includes(flat(state.cv.experiences[0].bullets[0] ?? "").slice(0, 30)), `${tag} Edit opens the same CV (summary, first bullet)`);
+    if (exId === "sari") {
+      await page.goto(BASE + "/jobs", { waitUntil: "networkidle0" });
+      await sleep(400);
+      const jobsText = await page.evaluate(() => document.querySelector("main").innerText);
+      check(!/Bendahara|Treasurer/i.test(jobsText) && /Audit/i.test(jobsText), `${tag} /jobs keywords: the audit job yes, the organisation role no`);
+    }
     page.off("request", onReq);
   }
 } catch (e) {

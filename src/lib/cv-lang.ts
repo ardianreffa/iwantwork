@@ -36,8 +36,7 @@ export function detectLang(text: string): CvLang | null {
 const TITLES: string[][] = [
   ["Certifications", "Sertifikasi", "certification", "certificates", "certificate", "sertifikat", "licenses & certifications"],
   ["Languages", "Bahasa", "language", "kemampuan bahasa", "language skills"],
-  ["Activities", "Kegiatan", "activity", "aktivitas", "kegiatan organisasi"],
-  ["Organizations", "Organisasi", "organisations", "organization", "organisation", "pengalaman organisasi", "organizational experience"],
+  ["Organisational Experience", "Pengalaman Organisasi", "activities", "kegiatan", "activity", "aktivitas", "kegiatan organisasi", "organizations", "organisasi", "organisations", "organization", "organisation", "organizational experience", "leadership"],
   ["Projects", "Proyek", "project", "projek"],
   ["Awards", "Penghargaan", "award", "prestasi", "achievements"],
   ["Volunteering", "Kegiatan Sukarela", "volunteer", "relawan", "volunteer experience"],

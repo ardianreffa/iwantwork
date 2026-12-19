@@ -107,7 +107,7 @@ const rebuild = (base: Cv, added: TailorState["added"]): Cv => {
       // Organisation/event experience goes to Activities, never to work experience.
       let list = cv.extras.find((x) => x.kind === "activities");
       if (!list) {
-        list = { id: `act-${a.id}`, title: a.title || "Kegiatan", kind: "activities", items: [] };
+        list = { id: `act-${a.id}`, title: a.title || "Pengalaman Organisasi", kind: "activities", items: [] };
         cv.extras.push(list);
       }
       list.items.push(a.text);

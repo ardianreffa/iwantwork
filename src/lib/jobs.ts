@@ -3,6 +3,7 @@
  * so it is the same every time and costs nothing.
  */
 import { type Cv, cvToPlainText } from "./cv";
+import { workRoles } from "./organisation";
 
 export type JobCountry = "id" | "us";
 
@@ -101,7 +102,7 @@ const words = (s: string) => (s.toLowerCase().match(/[\p{L}\p{N}+#.]+/gu) ?? [])
 export function cvProfile(cv: Cv) {
   const text = cvToPlainText(cv);
   const groups = new Set(keywordsIn(`${text}\n${cv.skills.join(", ")}`));
-  const tokens = new Set(words(`${cv.headline} ${cv.experiences.map((e) => e.role).join(" ")} ${cv.skills.join(" ")}`));
+  const tokens = new Set(words(`${cv.headline} ${workRoles(cv.experiences).map((e) => e.role).join(" ")} ${cv.skills.join(" ")}`));
   return { groups, tokens, lower: text.toLowerCase() };
 }
 
@@ -158,7 +159,7 @@ export function suggestKeywords(cv: Cv): string[] {
     const v = s.replace(/\[[^\]]*\]/g, "").trim();
     if (v && v.length <= 40 && !out.some((o) => o.toLowerCase() === v.toLowerCase())) out.push(v);
   };
-  const titles = [cv.headline, ...cv.experiences.map((e) => e.role)].flatMap(splitTitle);
+  const titles = [cv.headline, ...workRoles(cv.experiences).map((e) => e.role)].flatMap(splitTitle);
   titles.forEach(add);
   // Usual other names for the same job, so a search finds more posts.
   for (const t of titles) for (const [re, syn] of TITLE_SYNONYMS) if (re.test(t)) syn.forEach(add);

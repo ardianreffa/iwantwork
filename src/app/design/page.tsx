@@ -14,6 +14,7 @@ import type { CvDocumentProps } from "@/components/pdf/cv-document";
 import { useDocProps } from "@/lib/use-doc-props";
 import { ACCENTS } from "@/lib/templates";
 import { findPlaceholders, refKey } from "@/lib/cv";
+import { workRoles } from "@/lib/organisation";
 import { type I18nKey, translate, useT } from "@/lib/i18n";
 import { useJobs } from "@/lib/job-store";
 import { type CvFormat, type TemplateId, useApp } from "@/lib/store";
@@ -73,7 +74,7 @@ function Design() {
   }, []);
   const adviceBody = useMemo(() => {
     if (!baseCv) return null;
-    const jobTypes = [baseCv.headline, ...baseCv.experiences.map((e) => e.role), ...(version ? [version.jobTitle] : []), ...savedTitles.split("|")].map((x) => x.replace(/\[[^\]]*\]/g, "").trim()).filter(Boolean);
+    const jobTypes = [baseCv.headline, ...workRoles(baseCv.experiences).map((e) => e.role), ...(version ? [version.jobTitle] : []), ...savedTitles.split("|")].map((x) => x.replace(/\[[^\]]*\]/g, "").trim()).filter(Boolean);
     return {
       task: "template-advice",
       lang,
@@ -230,7 +231,7 @@ function Design() {
             )}
           </section>
 
-          <AiStylePanel names={Object.fromEntries(TEMPLATES.map((x) => [x.id, t(x.name)]))} jobTypes={[baseCv?.headline ?? "", ...(baseCv?.experiences.slice(0, 3).map((e) => e.role) ?? [])].map((x) => x.replace(/\[[^\]]*\]/g, "").trim()).filter(Boolean)} />
+          <AiStylePanel names={Object.fromEntries(TEMPLATES.map((x) => [x.id, t(x.name)]))} jobTypes={[baseCv?.headline ?? "", ...(workRoles(baseCv?.experiences ?? []).slice(0, 3).map((e) => e.role) ?? [])].map((x) => x.replace(/\[[^\]]*\]/g, "").trim()).filter(Boolean)} />
 
           <CustomizePanel template={doc.template} fit={fit} showOrder={!version} fontByAi={styled} />
 

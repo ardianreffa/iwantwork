@@ -18,6 +18,7 @@
     "test:pdf-contact": "esbuild scripts/test-pdf-contact.tsx --bundle --platform=node --format=esm --jsx=automatic --packages=external --alias:@=./src --outfile=.test-build/test-pdf-contact.mjs && node .test-build/test-pdf-contact.mjs",
     "test:pdf-links": "esbuild scripts/test-pdf-links.tsx --bundle --platform=node --format=esm --jsx=automatic --packages=external --alias:@=./src --outfile=.test-build/test-pdf-links.mjs --log-level=error && node .test-build/test-pdf-links.mjs",
     "test:summary": "esbuild scripts/test-summary.ts --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-build/tsum.mjs --log-level=error && node .test-build/tsum.mjs",
+    "test:organisation": "esbuild scripts/test-organisation.ts --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-build/torg.mjs --log-level=error && node .test-build/torg.mjs",
     "test:pdf-layout": "esbuild scripts/test-pdf-layout.tsx --bundle --platform=node --format=esm --jsx=automatic --packages=external --alias:@=./src --outfile=.test-build/test-pdf-layout.mjs --log-level=error && node .test-build/test-pdf-layout.mjs",
     "test:honesty-forms": "esbuild scripts/test-honesty-forms.ts --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-build/thf.mjs --log-level=error && node .test-build/thf.mjs",
     "test:dictation": "esbuild scripts/test-dictation-fixes.ts --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-build/tdf.mjs --log-level=error && node .test-build/tdf.mjs",

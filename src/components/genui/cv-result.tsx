@@ -22,6 +22,8 @@ import { experienceYears, skillsNamedIn } from "@/lib/cv-stats";
 import { buildCvFromDraft } from "@/lib/draft-cv";
 import { type I18nKey, translate } from "@/lib/i18n";
 import { suggestLinks } from "@/lib/links";
+import { workRoles } from "@/lib/organisation";
+import { pickTemplate } from "@/lib/template-pick";
 import { redact } from "@/lib/pii";
 import { addFact, type FactTarget, missingFacts } from "@/lib/story-facts";
 import { draftSentences, type TemplateId, useApp, useDraft } from "@/lib/store";
@@ -68,7 +70,17 @@ function CvResultView({ raw, template, reason }: { raw: Record<string, unknown>;
   const cvLang = useApp((s) => s.cvLang ?? s.lang);
   const story = quick?.story ?? "";
   const program = quick?.program ?? "";
-  const rec = (QUICK_TEMPLATE_IDS as string[]).includes(template) ? (template as TemplateId) : null;
+  const aiPick = (QUICK_TEMPLATE_IDS as string[]).includes(template) ? (template as TemplateId) : null;
+  // a creative role with a portfolio link gets a creative template, with the ATS alternative in the reason
+  const picked = pickTemplate({
+    ai: aiPick,
+    roleText: [data.headline, ...workRoles(data.experiences).map((e) => e.role)].join(" "),
+    links: profile.links,
+    name: (id) => translate(lang, `design.${id}` as I18nKey),
+    L,
+  });
+  const rec = picked.id;
+  const why = picked.reason ?? reason;
 
   // Once per AI answer: every sentence without an honesty flag is used, the skills the story
   // names are ticked, the recommended template is picked. The user can change all of it.
@@ -126,7 +138,7 @@ function CvResultView({ raw, template, reason }: { raw: Record<string, unknown>;
           {rec && (
             <p className="small muted" data-testid="cv-result-template">
               {L("Template", "Template")}: <strong>{tplName}</strong>
-              {reason ? ` — ${reason}` : ""}
+              {why ? ` — ${why}` : ""}
               {chosen !== rec && ready ? ` (${L("you picked", "kamu memilih")} ${translate(lang, `design.${chosen}` as I18nKey)})` : ""}
             </p>
           )}

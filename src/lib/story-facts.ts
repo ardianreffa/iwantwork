@@ -7,6 +7,7 @@
  * Works across languages: "Rp150 juta" = "IDR 150 million" = "Rp 150.000.000", "3,75" = "3.75",
  * "Bahasa Indonesia" = "Indonesian".
  */
+import { ACT_ORG, ACT_ROLE, ORG_TITLE, isOrgTitle } from "./organisation";
 import type { DraftData } from "./store";
 
 export type FactTarget =
@@ -263,11 +264,6 @@ function languageFacts(story: string, cvLang: "id" | "en"): StoryFact[] {
 }
 
 /* ------------------------------ activities ------------------------------- */
-
-const ACT_ROLE =
-  /\b(ketua|kepala|wakil|koordinator|sekretaris|bendahara|anggota|head|chair(?:man|person)?|president|vice|coordinator|secretary|treasurer|member|leader)\b/i;
-const ACT_ORG =
-  /\b(himpunan|organisasi|bem|ukm|senat|komunitas|kepanitiaan|panitia|association|club|society|union|committee|student|mahasiswa|volunteer|relawan)\b/i;
 
 function activityFacts(story: string): StoryFact[] {
   const out: StoryFact[] = [];
@@ -589,17 +585,15 @@ export function addFact(
   const isLang = to.kind === "languages";
   const re = isLang
     ? /^(bahasa|languages?|kemampuan bahasa|language skills)$/i
-    : /^(kegiatan|organisasi|aktivitas|activities|organi[sz]ations?|leadership|pengalaman organisasi)$/i;
-  let i = data.extras.findIndex((x) => re.test(x.title.trim()));
+    : null;
+  let i = data.extras.findIndex((x) => (re ? re.test(x.title.trim()) : isOrgTitle(x.title)));
   if (i < 0) {
     data.extras.push({
       title: isLang
         ? cvLang === "en"
           ? "Languages"
           : "Bahasa"
-        : cvLang === "en"
-          ? "Activities"
-          : "Kegiatan",
+        : ORG_TITLE[cvLang],
       items: [],
     });
     i = data.extras.length - 1;

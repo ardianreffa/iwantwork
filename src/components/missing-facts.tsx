@@ -92,7 +92,7 @@ export function MissingFacts({ story, usedOnly }: { story: string; usedOnly?: bo
     },
     {
       key: "activities",
-      label: L("Activities", "Kegiatan"),
+      label: L("Organisational Experience", "Pengalaman Organisasi"),
       t: { kind: "activities" },
     },
     {

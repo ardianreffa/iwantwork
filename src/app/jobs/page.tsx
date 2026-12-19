@@ -9,6 +9,7 @@ import { ProactivePanel } from "@/components/proactive-panel";
 import { type I18nKey, useT } from "@/lib/i18n";
 import { useJobs } from "@/lib/job-store";
 import { cvProfile, type Job, type JobCountry, jobLabels, type JobSearch, type JobSearchResult, matchJob, suggestKeywords } from "@/lib/jobs";
+import { workRoles } from "@/lib/organisation";
 import { redact } from "@/lib/pii";
 import { useApp } from "@/lib/store";
 
@@ -50,7 +51,7 @@ function Jobs() {
     const ranked = result.jobs
       .map((job) => ({ job, m: matchJob(cv, job, prof) }))
       .sort((a, b) => b.m.score - a.m.score);
-    const cvBrief = { headline: redact(cv.headline, profileData), roles: cv.experiences.map((e) => e.role).slice(0, 4), skills: cv.skills.slice(0, 12) };
+    const cvBrief = { headline: redact(cv.headline, profileData), roles: workRoles(cv.experiences).map((e) => e.role).slice(0, 4), skills: cv.skills.slice(0, 12) };
     if (ranked.length >= 4) {
       return {
         task: "jobs-top",
