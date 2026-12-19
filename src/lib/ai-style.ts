@@ -29,11 +29,19 @@ export const SHAPE_KINDS = ["circle", "corner-block", "band", "line", "dot-grid"
 export type ShapeKind = (typeof SHAPE_KINDS)[number];
 export const SHAPE_POSITIONS = ["top-left", "top-right", "side-left", "bottom", "behind-name"] as const;
 export type ShapePosition = (typeof SHAPE_POSITIONS)[number];
-export const HEADING_STYLES = ["underline", "pill", "caps", "number"] as const;
+/** "template" keeps the template's own headings (the design editor starts from it). */
+export const HEADING_STYLES = ["underline", "pill", "caps", "number", "template"] as const;
 export type HeadingStyle = (typeof HEADING_STYLES)[number];
 export const AI_FONTS = ["display", "serif", "tinos", "arimo"] as const;
 export type AiFont = (typeof AI_FONTS)[number];
 export const BAND_EDGES = ["top", "bottom", "left"] as const;
+/** Fonts the design editor (TextStyle) can give the name, the headings and the body text. */
+export const EDITOR_FONTS = ["display", "serif", "sans", "tinos", "arimo", "carlito"] as const;
+export type EditorFont = (typeof EDITOR_FONTS)[number];
+export const TEXT_TARGETS = ["name", "headings", "body"] as const;
+export type TextTarget = (typeof TEXT_TARGETS)[number];
+/** Name size range of TextStyle (points); a template may still shrink a long name to fit its column. */
+export const NAME_SIZE = { min: 14, max: 64 } as const;
 export const MAX_SHAPES = 5;
 export const MAX_REASON_WORDS = 14;
 
@@ -64,10 +72,14 @@ export const shapeProps = z.object({
   size: z.enum(["s", "m", "l"]).optional(),
 });
 
+// lenient types: the reader checks every value (a wrong one drops only that value)
+export const textStyleProps = z.object({ target: z.string(), font: z.string().optional(), size: z.number().optional(), color: z.string().optional() });
+
 export const DESCRIPTIONS = {
+  TextStyle: `Font, size and colour of one kind of text. target: name, headings or body. font: ${EDITOR_FONTS.join(", ")} (display = modern grotesk, serif = Noto Serif, sans = Noto Sans, tinos = Times-like, arimo = Arial-like, carlito = Calibri-like). size: only for the name, ${NAME_SIZE.min}-${NAME_SIZE.max} points. color: #rrggbb for the name or the headings (the app darkens or lightens it until text contrast is at least 4.5:1). Body text keeps the ink colour.`,
   Layout: `The page layout: one creative CV template id (${AI_LAYOUTS.join(", ")}). ATS templates are not allowed.`,
   FontPair: "Heading and body fonts: display (modern grotesk), serif (classic serif headings, sans body), tinos (Times-like), arimo (Arial-like).",
-  SectionStyle: "How section headings look: underline (accent rule under the heading), pill (white text on an accent pill), caps (small accent capitals), number (01, 02… before each heading).",
+  SectionStyle: "How section headings look: underline (accent rule under the heading), pill (white text on an accent pill), caps (small accent capitals), number (01, 02… before each heading), template (the template's own headings).",
   AccentBand: "Optional solid accent strip along one page edge (top, bottom or left), inside the margin. thickness thin or thick.",
   Shape:
     "One decorative shape, drawn BEHIND the text. kind: circle, corner-block, band, line, dot-grid. position: top-left, top-right, side-left, bottom, behind-name. tone solid = strong accent, kept in the page margin; tone soft = very pale tint that may sit behind text (behind-name is always soft). size s, m or l.",
@@ -80,6 +92,7 @@ const FontPair = defineComponent({ name: "FontPair", description: DESCRIPTIONS.F
 const SectionStyle = defineComponent({ name: "SectionStyle", description: DESCRIPTIONS.SectionStyle, props: sectionStyleProps, component: null });
 const AccentBand = defineComponent({ name: "AccentBand", description: DESCRIPTIONS.AccentBand, props: accentBandProps, component: null });
 const Shape = defineComponent({ name: "Shape", description: DESCRIPTIONS.Shape, props: shapeProps, component: null });
+const TextStyle = defineComponent({ name: "TextStyle", description: DESCRIPTIONS.TextStyle, props: textStyleProps, component: null });
 
 export const styleCardProps = z.object({
   // optional for the parser (an undefined reference must not drop the whole card)
@@ -91,6 +104,8 @@ export const styleCardProps = z.object({
   section: z.optional(SectionStyle.ref),
   shapes: z.array(Shape.ref).optional(),
   band: z.optional(AccentBand.ref),
+  // design editor (newer programs): font, size and colour per kind of text
+  texts: z.array(TextStyle.ref).optional(),
 });
 
 /* ------------------------------------ parsing ------------------------------------ */
@@ -100,7 +115,7 @@ function getParser() {
   if (parser) return parser;
   const StyleCard = defineComponent({ name: "StyleCard", description: DESCRIPTIONS.StyleCard, props: styleCardProps, component: null });
   const Col = defineComponent({ name: "Col", description: "Vertical layout", props: z.object({ children: z.array(z.any()) }), component: null });
-  const lib = createLibrary({ root: "Col", components: [Col, StyleCard, Layout, FontPair, SectionStyle, AccentBand, Shape] });
+  const lib = createLibrary({ root: "Col", components: [Col, StyleCard, Layout, FontPair, SectionStyle, AccentBand, Shape, TextStyle] });
   parser = createParser(lib.toJSONSchema(), "Col");
   return parser;
 }
@@ -117,9 +132,28 @@ export type AiStyle = {
   band: { edge: (typeof BAND_EDGES)[number]; thickness: "thin" | "thick" } | null;
   shapes: AiShape[];
   reason: string;
+  /** TextStyle: per kind of text (only what was set). Colours are already readable on their background. */
+  text: TextStyles;
   /** What the reader changed to keep the rules (for the card and the tests). */
   fixes: string[];
 };
+
+export type TextStyles = {
+  name?: { font?: EditorFont; size?: number; color?: string };
+  headings?: { font?: EditorFont; color?: string };
+  body?: { font?: EditorFont };
+};
+
+/** The background behind a kind of text in a layout (the sidebar name sits on the dark sidebar). */
+export const textBackground = (layout: AiLayout, target: TextTarget, accent: string) => (layout === "sidebar" && target === "name" ? shadeHex(accent, 0.74) : "#ffffff");
+
+/** Darkens (on a light background) or lightens (on a dark one) a colour until contrast >= 4.5:1. */
+export function readableOn(hex: string, bg: string) {
+  const dark = contrast(bg, "#000000") < contrast(bg, "#ffffff");
+  let c = hex;
+  for (let a = 0.04; contrast(c, bg) < 4.5 && a <= 1.0001; a += 0.04) c = dark ? tintHex(hex, a) : shadeHex(hex, a);
+  return c;
+}
 
 export const isAiLayout = (t: string): t is AiLayout => (AI_LAYOUTS as readonly string[]).includes(t);
 
@@ -235,7 +269,58 @@ export function styleFromProgram(program: string, fallback: { layout?: TemplateI
   if (words.length > MAX_REASON_WORDS) fixes.push(`reason shortened to ${MAX_REASON_WORDS} words`);
   const reason = words.slice(0, MAX_REASON_WORDS).join(" ");
 
-  return { layout, accent, font, heading, band, shapes, reason, fixes };
+  const text: TextStyles = {};
+  for (const t of Array.isArray(p.texts) ? p.texts : []) {
+    const x = propsOf(t);
+    const target = pick(TEXT_TARGETS, x.target);
+    if (!target) {
+      fixes.push(`text style dropped (unknown target ${JSON.stringify(x.target)})`);
+      continue;
+    }
+    const f = pick(EDITOR_FONTS, x.font) ?? undefined;
+    if (x.font !== undefined && x.font !== null && !f) fixes.push(`${target}: unknown font ${JSON.stringify(x.font)}`);
+    let color = normHex(x.color) ?? undefined;
+    if (color && target !== "body") {
+      const ok = readableOn(color, textBackground(layout, target, accent));
+      if (ok !== color) fixes.push(`${target} colour ${color} adjusted to ${ok} so text stays readable`);
+      color = ok;
+    } else color = undefined;
+    if (target === "name") {
+      const n = typeof x.size === "number" && Number.isFinite(x.size) ? Math.round(Math.max(NAME_SIZE.min, Math.min(NAME_SIZE.max, x.size))) : undefined;
+      if (n !== undefined && n !== x.size) fixes.push(`name size ${x.size} → ${n}`);
+      text.name = { ...text.name, ...(f && { font: f }), ...(n && { size: n }), ...(color && { color }) };
+    } else if (target === "headings") text.headings = { ...text.headings, ...(f && { font: f }), ...(color && { color }) };
+    else text.body = { ...text.body, ...(f && { font: f }) };
+  }
+
+  return { layout, accent, font, heading, band, shapes, reason, text, fixes };
+}
+
+/* ------------------------------ writing a program ------------------------------- */
+
+const q = (s: string) => JSON.stringify(s);
+
+/** The style as an OpenUI Lang program (the design editor writes this; the reader reads it back). */
+export function programFromStyle(s: Omit<AiStyle, "fixes">): string {
+  const lines = ["root = Col([card])"];
+  const shapeRefs = s.shapes.map((_, i) => `s${i + 1}`);
+  const texts: string[] = [];
+  const t = s.text ?? {};
+  if (t.name && (t.name.font || t.name.size || t.name.color)) texts.push(`TextStyle("name", ${t.name.font ? q(t.name.font) : "null"}, ${t.name.size ?? "null"}, ${t.name.color ? q(t.name.color) : "null"})`);
+  if (t.headings && (t.headings.font || t.headings.color)) texts.push(`TextStyle("headings", ${t.headings.font ? q(t.headings.font) : "null"}, null, ${t.headings.color ? q(t.headings.color) : "null"})`);
+  if (t.body?.font) texts.push(`TextStyle("body", ${q(t.body.font)})`);
+  const textRefs = texts.map((_, i) => `t${i + 1}`);
+  lines.push(`card = StyleCard(${q(s.reason ?? "")}, ${q(s.accent)}, layout, font, section, [${shapeRefs.join(", ")}], ${s.band ? "band" : "null"}, [${textRefs.join(", ")}])`);
+  lines.push(`layout = Layout(${q(s.layout)})`, `font = FontPair(${q(s.font)})`, `section = SectionStyle(${q(s.heading)})`);
+  if (s.band) lines.push(`band = AccentBand(${q(s.band.edge)}, ${q(s.band.thickness)})`);
+  s.shapes.forEach((x, i) => lines.push(`${shapeRefs[i]} = Shape(${q(x.kind)}, ${q(x.position)}, ${q(x.tone)}, ${q(x.size)})`));
+  texts.forEach((x, i) => lines.push(`${textRefs[i]} = ${x}`));
+  return lines.join("\n");
+}
+
+/** The style an editor session starts from: the template as it is (own headings, no shapes). */
+export function startStyle(layout: AiLayout, accent: string, font: AiFont): Omit<AiStyle, "fixes"> {
+  return { layout, accent: readableAccent(normHex(accent) ?? "#1f5fbf"), font, heading: "template", band: null, shapes: [], reason: "", text: {} };
 }
 
 /* ------------------------------------ colour ------------------------------------- */

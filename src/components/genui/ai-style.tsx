@@ -21,6 +21,7 @@ import {
   sectionStyleProps,
   shapeProps,
   styleCardProps,
+  textStyleProps,
   styleFromProgram,
 } from "@/lib/ai-style";
 import { type TemplateId, useApp } from "@/lib/store";
@@ -50,6 +51,7 @@ export const FontPair = defineComponent({ name: "FontPair", description: DESCRIP
 export const SectionStyle = defineComponent({ name: "SectionStyle", description: DESCRIPTIONS.SectionStyle, props: sectionStyleProps, component: () => null });
 export const AccentBand = defineComponent({ name: "AccentBand", description: DESCRIPTIONS.AccentBand, props: accentBandProps, component: () => null });
 export const Shape = defineComponent({ name: "Shape", description: DESCRIPTIONS.Shape, props: shapeProps, component: () => null });
+export const TextStyle = defineComponent({ name: "TextStyle", description: DESCRIPTIONS.TextStyle, props: textStyleProps, component: () => null });
 export const StyleCard = defineComponent({ name: "StyleCard", description: DESCRIPTIONS.StyleCard, props: styleCardProps, component: () => <StyleCardView /> });
 
 /** CSS font stacks matching the PDF pairs (files in public/fonts). */
@@ -74,6 +76,7 @@ const HEADING_NAME: Record<AiStyle["heading"], [string, string]> = {
   pill: ["Pill headings", "Judul dalam pil"],
   caps: ["Small capitals", "Huruf kapital kecil"],
   number: ["Numbered headings", "Judul bernomor"],
+  template: ["The template's own headings", "Judul bawaan template"],
 };
 
 const BLUE = "#298dff";

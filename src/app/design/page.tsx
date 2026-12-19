@@ -8,6 +8,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { AiStylePanel } from "@/components/ai-style-panel";
 import { AppShell } from "@/components/app-shell";
 import { CustomizePanel } from "@/components/customize-panel";
+import { DesignEditor } from "@/components/design-editor";
 import type { FitInfo } from "@/components/pdf/pdf-preview";
 import { ProactivePanel } from "@/components/proactive-panel";
 import type { CvDocumentProps } from "@/components/pdf/cv-document";
@@ -232,6 +233,8 @@ function Design() {
           </section>
 
           <AiStylePanel names={Object.fromEntries(TEMPLATES.map((x) => [x.id, t(x.name)]))} jobTypes={[baseCv?.headline ?? "", ...(workRoles(baseCv?.experiences ?? []).slice(0, 3).map((e) => e.role) ?? [])].map((x) => x.replace(/\[[^\]]*\]/g, "").trim()).filter(Boolean)} />
+
+          <DesignEditor />
 
           <CustomizePanel template={doc.template} fit={fit} showOrder={!version} fontByAi={styled} />
 
