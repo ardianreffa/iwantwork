@@ -2,7 +2,7 @@
 import { EMPTY_PROFILE } from "@/lib/cv";
 import { detectIdentity } from "@/lib/identity";
 import { redact } from "@/lib/pii";
-import { SAMPLE_STORY } from "@/lib/sample-story";
+import { EXAMPLES, SAMPLE_STORY } from "@/lib/sample-story";
 
 let fails = 0;
 const check = (ok: boolean, msg: string) => {
@@ -12,14 +12,32 @@ const check = (ok: boolean, msg: string) => {
 for (const lang of ["id", "en"] as const) {
   const id = detectIdentity(SAMPLE_STORY[lang]);
   check(id.fullName === "Bima Aditya Pratama", `[${lang}] name: ${id.fullName}`);
-  check(id.email === "bima.pratama@gmail.com", `[${lang}] email: ${id.email}`);
-  check(id.phone === "0812-3456-7890", `[${lang}] phone: ${id.phone}`);
+  check(id.email === "bima.pratama@example.com", `[${lang}] email: ${id.email}`);
+  check(id.phone === "0812-0000-0001", `[${lang}] phone: ${id.phone}`);
   check(id.city === (lang === "id" ? "Jakarta Selatan" : "South Jakarta"), `[${lang}] city: ${id.city}`);
-  check(id.links.linkedin === "linkedin.com/in/bimapratama" && id.links.portfolio === "bimapratama.design", `[${lang}] links: ${JSON.stringify(id.links)}`);
+  check(id.links.linkedin === "linkedin.com/in/bima-example" && id.links.portfolio === "bima-example.design", `[${lang}] links: ${JSON.stringify(id.links)}`);
   const sent = redact(SAMPLE_STORY[lang], { ...EMPTY_PROFILE, ...id });
-  const leaks = ["Bima", "Aditya", "Pratama", "bima.pratama", "gmail", "3456", "7890", "linkedin.com", "bimapratama", "Jakarta Selatan", "South Jakarta"].filter((x) => sent.includes(x));
+  const leaks = ["Bima", "Aditya", "Pratama", "bima.pratama", "example.com", "0000-0001", "linkedin.com", "bima-example", "Jakarta Selatan", "South Jakarta"].filter((x) => sent.includes(x));
   check(!leaks.length, `[${lang}] nothing personal sent to the AI${leaks.length ? ": " + leaks : ""}`);
   check(sent.includes("Rp150") && sent.includes("3,75".replace(",", lang === "id" ? "," : ".")) && sent.includes("Kilat Niaga"), `[${lang}] facts stay in the text`);
+}
+// the four "Try an example" people: fictional contacts only, all found, none sent to the AI
+const expect: Record<string, { city: string; links: string[] }> = {
+  bima: { city: "Jakarta Selatan", links: ["linkedin", "portfolio"] },
+  sari: { city: "Yogyakarta", links: ["linkedin"] },
+  miguel: { city: "Manila", links: ["github"] },
+  aisyah: { city: "Kuala Lumpur", links: ["behance", "dribbble"] },
+};
+for (const e of EXAMPLES) {
+  const id = detectIdentity(e.story);
+  const x = expect[e.id];
+  check(id.fullName === e.name && /@example\.com$/.test(id.email) && /000/.test(id.phone) && id.city === x.city, `[${e.id}] identity: ${id.fullName} · ${id.email} · ${id.phone} · ${id.city}`);
+  const links = Object.entries(id.links).filter(([, v]) => v);
+  check(x.links.every((k) => id.links[k as keyof typeof id.links]) && links.every(([, v]) => /example/.test(String(v))), `[${e.id}] links: ${JSON.stringify(id.links)}`);
+  const sent = redact(e.story, { ...EMPTY_PROFILE, ...id });
+  const leaks = [...e.name.split(" "), "example.com", "example", id.phone, x.city].filter((w) => sent.includes(w));
+  check(!leaks.length, `[${e.id}] nothing personal sent${leaks.length ? ": " + leaks : ""}`);
+  check(e.facts.every((f) => new RegExp(f).test(sent)), `[${e.id}] its numbers stay in the text`);
 }
 const cases: [string, string][] = [
   ["Nama saya Rina Wijaya. Saya lulusan S1 Manajemen.", "Rina Wijaya"],

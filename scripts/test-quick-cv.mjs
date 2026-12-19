@@ -19,7 +19,7 @@ const check = (ok, msg) => {
   console.log(`${ok ? "PASS" : "FAIL"} ${msg}`);
 };
 const want = ["25%", "150", "30%", "45%", "12", "3[.,]75", "3[.,]89", "560", "7[.,]0"];
-const pii = ["Bima", "Aditya", "Pratama", "bima.pratama", "gmail", "0812", "3456", "linkedin.com", "bimapratama", "South Jakarta", "Jakarta Selatan"];
+const pii = ["Bima", "Aditya", "Pratama", "bima.pratama", "example.com", "0812", "0000-0001", "linkedin.com", "bima-example", "South Jakarta", "Jakarta Selatan"];
 const setValue = (sel, v) =>
   page.$eval(
     sel,
@@ -56,6 +56,7 @@ try {
 
     // 2. the example story, CV language = UI language
     await page.click('[data-testid="hero-example"]');
+    await page.click('[data-testid="example-bima"]');
     await page.click(`[data-testid="cvlang-${lang}"]`);
     await sleep(200);
     const found = await page.$$eval('[data-testid="story-found"] .story-box-found span', (x) => x.map((e) => e.textContent));
@@ -95,8 +96,8 @@ try {
       facts: document.querySelector('[data-testid="missing-facts"]')?.dataset.count,
     }));
     check(screen.template === "highlight", `[${lang}] recommended template: ${screen.template}`);
-    check(screen.name === "Bima Aditya Pratama" && screen.email === "bima.pratama@gmail.com" && screen.phone === "0812-3456-7890" && /Jakarta/.test(screen.city), `[${lang}] identity card: ${screen.name} | ${screen.email} | ${screen.phone} | ${screen.city}`);
-    check(screen.links.join(" ") === "linkedin.com/in/bimapratama bimapratama.design", `[${lang}] links: ${screen.links.join(", ")}`);
+    check(screen.name === "Bima Aditya Pratama" && screen.email === "bima.pratama@example.com" && screen.phone === "0812-0000-0001" && /Jakarta/.test(screen.city), `[${lang}] identity card: ${screen.name} | ${screen.email} | ${screen.phone} | ${screen.city}`);
+    check(screen.links.join(" ") === "linkedin.com/in/bima-example bima-example.design", `[${lang}] links: ${screen.links.join(", ")}`);
     check(screen.years === "7" && screen.roles === "3", `[${lang}] stat tiles by code: ${screen.years} years, ${screen.roles} roles, ${screen.skills} skills`);
     check(screen.chips.includes("+Meta Ads") && screen.chips.includes("+SQL") && screen.chips.includes("-Canva"), `[${lang}] skills named in the story ticked, others not: ${screen.chips.join(" ")}`);
     check(screen.actions.length === 6, `[${lang}] actions: ${screen.actions.join(" | ")}`);
@@ -109,7 +110,7 @@ try {
     await page.evaluate(() => [...document.querySelectorAll('[data-testid="screen-cv-quick"] .built-btn')].pop().click());
     await sleep(300);
     const code = await page.evaluate(() => [...document.querySelectorAll('[data-testid="screen-cv-quick"] [data-testid="built-code"]')].pop()?.textContent ?? "");
-    check(/CvResult\(draft, "highlight"/.test(code) && /CvDraft\(/.test(code) && !/Bima|gmail/.test(code), `[${lang}] "How this screen was built" shows the OpenUI Lang (tokens only)`);
+    check(/CvResult\(draft, "highlight"/.test(code) && /CvDraft\(/.test(code) && !/Bima|example\.com/.test(code), `[${lang}] "How this screen was built" shows the OpenUI Lang (tokens only)`);
 
     // add all missing facts → the saved CV holds every number and Bahasa Indonesia
     await page.evaluate(() => document.querySelector('[data-testid="facts-add-all"]')?.click());

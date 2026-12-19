@@ -24,7 +24,7 @@ check(keys("naik 30 persen") === keys("up 30%"), "30 persen = 30%");
 check(keys("2015 – 2019, Jan 2023") === "", "years are not facts");
 check(keys("Google Analytics 4") === "", "small plain numbers are not facts");
 
-const prof = { ...EMPTY_PROFILE, fullName: "Bima Aditya Pratama", email: "bima.pratama@gmail.com", phone: "0812-3456-7890" };
+const prof = { ...EMPTY_PROFILE, fullName: "Bima Aditya Pratama", email: "bima.pratama@example.com", phone: "0812-0000-0001" };
 const want = ["25%", "150", "30%", "45%", "12", "3[.,]75", "3[.,]89", "560", "7[.,]0"];
 for (const lang of ["id", "en"] as const) {
   const story = redact(SAMPLE_STORY[lang], prof);

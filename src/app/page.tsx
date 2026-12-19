@@ -11,7 +11,7 @@ import { Reveal } from "@/components/reveal";
 import { EMPTY_PROFILE } from "@/lib/cv";
 import { useT } from "@/lib/i18n";
 import { detectIdentity } from "@/lib/identity";
-import { SAMPLE_STORY } from "@/lib/sample-story";
+import { EXAMPLES } from "@/lib/sample-story";
 import { type CvFormat, type Lang, useApp, useDraft, wipeAllData } from "@/lib/store";
 
 export default function LandingPage() {
@@ -222,6 +222,7 @@ function StoryBox({ agreed, setAgreed }: { agreed: boolean; setAgreed: (v: boole
   // the story and choices of an earlier visit (AppShell renders the page once the browser data is loaded)
   const [text, setText] = useState(() => useApp.getState().storyDraft);
   const [nameIn, setNameIn] = useState("");
+  const [picking, setPicking] = useState(false);
   const [cvLang, setCvLang] = useState<Lang>(() => useApp.getState().cvLang ?? useApp.getState().lang);
   const [format, setFormat] = useState<CvFormat>(() => useApp.getState().format);
   const found = useMemo(() => detectIdentity(text), [text]);
@@ -335,15 +336,7 @@ function StoryBox({ agreed, setAgreed }: { agreed: boolean; setAgreed: (v: boole
         <button type="button" className="btn btn-primary btn-lg" disabled={!can} onClick={go} data-testid="hero-make">
           {L("Make my CV", "Buat CV saya")}
         </button>
-        <button
-          type="button"
-          className="btn btn-white btn-lg"
-          onClick={() => {
-            setText(SAMPLE_STORY[cvLang]);
-            setNameIn("");
-          }}
-          data-testid="hero-example"
-        >
+        <button type="button" className="btn btn-white btn-lg" onClick={() => setPicking((v) => !v)} aria-expanded={picking} data-testid="hero-example">
           {L("Try an example", "Coba contoh")}
         </button>
         <span className="grow" />
@@ -351,6 +344,41 @@ function StoryBox({ agreed, setAgreed }: { agreed: boolean; setAgreed: (v: boole
           {L("Fill in more detail →", "Isi lebih detail →")}
         </Link>
       </div>
+      {picking && (
+        <div className="example-picker" data-testid="example-picker">
+          <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+            <span className="small">{L("Pick a fictional person (all data is made up):", "Pilih orang fiktif (semua datanya karangan):")}</span>
+            <button type="button" className="example-close" onClick={() => setPicking(false)} aria-label={L("Close", "Tutup")} data-testid="example-close">
+              ×
+            </button>
+          </div>
+          <div className="example-grid">
+            {EXAMPLES.map((e) => (
+              <button
+                key={e.id}
+                type="button"
+                className="example-card"
+                data-testid={`example-${e.id}`}
+                onClick={() => {
+                  // the story and its language; the user still ticks the consent and presses the button
+                  setText(e.story);
+                  setCvLang(e.lang);
+                  setNameIn("");
+                  setPicking(false);
+                }}
+              >
+                <span className="example-flag" aria-hidden>
+                  {e.flag}
+                </span>
+                <span className="example-lang">{e.lang === "en" ? "English" : "Indonesia"}</span>
+                <strong>{e.name}</strong>
+                <span>{e.role}</span>
+                <span className="example-level">{lang === "en" ? e.level[0] : e.level[1]}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {!long && text.trim() && <p className="story-box-row small">{L("A few more sentences, please (at least 40 characters).", "Tambah beberapa kalimat lagi ya (minimal 40 karakter).")}</p>}
       {hasCv && long && <p className="story-box-row small">{L("This replaces the CV saved in this browser (you can download a backup below first).", "Ini mengganti CV yang tersimpan di browser ini (kamu bisa unduh cadangan di bawah dulu).")}</p>}
       {!consentAt && long && !agreed && <p className="story-box-row small">{L("Tick the consent above to start.", "Centang persetujuan di atas untuk mulai.")}</p>}

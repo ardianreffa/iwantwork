@@ -38,12 +38,19 @@ function dynamicMock(input: TaskInput): string | null {
     const ch = pairs.filter(([h]) => said.includes(h));
     return [`root = Col([review])`, `review = DictationReview(${q(en ? "Possible misheard words" : "Kata yang mungkin salah dengar")}, [${ch.map((_, i) => `c${i}`).join(", ")}])`, ...ch.map(([h, m], i) => `c${i} = DictationChange(${q(h)}, ${q(m)})`)].join("\n");
   }
+  if ((input.task === "cv-draft" || input.task === "cv-quick") && EXAMPLE_MOCKS.some((m) => m.match.test(input.text))) {
+    // the other example stories (lib/sample-story): each mock drops one fact on purpose
+    const m = EXAMPLE_MOCKS.find((x) => x.match.test(input.text))!;
+    const lines = m.build(input.lang === "en");
+    if (input.task === "cv-draft") return [`root = Col([draft])`, ...lines].join("\n");
+    return [`root = Col([result])`, `result = CvResult(draft, ${q(m.template)}, ${q(input.lang === "en" ? m.reason[0] : m.reason[1])})`, ...lines].join("\n");
+  }
   if ((input.task === "cv-draft" || input.task === "cv-quick") && /Kilat Niaga/.test(input.text)) {
     // the Bima story: a draft that loses a few facts on purpose (45%, Indonesian, the student role),
     // so the "facts not in the CV yet" card can be tested
     const en = input.lang === "en";
     const draft = [
-      `draft = CvDraft(${q("Growth Marketer")}, ${q(en ? "Growth marketer with 5 years in digital marketing, from ads to team leadership." : "Growth marketer dengan 5 tahun pengalaman pemasaran digital, dari iklan sampai memimpin tim.")}, [e1, e2, e3], [d1, d2], ["Meta Ads", "Google Ads", "Google Analytics 4", "SEO", "SQL", "Looker Studio", "A/B Testing", "Copywriting", "HubSpot", "Canva"], [${q(en ? "Results of the customer retention analysis" : "Hasil analisis retensi pelanggan")}], [x1, x2])`,
+      `draft = CvDraft(${q("Growth Marketer")}, ${q(en ? "Growth marketer with 7 years of experience in digital marketing, from ads to team leadership. Skilled in Meta Ads, Google Ads, SQL and A/B testing. Cut CAC by 30% at PT Kilat Niaga Digital." : "Growth marketer dengan 7 tahun pengalaman pemasaran digital, dari iklan sampai memimpin tim. Menguasai Meta Ads, Google Ads, SQL, dan A/B testing. Menurunkan CAC 30% di PT Kilat Niaga Digital.")}, [e1, e2, e3], [d1, d2], ["Meta Ads", "Google Ads", "Google Analytics 4", "SEO", "SQL", "Looker Studio", "A/B Testing", "Copywriting", "HubSpot", "Canva"], [${q(en ? "Results of the customer retention analysis" : "Hasil analisis retensi pelanggan")}], [x1, x2])`,
       `e1 = CvExperience("Senior Growth Marketer", "PT Kilat Niaga Digital", ${q(en ? "Jan 2023 - present" : "Jan 2023 - sekarang")}, [${q(en ? "Cut customer acquisition cost (CAC) by 30% through A/B tests on landing pages." : "Menurunkan biaya akuisisi pelanggan (CAC) 30% lewat uji A/B halaman landing.")}], "")`,
       `e2 = CvExperience("Marketing Manager", "PT Sinar Ritel Nusantara", ${q(en ? "Jan 2021 - Dec 2022" : "Jan 2021 - Des 2022")}, [${q(en ? "Led a marketing team of 12 people." : "Memimpin tim pemasaran 12 orang.")}, ${q(en ? "Ran a national branding campaign." : "Menjalankan kampanye branding nasional.")}, ${q(en ? "Wrote a monthly customer retention analysis." : "Menyusun analisis retensi pelanggan setiap bulan.")}], "")`,
       `e3 = CvExperience("Digital Marketing Specialist", "Kopi Senja Group", ${q(en ? "Jul 2019 - Dec 2020" : "Jul 2019 - Des 2020")}, [${q(en ? "Raised social media engagement by 25%." : "Menaikkan engagement media sosial 25%.")}, ${q(en ? "Managed an ad budget of IDR 150 million per month for Meta Ads and Google Ads." : "Mengelola anggaran iklan Rp150 juta per bulan untuk Meta Ads dan Google Ads.")}], "")`,
@@ -54,6 +61,22 @@ function dynamicMock(input: TaskInput): string | null {
     ];
     if (input.task === "cv-draft") return [`root = Col([draft])`, ...draft].join("\n");
     return [`root = Col([result])`, `result = CvResult(draft, "highlight", ${q(en ? "Clear and modern for HR who read your CV directly." : "Rapi dan modern untuk HR yang membaca langsung.")})`, ...draft].join("\n");
+  }
+  if (input.task === "fact-translate") {
+    // a stand-in translation: the fixed lines of the example stories, else the line itself
+    const known: Record<string, [string, string]> = {
+      "menaikkan konversi 45%": ["Raised conversion by 45% through A/B tests on landing pages.", "Menaikkan konversi 45% lewat uji A/B halaman landing."],
+      "raised conversion by 45%": ["Raised conversion by 45% through A/B tests on landing pages.", "Menaikkan konversi 45% lewat uji A/B halaman landing."],
+      "kepala divisi humas": ["Head of Public Relations, Management Student Association (2018 – 2019)", "Kepala Divisi Humas Himpunan Mahasiswa Manajemen (2018 – 2019)"],
+      "head of public relations": ["Head of Public Relations, Management Student Association (2018 – 2019)", "Kepala Divisi Humas Himpunan Mahasiswa Manajemen (2018 – 2019)"],
+      "lebih dari 300 bukti": ["Checked more than 300 transaction receipts.", "Memeriksa lebih dari 300 bukti transaksi."],
+      "lowered hosting costs by 25%": ["Lowered hosting costs by 25%.", "Menurunkan biaya hosting 25%."],
+    };
+    const out = input.lines.map((l) => {
+      const k = Object.keys(known).find((x) => l.toLowerCase().includes(x));
+      return k ? known[k][input.lang === "en" ? 0 : 1] : l;
+    });
+    return [`root = Col([lines])`, `lines = FactLines([${out.map((x) => q(x)).join(", ")}])`].join("\n");
   }
   if (input.task === "cv-style") {
     // colour from the wish, a different preset for each "Try another style"
@@ -128,6 +151,51 @@ function dynamicMock(input: TaskInput): string | null {
   }
   return null;
 }
+
+const EXAMPLE_MOCKS: { match: RegExp; template: string; reason: [string, string]; build: (en: boolean) => string[] }[] = [
+  {
+    // Sari (fresh graduate, accounting): drops the 300 receipts
+    match: /KAP Hadi Wijaya/,
+    template: "classic",
+    reason: ["A plain one-column CV that job portals for audit roles read well.", "Satu kolom polos yang mudah dibaca portal lowongan audit."],
+    build: (en) => [
+      `draft = CvDraft(${q(en ? "Accounting Graduate" : "Lulusan Akuntansi")}, ${q(en ? "Accounting graduate from Universitas Gadjah Mada with a 3.62 GPA and audit internship experience. Holds the Brevet A and B tax certificate." : "Lulusan S1 Akuntansi Universitas Gadjah Mada dengan IPK 3,62 dan pengalaman magang audit. Memiliki sertifikat Brevet Pajak A dan B.")}, [e1], [d1], ["Microsoft Excel", "Accurate", ${q(en ? "Bookkeeping" : "Pembukuan")}, ${q(en ? "Bank reconciliation" : "Rekonsiliasi bank")}, "PPh 21"], [${q(en ? "Internship results" : "Hasil magang")}], [x1, x2, x3])`,
+      `e1 = CvExperience("Audit Intern", "KAP Hadi Wijaya & Rekan", ${q(en ? "Feb 2024 - May 2024" : "Feb 2024 - Mei 2024")}, [${q(en ? "Helped audit 6 clients." : "Membantu audit 6 klien.")}, ${q(en ? "Prepared 12 audit working papers." : "Menyusun 12 kertas kerja audit.")}], "")`,
+      `d1 = CvEducation(${q(en ? "Bachelor of Accounting" : "S1 Akuntansi")}, "Universitas Gadjah Mada", "2020 - 2024", [${q(en ? "GPA 3.62" : "IPK 3,62")}, ${q(en ? "Thesis: tax compliance of small businesses in Sleman" : "Skripsi: kepatuhan pajak UMKM di Sleman")}])`,
+      `x1 = CvExtra(${q(en ? "Activities" : "Kegiatan")}, [${q(en ? "Treasurer, Accounting Student Association (2022 - 2023): managed IDR 45 million of event funds for 8 events" : "Bendahara Himpunan Mahasiswa Akuntansi (2022 - 2023): mengelola dana kegiatan Rp45 juta untuk 8 acara")}])`,
+      `x2 = CvExtra(${q(en ? "Certifications" : "Sertifikasi")}, ["Brevet Pajak A & B, IAI (2023)"])`,
+      `x3 = CvExtra(${q(en ? "Languages" : "Bahasa")}, [${q(en ? "Indonesian (native)" : "Bahasa Indonesia (bahasa ibu)")}, ${q(en ? "English (fluent, TOEFL ITP 540)" : "Bahasa Inggris (aktif, TOEFL ITP 540)")}])`,
+    ],
+  },
+  {
+    // Miguel (software engineer): drops the 25% hosting cost
+    match: /Lakbay Tech/,
+    template: "modern",
+    reason: ["Clean and ATS-friendly, the way tech recruiters scan CVs.", "Rapi dan ramah ATS, cara perekrut teknologi membaca CV."],
+    build: (en) => [
+      `draft = CvDraft("Backend Engineer", ${q(en ? "Backend engineer with 4 years of experience in Node.js, TypeScript and AWS. Built APIs serving 2 million requests per day and cut response time by 40%." : "Backend engineer dengan 4 tahun pengalaman Node.js, TypeScript, dan AWS. Membangun API dengan 2 juta request per hari dan memangkas waktu respons 40%.")}, [e1, e2], [d1], ["Node.js", "TypeScript", "React", "PostgreSQL", "Redis", "AWS", "Docker", "GitHub Actions"], [], [x1, x2])`,
+      `e1 = CvExperience("Backend Engineer", "Lakbay Tech", ${q(en ? "Mar 2022 - present" : "Mar 2022 - sekarang")}, [${q(en ? "Built REST APIs in Node.js and TypeScript that serve 2 million requests per day." : "Membangun REST API dengan Node.js dan TypeScript yang melayani 2 juta request per hari.")}, ${q(en ? "Cut average API response time by 40% with Redis caching." : "Memangkas waktu respons API rata-rata 40% dengan caching Redis.")}, ${q(en ? "Moved 15 services to AWS (ECS, Lambda, RDS)." : "Memindahkan 15 layanan ke AWS (ECS, Lambda, RDS).")}], "Manila")`,
+      `e2 = CvExperience("Junior Full-Stack Developer", "Isla Commerce", ${q(en ? "Jan 2021 - Feb 2022" : "Jan 2021 - Feb 2022")}, [${q(en ? "Built React screens for an online shop with 50,000 monthly users." : "Membuat layar React untuk toko online dengan 50.000 pengguna per bulan.")}, ${q(en ? "Wrote tests that raised code coverage from 45% to 80%." : "Menulis tes yang menaikkan code coverage dari 45% menjadi 80%.")}], "")`,
+      `d1 = CvEducation(${q(en ? "BS Computer Science" : "S1 Ilmu Komputer")}, "University of the Philippines Diliman", "2016 - 2020", ["Cum laude"])`,
+      `x1 = CvExtra(${q(en ? "Certifications" : "Sertifikasi")}, ["AWS Certified Developer - Associate (2023)"])`,
+      `x2 = CvExtra(${q(en ? "Languages" : "Bahasa")}, [${q(en ? "Filipino (native)" : "Bahasa Filipina (bahasa ibu)")}, ${q(en ? "English (fluent)" : "Bahasa Inggris (aktif)")}])`,
+    ],
+  },
+  {
+    // Aisyah (UX/UI designer): drops Mandarin
+    match: /Kedai Pay/,
+    template: "accentgrid",
+    reason: ["A creative layout with a QR code to your Behance portfolio.", "Tata letak kreatif dengan kode QR ke portofolio Behance-mu."],
+    build: (en) => [
+      `draft = CvDraft("Senior Product Designer", ${q(en ? "UX/UI designer with 5 years of experience in product design and design systems. Raised completed payments by 18% with a checkout redesign." : "Desainer UX/UI dengan 5 tahun pengalaman desain produk dan design system. Menaikkan pembayaran selesai 18% lewat desain ulang checkout.")}, [e1, e2], [d1], ["Figma", "Adobe XD", "Illustrator", "Prototyping", "User research", "Usability testing", "Design systems", "HTML/CSS"], [], [x1, x2])`,
+      `e1 = CvExperience("Senior Product Designer", "Kedai Pay", ${q(en ? "Jun 2022 - present" : "Jun 2022 - sekarang")}, [${q(en ? "Redesigned the checkout flow and raised completed payments by 18%." : "Mendesain ulang alur checkout dan menaikkan pembayaran selesai 18%.")}, ${q(en ? "Ran 30 user interviews." : "Melakukan 30 wawancara pengguna.")}, ${q(en ? "Built a design system with 120 components used by four product teams." : "Membangun design system dengan 120 komponen yang dipakai empat tim produk.")}], "Kuala Lumpur")`,
+      `e2 = CvExperience("UI/UX Designer", "Rimba Studio", ${q(en ? "Jul 2020 - May 2022" : "Jul 2020 - Mei 2022")}, [${q(en ? "Designed 12 mobile apps for clients." : "Mendesain 12 aplikasi mobile untuk klien.")}, ${q(en ? "Cut design hand-off time from five days to two." : "Memangkas waktu serah terima desain dari lima hari menjadi dua.")}], "")`,
+      `d1 = CvEducation(${q(en ? "Bachelor of Design (Multimedia)" : "Sarjana Desain (Multimedia)")}, "Multimedia University", "2016 - 2020", ["CGPA 3.71"])`,
+      `x1 = CvExtra(${q(en ? "Certifications" : "Sertifikasi")}, ["Google UX Design Certificate (2021)"])`,
+      `x2 = CvExtra(${q(en ? "Languages" : "Bahasa")}, [${q(en ? "Malay (native)" : "Bahasa Melayu (bahasa ibu)")}, ${q(en ? "English (fluent)" : "Bahasa Inggris (aktif)")}])`,
+    ],
+  },
+];
 
 export function mockFor(input: TaskInput): (c: AICandidate) => MockPlan {
   const mode = mockMode()!;

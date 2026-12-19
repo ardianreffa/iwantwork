@@ -14,7 +14,7 @@ import { draftText, missingFacts } from "@/lib/story-facts";
 
 const BASE = process.env.BASE_URL || "http://localhost:3000";
 const TASK = process.env.TASK || "cv-draft";
-const prof = { ...EMPTY_PROFILE, fullName: "Bima Aditya Pratama", email: "bima.pratama@gmail.com", phone: "0812-3456-7890" };
+const prof = { ...EMPTY_PROFILE, fullName: "Bima Aditya Pratama", email: "bima.pratama@example.com", phone: "0812-0000-0001" };
 const saved: Record<string, string> = {};
 let fails = 0;
 for (const lang of (process.env.LANGS || "en,id").split(",") as ("en" | "id")[]) {
