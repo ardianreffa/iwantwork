@@ -51,6 +51,7 @@
     "test:bima": "node scripts/test-bima.mjs",
     "test:story-facts": "esbuild scripts/test-story-facts.ts --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-build/tsf.mjs --log-level=error && node .test-build/tsf.mjs",
     "real:style-edit": "esbuild scripts/real-ai-style-edit.ts --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-build/rase.mjs --log-level=error && node .test-build/rase.mjs",
+    "real:interview-guard": "esbuild scripts/real-ai-interview-guard.ts --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-build/raig.mjs --log-level=error && node .test-build/raig.mjs",
     "real:draft": "esbuild scripts/real-ai-draft.ts --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-build/rad.mjs --log-level=error && node .test-build/rad.mjs",
     "test:identity": "esbuild scripts/test-identity.ts --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-build/tid.mjs --log-level=error && node .test-build/tid.mjs",
     "test:examples": "npx esbuild src/lib/sample-story.ts --format=esm --outfile=.test-build/sample-story.mjs --log-level=error && node scripts/test-examples.mjs .test-build",
