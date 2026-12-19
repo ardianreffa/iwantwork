@@ -410,7 +410,8 @@ export function drawStyle(style: AiStyle, paper: "a4" | "letter" = "a4", flip = 
     if (!prims.length) continue;
     out.push({ shape: s, tone: s.tone, box: clip(bounds(prims), W, H), prims });
   }
-  return out;
+  // pale shapes first, strong ones over them; the text of the page comes after all of them
+  return [...out.filter((d) => d.tone === "soft"), ...out.filter((d) => d.tone === "solid")];
 }
 
 function dots(x: number, y: number, w: number, h: number, fill: string, r = 1.5): Prim[] {

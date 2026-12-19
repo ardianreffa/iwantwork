@@ -90,7 +90,7 @@ if (typeof input !== "string") {
     const inp = { ...input, avoid: Array.from({ length: n }, (_, i) => `style ${i}`) };
     process.env.AI_MOCK = "ok";
     const plan = mockFor(inp)({ model: "m", provider: "openui" } as never);
-    const st = "program" in plan ? styleFromProgram(plan.program) : null;
+    const st = plan.program ? styleFromProgram(plan.program) : null;
     if (st) seen.add(st.layout);
     check(`mock style ${n + 1} reads cleanly`, !!st && st.fixes.length === 0 && st.accent === "#2f6b3a", st ? `${st.layout} ${st.shapes.length} shapes ${st.fixes.join(";")}` : "null");
   }

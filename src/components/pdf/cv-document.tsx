@@ -18,6 +18,7 @@ import { Fragment } from "react";
 import { type Cv, displayPhone, type Extra, type Profile, type SectionKey, SKILL_GROUP_MIN, skillGroups, splitLanguages } from "@/lib/cv";
 import type { CvFormat, TemplateId } from "@/lib/store";
 
+import { type AiStyle, drawStyle, isAiLayout } from "@/lib/ai-style";
 import { type CvCustom, DENSITY, type FontPairId, type PaperId, SIZE_DELTA } from "@/lib/cv-style";
 import { filledLinks, hrefOf, shortUrl, LINK_LABELS } from "@/lib/links";
 
@@ -42,7 +43,18 @@ export type CvDocumentProps = {
   fit?: number;
   /** Paper size (default A4). */
   paper?: PaperId;
+  /**
+   * AI Style (read from the AI's OpenUI Lang by styleFromProgram). Only used when its layout is
+   * the template being drawn, and never for ATS templates. Build props with applyAiStyle().
+   */
+  aiStyle?: AiStyle | null;
 };
+
+/** The CV props with an AI style applied: its layout, accent and font pair. ATS never. */
+export function applyAiStyle(p: CvDocumentProps, style: AiStyle | null | undefined): CvDocumentProps {
+  if (!style || !isAiLayout(style.layout)) return { ...p, aiStyle: null };
+  return { ...p, template: style.layout, accent: style.accent, custom: { ...p.custom, font: style.font }, aiStyle: style };
+}
 
 const PAGE_SIZE: Record<PaperId, "A4" | "LETTER"> = { a4: "A4", letter: "LETTER" };
 const sizeOf = (p: CvDocumentProps) => PAGE_SIZE[p.paper ?? "a4"] ?? "A4";
@@ -61,7 +73,7 @@ export const NO_LIGATURES = { fontFeatureSettings: { liga: false, clig: false, d
 
 export function CvDocument(raw: CvDocumentProps) {
   // languages shown under Languages, never under Skills (also for CVs saved before that rule)
-  const props = { ...raw, cv: splitLanguages(raw.cv) };
+  const props = { ...raw, cv: splitLanguages(raw.cv), aiStyle: raw.aiStyle && raw.aiStyle.layout === raw.template && isAiLayout(raw.template) ? raw.aiStyle : null };
   const title = props.profile.fullName ? `CV ${props.profile.fullName}` : "CV";
   const render = TEMPLATE_RENDERERS[props.template] ?? TEMPLATE_RENDERERS.classic;
   return (
@@ -687,9 +699,10 @@ function GridPage(props: CvDocumentProps) {
   const L = 124;
   // The label sits in the left column but belongs to the heading block, so it always moves to
   // the next page together with its content.
+  const ah = aiHeadings(props, F.head);
   const label = (text: string) => (
     <View style={{ position: "absolute", left: -(L + 14), top: 0, width: L - 10 }}>
-      <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.title, color: accent }}>{text}</Text>
+      {ah ? ah(text, t.title) : <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.title, color: accent }}>{text}</Text>}
     </View>
   );
   const row = (k: SectionKey) => (
@@ -702,6 +715,7 @@ function GridPage(props: CvDocumentProps) {
   );
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, padding: 38 })}>
+      <AiShapes p={props} />
       <RunningHead p={props} />
       <View style={{ flexDirection: "row", borderBottomWidth: 0.6, borderBottomColor: rule, paddingBottom: 16 + 8 * t.k }}>
         <View style={{ flex: 1 }}>
@@ -741,7 +755,8 @@ function SidebarPhotoPage(props: CvDocumentProps) {
       <View style={{ width: 18, height: 1.5, backgroundColor: accent, marginTop: 4 }} />
     </View>
   );
-  const mainHeading = (text: string) => (
+  const ah = aiHeadings(props, F.head);
+  const mainHeading = (text: string) => ah ? <View style={{ marginTop: t.gap, marginBottom: t.gap * 0.45 }}>{ah(text, t.h)}</View> : (
     <View style={{ marginTop: t.gap, marginBottom: t.gap * 0.45, flexDirection: "row", alignItems: "center" }}>
       <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h, letterSpacing: -0.2 }}>{text}</Text>
       <View style={{ flex: 1, height: 0.6, backgroundColor: LINE, marginLeft: 10 }} />
@@ -751,6 +766,7 @@ function SidebarPhotoPage(props: CvDocumentProps) {
   const main = cv.order.filter((k) => !["skills", "education"].includes(k));
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, flexDirection: flip(props) ? "row-reverse" : "row", paddingTop: 28, paddingBottom: 32 })}>
+      <AiShapes p={props} />
       <RunningHead p={props} inset={flip(props) ? { left: 40, right: W + 30 } : { left: W + 30, right: 40 }} />
       <View fixed style={{ position: "absolute", top: 0, bottom: 0, width: W, backgroundColor: dark, ...(flip(props) ? { right: 0 } : { left: 0 }) }} />
       <View style={{ width: W }}>
@@ -797,7 +813,8 @@ function HighlightPage(props: CvDocumentProps) {
   const F = fontsOf(props);
   const t = typo(cv, BODY_BASE.highlight, props);
   const centred = props.custom?.nameAlign === "center";
-  const heading = (text: string) => (
+  const ah = aiHeadings(props, F.head);
+  const heading = (text: string) => ah ? <View style={{ marginTop: t.gap, marginBottom: t.gap * 0.4 }}>{ah(text, t.h)}</View> : (
     <View style={{ marginTop: t.gap, marginBottom: t.gap * 0.4, flexDirection: "row", alignItems: "center" }}>
       <View style={{ width: 8, height: 8, backgroundColor: accent, marginRight: 8 }} />
       <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h }}>{text}</Text>
@@ -805,6 +822,7 @@ function HighlightPage(props: CvDocumentProps) {
   );
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 46, paddingLeft: 50, paddingRight: 70 })}>
+      <AiShapes p={props} />
       <RunningHead p={props} />
       <View style={{ position: "absolute", top: 130, right: -12, transform: "rotate(90deg)" }}>
         <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: 12, letterSpacing: 6, color: tint(accent, 0.35) }}>RESUME</Text>
@@ -887,13 +905,18 @@ function MinimalPage(props: CvDocumentProps) {
   const bigSize = fitTitle(big, L - PADR, 30 + 4 * t.k, 4);
   // one space between all sections of a column (entries carry their gap above them)
   const G = 16 + 6 * t.k;
-  const heading = (text: string, right = false) => (
-    <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h, marginTop: G, marginBottom: 2, textAlign: right ? "right" : "left" }}>{text}</Text>
-  );
+  const ah = aiHeadings(props, F.head);
+  const heading = (text: string, right = false) =>
+    ah ? (
+      <View style={{ marginTop: G, marginBottom: 2 }}>{ah(text, t.h, right ? "right" : "left")}</View>
+    ) : (
+      <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h, marginTop: G, marginBottom: 2, textAlign: right ? "right" : "left" }}>{text}</Text>
+    );
   const look: Look = { font: F.body, size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: 8 + 3 * t.k, gapTop: true, subBelow: true };
   const main = cv.order.filter((k) => !["education", "skills"].includes(k));
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 46, paddingHorizontal: 44 })}>
+      <AiShapes p={props} />
       <RunningHead p={props} />
       <View style={{ flexDirection: "row" }}>
         <View style={{ width: L, paddingRight: PADR, alignItems: "flex-end" }}>
@@ -947,6 +970,72 @@ function RunningHead({ p, inset = { left: 40, right: 40 } }: { p: CvDocumentProp
       render={({ pageNumber }) => (pageNumber > 1 ? `${name ? `${name} · ` : ""}${word} ${pageNumber}` : "")}
     />
   );
+}
+
+/**
+ * AI Style shapes for page 1: one vector layer at the page origin, drawn FIRST so every text,
+ * photo and panel of the template lies on top of it. Not `fixed`, so only on page 1.
+ */
+function AiShapes({ p }: { p: CvDocumentProps }) {
+  if (!p.aiStyle) return null;
+  const drawn = drawStyle(p.aiStyle, p.paper ?? "a4", p.custom?.side === "right");
+  if (!drawn.length) return null;
+  // Plain absolute Views inside a 1 pt box at the page corner: a shape that starts in the
+  // bottom margin, placed on the page itself, is pushed to the next page again and again
+  // (react-pdf never finishes); inside this box it is not paginated. An Svg as tall as the
+  // page cannot be laid out on a padded page at all.
+  return (
+    <View style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1 }}>
+      {drawn.flatMap((d, i) =>
+        d.prims.map((x, j) =>
+          x.type === "rect" ? (
+            <View key={`${i}-${j}`} style={{ position: "absolute", left: x.x, top: x.y, width: x.w, height: x.h, backgroundColor: x.fill, borderRadius: x.r ?? 0 }} />
+          ) : (
+            <View key={`${i}-${j}`} style={{ position: "absolute", left: x.cx - x.r, top: x.cy - x.r, width: x.r * 2, height: x.r * 2, borderRadius: x.r, backgroundColor: x.fill }} />
+          ),
+        ),
+      )}
+    </View>
+  );
+}
+
+/**
+ * AI Style section headings (underline, pill, caps, number), or null without an AI style.
+ * Each template keeps its own spacing around the heading; only the heading itself changes.
+ */
+function aiHeadings(p: CvDocumentProps, font: string[]) {
+  const s = p.aiStyle;
+  if (!s) return null;
+  const seen = new Map<string, number>();
+  return function aiHeading(text: string, size: number, align: "left" | "right" = "left") {
+    if (!text.trim()) return <Text style={{ fontSize: size }}> </Text>;
+    const justify = align === "right" ? "flex-end" : "flex-start";
+    const head = { fontFamily: font, fontWeight: 700 as const, fontSize: size, color: INK };
+    if (s.heading === "pill")
+      return (
+        <View style={{ flexDirection: "row", justifyContent: justify }}>
+          <View style={{ backgroundColor: s.accent, borderRadius: size, paddingTop: size * 0.2, paddingBottom: size * 0.14, paddingHorizontal: size * 0.7 }}>
+            <Text style={{ ...head, fontSize: size * 0.9, color: "#ffffff" }}>{text}</Text>
+          </View>
+        </View>
+      );
+    if (s.heading === "caps") return <Text style={{ ...head, fontSize: size * 0.85, color: s.accent, letterSpacing: 0.6, textAlign: align }}>{text.toUpperCase()}</Text>;
+    if (s.heading === "number") {
+      if (!seen.has(text)) seen.set(text, seen.size + 1);
+      return (
+        <Text style={{ ...head, textAlign: align }}>
+          <Text style={{ color: s.accent }}>{String(seen.get(text)).padStart(2, "0")}  </Text>
+          {text}
+        </Text>
+      );
+    }
+    return (
+      <View style={{ alignItems: justify }}>
+        <Text style={head}>{text}</Text>
+        <View style={{ height: 1.4, alignSelf: "stretch", backgroundColor: s.accent, marginTop: 2 }} />
+      </View>
+    );
+  };
 }
 
 /** Rough number of text lines a section takes in a column about `cpl` characters wide. */
@@ -1008,15 +1097,16 @@ function SwissCleanPage(props: CvDocumentProps) {
   const accent = props.accent ?? DEFAULT_ACCENT;
   const F = fontsOf(props);
   const t = typo(cv, BODY_BASE.swissclean, props);
-  const heading = (text: string) => (
-    <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h - 0.5, marginTop: t.gap * 1.15, marginBottom: 4 }}>{text.toUpperCase()}</Text>
-  );
+  const ah = aiHeadings(props, F.head);
+  const heading = (text: string) =>
+    ah ? <View style={{ marginTop: t.gap * 1.15, marginBottom: 4 }}>{ah(text, t.h - 0.5)}</View> : <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h - 0.5, marginTop: t.gap * 1.15, marginBottom: 4 }}>{text.toUpperCase()}</Text>;
   const look: Look = { font: F.body, size: t.body, title: t.body + 0.3, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, stacked: true };
   const left = cv.order.filter((k) => ["skills", "projects", "activities", "extras"].includes(k));
   const right = cv.order.filter((k) => ["experience", "education"].includes(k));
   const photo = wantsPhoto(props);
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 40, paddingHorizontal: 42 })}>
+      <AiShapes p={props} />
       <RunningHead p={props} />
       <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
         <View style={{ flex: 1, paddingRight: 24 }}>
@@ -1058,9 +1148,13 @@ function AccentGridPage(props: CvDocumentProps) {
   const [first, rest] = splitName(profile.fullName);
   const nameSize = Math.min(30 + 6 * t.k, 190 / (0.62 * longestWord(profile.fullName)));
   const qr = qrLink(profile);
-  const heading = (text: string) => (
-    <Text style={{ fontFamily: F.head, fontSize: t.meta + 0.5, color: accent, letterSpacing: 0.8, marginTop: t.gap * 1.3, marginBottom: t.gap * 0.55 }}>{text.toUpperCase()}</Text>
-  );
+  const ah = aiHeadings(props, F.head);
+  const heading = (text: string) =>
+    ah ? (
+      <View style={{ marginTop: t.gap * 1.3, marginBottom: t.gap * 0.55 }}>{ah(text, t.body + 0.5)}</View>
+    ) : (
+      <Text style={{ fontFamily: F.head, fontSize: t.meta + 0.5, color: accent, letterSpacing: 0.8, marginTop: t.gap * 1.3, marginBottom: t.gap * 0.55 }}>{text.toUpperCase()}</Text>
+    );
   const look: Look = { font: F.body, size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, titleFont: F.head, metaTop: { color: accent, placeBelow: true } };
   // Skills, Languages, Certificates, Activities… in a two-column grid, balanced by height
   const blocks: { key: string; cv: Cv; k: SectionKey }[] = [];
@@ -1089,6 +1183,7 @@ function AccentGridPage(props: CvDocumentProps) {
   ) : null;
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 38, paddingHorizontal: 40 })}>
+      <AiShapes p={props} />
       <RunningHead p={props} />
       <View style={{ flexDirection: "row", alignItems: "stretch" }}>
         <View style={{ flex: 1, justifyContent: "flex-end" }}>
@@ -1136,7 +1231,8 @@ function BoldNamePage(props: CvDocumentProps) {
   const t = typo(cv, BODY_BASE.boldname, props);
   const [first, rest] = splitName(profile.fullName);
   const size = Math.min(56 + 6 * t.k, 330 / (0.68 * longestWord(profile.fullName)));
-  const heading = (text: string) => (
+  const ah = aiHeadings(props, F.head);
+  const heading = (text: string) => ah ? <View style={{ marginTop: t.gap, marginBottom: t.gap * 0.45 }}>{ah(text, t.body + 0.5)}</View> : (
     <View style={{ marginTop: t.gap, marginBottom: t.gap * 0.45, paddingBottom: 2, borderBottomWidth: 0.8, borderBottomColor: "#8f8f8f" }}>
       <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.body + 0.5, letterSpacing: 0.4 }}>{text.toUpperCase()}</Text>
     </View>
@@ -1164,6 +1260,7 @@ function BoldNamePage(props: CvDocumentProps) {
   const nameStyle = { fontFamily: F.head, fontWeight: 700 as const, fontSize: size, lineHeight: 0.92, letterSpacing: -size * 0.035 };
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 40, paddingHorizontal: 42 })}>
+      <AiShapes p={props} />
       <RunningHead p={props} />
       <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
         <View style={{ flex: 1 }}>
@@ -1215,9 +1312,9 @@ function SideProfilePage(props: CvDocumentProps) {
   const GREY = "#9a9a9a";
   // one space between all sections of the right column (entries carry their gap above them)
   const G = 18 + 6 * t.k;
-  const heading = (text: string) => (
-    <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.meta + 0.5, letterSpacing: 0.3, marginTop: G, marginBottom: 0 }}>{text.toUpperCase()}</Text>
-  );
+  const ah = aiHeadings(props, F.head);
+  const heading = (text: string) =>
+    ah ? <View style={{ marginTop: G, marginBottom: 0 }}>{ah(text, t.body + 0.3)}</View> : <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.meta + 0.5, letterSpacing: 0.3, marginTop: G, marginBottom: 0 }}>{text.toUpperCase()}</Text>;
   // a list titled "Languages" / "Bahasa" sits beside the skills; the other lists stay below
   const langList = cv.extras.find((x) => (x.kind ?? "other") === "other" && /language|bahasa/i.test(x.title) && x.items.length);
   const rest2 = langList ? { ...cv, extras: cv.extras.filter((x) => x.id !== langList.id) } : cv;
@@ -1241,6 +1338,7 @@ function SideProfilePage(props: CvDocumentProps) {
   );
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 44, paddingHorizontal: 44 })}>
+      <AiShapes p={props} />
       <RunningHead p={props} />
       <View style={{ flexDirection: flip(props) ? "row-reverse" : "row" }}>
         <View style={flip(props) ? { width: "40%", paddingLeft: 26 } : { width: "40%", paddingRight: 26 }}>
