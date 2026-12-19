@@ -38,6 +38,29 @@ function dynamicMock(input: TaskInput): string | null {
     const ch = pairs.filter(([h]) => said.includes(h));
     return [`root = Col([review])`, `review = DictationReview(${q(en ? "Possible misheard words" : "Kata yang mungkin salah dengar")}, [${ch.map((_, i) => `c${i}`).join(", ")}])`, ...ch.map(([h, m], i) => `c${i} = DictationChange(${q(h)}, ${q(m)})`)].join("\n");
   }
+  if (input.task === "cv-style") {
+    // colour from the wish, a different preset for each "Try another style"
+    const w = input.wish.toLowerCase();
+    const colour = /hijau|green/.test(w) ? "#2f6b3a" : /merah|red/.test(w) ? "#8a2236" : /ungu|purple/.test(w) ? "#5b3a8a" : /oranye|orange/.test(w) ? "#b4531a" : /biru|blue/.test(w) ? "#1f5fbf" : "#0b6e69";
+    const bold = /berani|bold|brave|tegas|kuat/.test(w);
+    const presets = [
+      { layout: "boldname", font: "display", heading: bold ? "pill" : "underline", band: `AccentBand("top", "${bold ? "thick" : "thin"}")`, shapes: bold ? [`"circle", "top-right", "solid", "l"`, `"dot-grid", "bottom", "soft", "m"`, `"line", "side-left", "solid", "m"`, `"corner-block", "behind-name", "soft", "m"`] : [`"circle", "top-right", "soft", "s"`] },
+      { layout: "accentgrid", font: "serif", heading: "number", band: `AccentBand("left", "thick")`, shapes: [`"corner-block", "top-right", "solid", "m"`, `"circle", "bottom", "soft", "l"`, `"dot-grid", "top-left", "solid", "m"`] },
+      { layout: "sideprofile", font: "arimo", heading: "caps", band: null, shapes: [`"band", "bottom", "solid", "m"`, `"circle", "behind-name", "soft", "l"`, `"dot-grid", "top-right", "soft", "s"`, `"line", "top-left", "solid", "m"`, `"corner-block", "side-left", "soft", "s"`] },
+    ];
+    const p = presets[input.avoid.length % presets.length];
+    const en = input.lang === "en";
+    const reason = [en ? "Bold green accents and strong headings make your marketing CV stand out." : "Aksen hijau tegas dan judul kuat membuat CV pemasaranmu menonjol.", en ? "Numbered sections and a serif voice feel organised yet creative." : "Bagian bernomor dan huruf serif terasa rapi sekaligus kreatif.", en ? "Quiet capitals and soft shapes keep the page calm and readable." : "Kapital tenang dan bentuk lembut menjaga halaman tetap nyaman dibaca."][input.avoid.length % 3];
+    return [
+      `root = Col([card])`,
+      `card = StyleCard(${q(reason)}, ${q(colour)}, layout, font, section, [${p.shapes.map((_, i) => `s${i}`).join(", ")}]${p.band ? ", band" : ""})`,
+      `layout = Layout(${q(p.layout)})`,
+      `font = FontPair(${q(p.font)})`,
+      `section = SectionStyle(${q(p.heading)})`,
+      ...(p.band ? [`band = ${p.band}`] : []),
+      ...p.shapes.map((s, i) => `s${i} = Shape(${s})`),
+    ].join("\n");
+  }
   if (!("data" in input) || input.task === "ask") return null;
   const d = JSON.parse(input.data) as Record<string, never>;
   const en = input.lang === "en";

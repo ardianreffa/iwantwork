@@ -1,0 +1,444 @@
+/**
+ * "AI Style" for creative CV templates. The AI writes an OpenUI Lang program from six design
+ * components (StyleCard, Layout, FontPair, SectionStyle, AccentBand, Shape). The SAME program is:
+ *   - rendered by the OpenUI renderer as a style card (src/components/genui/ai-style.tsx), and
+ *   - read here as data by styleFromProgram(), which checks every value and returns a style the
+ *     PDF (react-pdf) applies. Text in the PDF stays real text; shapes are drawn behind it.
+ *
+ * No React here: the parser is @openuidev/lang-core with a small library of the same schemas,
+ * so the design page can read a program without loading the whole component library.
+ *
+ * Safety rules enforced by the reader (whatever the AI wrote):
+ *   - only creative layouts (ATS templates never get shapes),
+ *   - at most 5 shapes, kinds and positions only from fixed lists,
+ *   - the accent is dark enough for text on white (contrast >= 4.5:1),
+ *   - "solid" shapes stay in the page margin and never touch text;
+ *     "soft" shapes may sit behind text but are so pale that text keeps its contrast,
+ *   - shapes are always drawn first, i.e. behind the text.
+ */
+import { createLibrary, createParser, defineComponent, type ElementNode, isElementNode } from "@openuidev/lang-core";
+import { z } from "zod";
+
+import type { TemplateId } from "./store";
+
+/* ---------------------------------- fixed lists ---------------------------------- */
+
+export const AI_LAYOUTS = ["grid", "sidebar", "highlight", "minimal", "swissclean", "accentgrid", "boldname", "sideprofile"] as const;
+export type AiLayout = (typeof AI_LAYOUTS)[number];
+export const SHAPE_KINDS = ["circle", "corner-block", "band", "line", "dot-grid"] as const;
+export type ShapeKind = (typeof SHAPE_KINDS)[number];
+export const SHAPE_POSITIONS = ["top-left", "top-right", "side-left", "bottom", "behind-name"] as const;
+export type ShapePosition = (typeof SHAPE_POSITIONS)[number];
+export const HEADING_STYLES = ["underline", "pill", "caps", "number"] as const;
+export type HeadingStyle = (typeof HEADING_STYLES)[number];
+export const AI_FONTS = ["display", "serif", "tinos", "arimo"] as const;
+export type AiFont = (typeof AI_FONTS)[number];
+export const BAND_EDGES = ["top", "bottom", "left"] as const;
+export const MAX_SHAPES = 5;
+export const MAX_REASON_WORDS = 14;
+
+/** Short descriptions for the prompt (English; the AI writes the visible text in the UI language). */
+export const LAYOUT_NOTES: Record<AiLayout, string> = {
+  grid: "thin grid lines, big 'Resume.' title, labels in a left column",
+  sidebar: "dark full-height sidebar with photo and name, content on the right",
+  highlight: "large name with the job title on an accent ribbon",
+  minimal: "very large job title top left, quiet two-column layout",
+  swissclean: "small capital name, two clean columns, lots of white space",
+  accentgrid: "big two-line name, accent dates, a two-column grid of lists",
+  boldname: "huge bold name over two lines, narrow left column",
+  sideprofile: "big name in a left column with the summary, content right",
+};
+
+/* ---------------------------------- the schemas ---------------------------------- */
+// Shared with the React components (src/components/genui/ai-style.tsx): same names, same
+// argument order, so the parser here maps positions to the same props as the renderer.
+
+export const layoutProps = z.object({ template: z.enum(AI_LAYOUTS) });
+export const fontPairProps = z.object({ pair: z.enum(AI_FONTS) });
+export const sectionStyleProps = z.object({ heading: z.enum(HEADING_STYLES) });
+export const accentBandProps = z.object({ edge: z.enum(BAND_EDGES), thickness: z.enum(["thin", "thick"]).optional() });
+export const shapeProps = z.object({
+  kind: z.enum(SHAPE_KINDS),
+  position: z.enum(SHAPE_POSITIONS),
+  tone: z.enum(["solid", "soft"]).optional(),
+  size: z.enum(["s", "m", "l"]).optional(),
+});
+
+export const DESCRIPTIONS = {
+  Layout: `The page layout: one creative CV template id (${AI_LAYOUTS.join(", ")}). ATS templates are not allowed.`,
+  FontPair: "Heading and body fonts: display (modern grotesk), serif (classic serif headings, sans body), tinos (Times-like), arimo (Arial-like).",
+  SectionStyle: "How section headings look: underline (accent rule under the heading), pill (white text on an accent pill), caps (small accent capitals), number (01, 02… before each heading).",
+  AccentBand: "Optional solid accent strip along one page edge (top, bottom or left), inside the margin. thickness thin or thick.",
+  Shape:
+    "One decorative shape, drawn BEHIND the text. kind: circle, corner-block, band, line, dot-grid. position: top-left, top-right, side-left, bottom, behind-name. tone solid = strong accent, kept in the page margin; tone soft = very pale tint that may sit behind text (behind-name is always soft). size s, m or l.",
+  StyleCard:
+    "A CV style proposal shown as a card with a small page preview and buttons. reason: why it fits, at most 14 words. accent: one #rrggbb colour dark enough for text on white. At most 5 shapes.",
+} as const;
+
+const Layout = defineComponent({ name: "Layout", description: DESCRIPTIONS.Layout, props: layoutProps, component: null });
+const FontPair = defineComponent({ name: "FontPair", description: DESCRIPTIONS.FontPair, props: fontPairProps, component: null });
+const SectionStyle = defineComponent({ name: "SectionStyle", description: DESCRIPTIONS.SectionStyle, props: sectionStyleProps, component: null });
+const AccentBand = defineComponent({ name: "AccentBand", description: DESCRIPTIONS.AccentBand, props: accentBandProps, component: null });
+const Shape = defineComponent({ name: "Shape", description: DESCRIPTIONS.Shape, props: shapeProps, component: null });
+
+export const styleCardProps = z.object({
+  reason: z.string(),
+  accent: z.string(),
+  // optional for the parser: a wrong value drops only that part, and the reader falls back
+  layout: z.optional(Layout.ref),
+  font: z.optional(FontPair.ref),
+  section: z.optional(SectionStyle.ref),
+  shapes: z.array(Shape.ref).optional(),
+  band: z.optional(AccentBand.ref),
+});
+
+/* ------------------------------------ parsing ------------------------------------ */
+
+let parser: ReturnType<typeof createParser> | null = null;
+function getParser() {
+  if (parser) return parser;
+  const StyleCard = defineComponent({ name: "StyleCard", description: DESCRIPTIONS.StyleCard, props: styleCardProps, component: null });
+  const Col = defineComponent({ name: "Col", description: "Vertical layout", props: z.object({ children: z.array(z.any()) }), component: null });
+  const lib = createLibrary({ root: "Col", components: [Col, StyleCard, Layout, FontPair, SectionStyle, AccentBand, Shape] });
+  parser = createParser(lib.toJSONSchema(), "Col");
+  return parser;
+}
+
+/* ----------------------------------- the style ----------------------------------- */
+
+export type AiShape = { kind: ShapeKind; position: ShapePosition; tone: "solid" | "soft"; size: "s" | "m" | "l" };
+export type AiStyle = {
+  layout: AiLayout;
+  /** Accent for text, rules and solid shapes; contrast with white >= 4.5. */
+  accent: string;
+  font: AiFont;
+  heading: HeadingStyle;
+  band: { edge: (typeof BAND_EDGES)[number]; thickness: "thin" | "thick" } | null;
+  shapes: AiShape[];
+  reason: string;
+  /** What the reader changed to keep the rules (for the card and the tests). */
+  fixes: string[];
+};
+
+export const isAiLayout = (t: string): t is AiLayout => (AI_LAYOUTS as readonly string[]).includes(t);
+
+const pick = <T extends string>(list: readonly T[], v: unknown): T | null => (typeof v === "string" && (list as readonly string[]).includes(v.trim()) ? (v.trim() as T) : null);
+const propsOf = (v: unknown): Record<string, unknown> => (isElementNode(v) ? v.props : v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+
+function findCard(node: unknown, depth = 0): ElementNode | null {
+  if (depth > 6 || !node) return null;
+  if (Array.isArray(node)) {
+    for (const x of node) {
+      const f = findCard(x, depth + 1);
+      if (f) return f;
+    }
+    return null;
+  }
+  if (!isElementNode(node)) return null;
+  if (node.typeName === "StyleCard") return node;
+  for (const v of Object.values(node.props)) {
+    const f = findCard(v, depth + 1);
+    if (f) return f;
+  }
+  return null;
+}
+
+/**
+ * Reads an AI Style program (OpenUI Lang) into a checked style, or null when it holds no
+ * StyleCard. `fallback` is used for a missing or forbidden layout / accent.
+ */
+export function styleFromProgram(program: string, fallback: { layout?: TemplateId; accent?: string } = {}): AiStyle | null {
+  if (!program || !/StyleCard\s*\(/.test(program)) return null;
+  let root: ElementNode | null = null;
+  try {
+    root = getParser().parse(program).root;
+  } catch {
+    return null;
+  }
+  const card = findCard(root);
+  if (!card) return null;
+  const p = card.props;
+  const fixes: string[] = [];
+
+  const rawLayout = propsOf(p.layout).template;
+  let layout = pick(AI_LAYOUTS, rawLayout);
+  if (!layout) {
+    layout = fallback.layout && isAiLayout(fallback.layout) ? fallback.layout : "boldname";
+    fixes.push(typeof rawLayout === "string" && rawLayout ? `layout "${rawLayout}" is not a creative template → ${layout}` : `no layout → ${layout}`);
+  }
+
+  let accent = normHex(p.accent);
+  if (!accent) {
+    accent = normHex(fallback.accent) ?? "#1f5fbf";
+    fixes.push("no valid accent colour → current accent");
+  }
+  const readable = readableAccent(accent);
+  if (readable !== accent) {
+    fixes.push(`accent ${accent} darkened to ${readable} so text stays readable`);
+    accent = readable;
+  }
+
+  const font = pick(AI_FONTS, propsOf(p.font).pair) ?? "display";
+  const heading = pick(HEADING_STYLES, propsOf(p.section).heading) ?? "underline";
+
+  let band: AiStyle["band"] = null;
+  if (p.band) {
+    const b = propsOf(p.band);
+    const edge = pick(BAND_EDGES, b.edge);
+    if (edge) band = { edge, thickness: b.thickness === "thick" ? "thick" : "thin" };
+  }
+
+  const rawShapes = Array.isArray(p.shapes) ? p.shapes : [];
+  const shapes: AiShape[] = [];
+  for (const s of rawShapes) {
+    const x = propsOf(s);
+    const kind = pick(SHAPE_KINDS, x.kind);
+    const position = pick(SHAPE_POSITIONS, x.position);
+    if (!kind || !position) {
+      fixes.push(`shape dropped (unknown ${!kind ? "kind" : "position"} ${JSON.stringify(!kind ? x.kind : x.position)})`);
+      continue;
+    }
+    let tone: AiShape["tone"] = x.tone === "soft" ? "soft" : "solid";
+    if (position === "behind-name" && tone === "solid") {
+      tone = "soft";
+      fixes.push("a shape behind the name is always soft");
+    }
+    if (kind === "line" && tone === "soft") tone = "solid"; // a pale hairline is invisible
+    shapes.push({ kind, position, tone, size: x.size === "s" || x.size === "l" ? x.size : "m" });
+  }
+  if (shapes.length > MAX_SHAPES) {
+    fixes.push(`${shapes.length} shapes → ${MAX_SHAPES}`);
+    shapes.length = MAX_SHAPES;
+  }
+  if (layout === "sidebar") {
+    // the dark sidebar covers the left side; a shape there would be hidden, a pale one behind
+    // the white name would lower its contrast
+    const kept = shapes.filter((s) => s.position !== "behind-name" && s.position !== "side-left");
+    if (kept.length < shapes.length) fixes.push("shapes under the dark sidebar dropped");
+    shapes.length = 0;
+    shapes.push(...kept);
+  }
+
+  const words = String(p.reason ?? "").trim().split(/\s+/).filter(Boolean);
+  if (words.length > MAX_REASON_WORDS) fixes.push(`reason shortened to ${MAX_REASON_WORDS} words`);
+  const reason = words.slice(0, MAX_REASON_WORDS).join(" ");
+
+  return { layout, accent, font, heading, band, shapes, reason, fixes };
+}
+
+/* ------------------------------------ colour ------------------------------------- */
+
+export function normHex(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const s = v.trim().toLowerCase();
+  const m3 = /^#?([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(s);
+  if (m3) return `#${m3[1]}${m3[1]}${m3[2]}${m3[2]}${m3[3]}${m3[3]}`;
+  const m6 = /^#?([0-9a-f]{6})$/.exec(s);
+  return m6 ? `#${m6[1]}` : null;
+}
+
+const rgb = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+const lum = (hex: string) => {
+  const [r, g, b] = rgb(hex).map((c) => {
+    const x = c / 255;
+    return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+/** WCAG contrast ratio of two #rrggbb colours (1 … 21). */
+export function contrast(a: string, b: string) {
+  const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
+}
+const toHex = (c: number[]) => `#${c.map((x) => Math.round(Math.max(0, Math.min(255, x))).toString(16).padStart(2, "0")).join("")}`;
+/** Mix with white: 0 = colour, 1 = white. */
+export const tintHex = (hex: string, amount: number) => toHex(rgb(hex).map((c) => c + (255 - c) * amount));
+/** Mix with black: 0 = colour, 1 = black. */
+export const shadeHex = (hex: string, amount: number) => toHex(rgb(hex).map((c) => c * (1 - amount)));
+
+/** Darkens the accent until text in it (and white text on it) reads: contrast with white >= 4.5. */
+export function readableAccent(hex: string) {
+  let a = 0;
+  let c = hex;
+  while (contrast(c, "#ffffff") < 4.5 && a < 1) {
+    a += 0.04;
+    c = shadeHex(hex, a);
+  }
+  return c;
+}
+
+export const TEXT_INK = "#151515";
+/**
+ * The pale fill of a soft shape: so close to white that every text colour on the page keeps
+ * (almost) its contrast. Rules: contrast with white <= 1.12, with the ink >= 12 and with the
+ * accent >= 4.2 (the accent is >= 4.5 on white).
+ */
+export function softFill(accent: string) {
+  for (let a = 0.8; a < 1; a += 0.01) {
+    const c = tintHex(accent, a);
+    if (contrast(c, "#ffffff") <= 1.12 && contrast(c, TEXT_INK) >= 12 && contrast(c, accent) >= 4.2) return c;
+  }
+  return "#fafafa";
+}
+
+/* ----------------------------------- geometry ------------------------------------ */
+// One function for the PDF and for the card's mini page, in PDF points (72 per inch).
+
+/** Page-1 padding of each creative layout (keep in step with src/components/pdf/cv-document.tsx). */
+export const LAYOUT_PAD: Record<AiLayout, { t: number; r: number; b: number; l: number }> = {
+  grid: { t: 38, r: 38, b: 38, l: 38 },
+  sidebar: { t: 28, r: 30, b: 32, l: 30 },
+  highlight: { t: 46, r: 70, b: 46, l: 50 },
+  minimal: { t: 46, r: 44, b: 46, l: 44 },
+  swissclean: { t: 40, r: 42, b: 40, l: 42 },
+  accentgrid: { t: 38, r: 40, b: 38, l: 40 },
+  boldname: { t: 40, r: 42, b: 40, l: 42 },
+  sideprofile: { t: 44, r: 44, b: 44, l: 44 },
+};
+/** Rough area of the name on page 1 (for behind-name), from the top-left of the page. */
+const NAME_BOX: Record<AiLayout, { x: number; y: number; w: number; h: number }> = {
+  grid: { x: 26, y: 26, w: 300, h: 130 },
+  sidebar: { x: 0, y: 0, w: 0, h: 0 },
+  highlight: { x: 38, y: 34, w: 330, h: 90 },
+  minimal: { x: 30, y: 34, w: 190, h: 150 },
+  swissclean: { x: 30, y: 28, w: 260, h: 50 },
+  accentgrid: { x: 28, y: 26, w: 260, h: 110 },
+  boldname: { x: 30, y: 28, w: 380, h: 130 },
+  sideprofile: { x: 32, y: 32, w: 210, h: 150 },
+};
+export const PAGE_PT = { a4: { w: 595.28, h: 841.89 }, letter: { w: 612, h: 792 } } as const;
+
+export type Prim =
+  | { type: "rect"; x: number; y: number; w: number; h: number; fill: string; r?: number }
+  | { type: "circle"; cx: number; cy: number; r: number; fill: string };
+export type Drawn = { shape: AiShape | "band"; tone: "solid" | "soft"; box: { x: number; y: number; w: number; h: number }; prims: Prim[] };
+
+const GAP = 6; // solid shapes keep this far from the content area
+
+/**
+ * Everything to draw for a style on page 1, in points. `box` is the outer bounds of the
+ * shape (clipped to the page); solid boxes lie inside the margin by construction.
+ */
+export function drawStyle(style: AiStyle, paper: "a4" | "letter" = "a4", flip = false): Drawn[] {
+  const { w: W, h: H } = PAGE_PT[paper] ?? PAGE_PT.a4;
+  const pad = { ...LAYOUT_PAD[style.layout] };
+  if (style.layout === "sidebar") {
+    // the content column sits beside the 196 pt sidebar; its own margins are 30 pt
+    pad.l = flip ? 30 : 196;
+    pad.r = flip ? 196 : 30;
+  }
+  const solid = style.accent;
+  const soft = softFill(style.accent);
+  const out: Drawn[] = [];
+  const mT = pad.t - GAP;
+  const mB = pad.b - GAP;
+  const mL = pad.l - GAP;
+  const mR = pad.r - GAP;
+
+  if (style.band) {
+    const thick = style.band.thickness === "thick";
+    const e = style.band.edge;
+    const sz = e === "left" ? Math.min(mL, thick ? mL * 0.7 : 7) : Math.min(e === "top" ? mT : mB, thick ? (e === "top" ? mT : mB) * 0.7 : 7);
+    const box = e === "top" ? { x: 0, y: 0, w: W, h: sz } : e === "bottom" ? { x: 0, y: H - sz, w: W, h: sz } : { x: 0, y: 0, w: sz, h: H };
+    out.push({ shape: "band", tone: "solid", box, prims: [{ type: "rect", ...box, fill: solid }] });
+  }
+
+  const k = { s: 0.6, m: 0.8, l: 1 } as const;
+  for (const s of style.shapes) {
+    const f = k[s.size];
+    const fill = s.tone === "solid" ? solid : soft;
+    let prims: Prim[] = [];
+    if (s.position === "top-left" || s.position === "top-right") {
+      const right = s.position === "top-right";
+      const cx = right ? W : 0;
+      if (s.tone === "solid") {
+        // inside the top margin (and the side margin for a circle at the corner)
+        const r = Math.min(mT, right ? mR : mL) * f;
+        if (s.kind === "circle") prims = [{ type: "circle", cx, cy: 0, r, fill }];
+        else if (s.kind === "corner-block") {
+          const w = W * 0.3 * f;
+          prims = [{ type: "rect", x: right ? W - w : 0, y: 0, w, h: mT * f, fill }];
+        } else if (s.kind === "band") prims = [{ type: "rect", x: 0, y: 0, w: W, h: mT * 0.5 * f, fill }];
+        else if (s.kind === "line") prims = [{ type: "rect", x: right ? W * 0.55 : 0, y: mT * 0.5, w: W * 0.45, h: 2, fill }];
+        else prims = dots(right ? W - W * 0.28 * f : 6, 6, W * 0.28 * f - 6, mT - 8, fill);
+      } else {
+        const R = { s: 80, m: 120, l: 160 }[s.size];
+        if (s.kind === "circle") prims = [{ type: "circle", cx, cy: 0, r: R, fill }];
+        else if (s.kind === "corner-block") prims = [{ type: "rect", x: right ? W - R * 1.1 : 0, y: 0, w: R * 1.1, h: R * 1.1, fill }];
+        else if (s.kind === "band") prims = [{ type: "rect", x: 0, y: 0, w: W, h: R * 0.7, fill }];
+        else prims = dots(right ? W - R : 8, 8, R - 8, R - 8, fill, 2.4);
+      }
+    } else if (s.position === "side-left") {
+      if (s.tone === "solid") {
+        const w = Math.max(3, mL * (s.kind === "line" ? 0.12 : 0.6) * f);
+        if (s.kind === "circle") {
+          const r = (mL * f) / 2;
+          prims = [0.3, 0.5, 0.7].map((y) => ({ type: "circle" as const, cx: mL / 2, cy: H * y, r: Math.min(r, 14), fill }));
+        } else if (s.kind === "dot-grid") prims = dots(6, H * 0.3, mL - 10, H * 0.4, fill);
+        else prims = [{ type: "rect", x: s.kind === "line" ? mL * 0.5 : 0, y: s.kind === "corner-block" ? H * 0.25 : 0, w, h: s.kind === "corner-block" ? H * 0.5 : H, fill }];
+      } else {
+        const w = { s: 40, m: 70, l: 100 }[s.size];
+        if (s.kind === "circle") prims = [{ type: "circle", cx: 0, cy: H * 0.5, r: w * 1.4, fill }];
+        else if (s.kind === "dot-grid") prims = dots(8, H * 0.25, w, H * 0.5, fill, 2.4);
+        else prims = [{ type: "rect", x: 0, y: s.kind === "corner-block" ? H * 0.2 : 0, w, h: s.kind === "corner-block" ? H * 0.6 : H, fill }];
+      }
+    } else if (s.position === "bottom") {
+      if (s.tone === "solid") {
+        const h = Math.max(3, mB * (s.kind === "line" ? 0.1 : 0.6) * f);
+        if (s.kind === "circle") prims = [{ type: "circle", cx: W, cy: H, r: Math.min(mB, mR) * f, fill }];
+        else if (s.kind === "dot-grid") prims = dots(W * 0.3, H - mB + 4, W * 0.4, mB - 8, fill);
+        else prims = [{ type: "rect", x: s.kind === "corner-block" ? W * 0.6 : 0, y: s.kind === "line" ? H - mB * 0.5 : H - h, w: s.kind === "corner-block" ? W * 0.4 : W, h: s.kind === "line" ? 2 : h, fill }];
+      } else {
+        const h = { s: 50, m: 80, l: 110 }[s.size];
+        if (s.kind === "circle") prims = [{ type: "circle", cx: W, cy: H, r: h * 1.6, fill }];
+        else if (s.kind === "dot-grid") prims = dots(W - h * 2 - 8, H - h, h * 2, h - 8, fill, 2.4);
+        else prims = [{ type: "rect", x: s.kind === "corner-block" ? W - h * 2 : 0, y: H - h, w: s.kind === "corner-block" ? h * 2 : W, h, fill }];
+      }
+    } else {
+      // behind-name: always soft, roughly where each layout puts the name
+      const b = NAME_BOX[style.layout];
+      if (!b.w) continue;
+      const g = { s: 0.75, m: 0.9, l: 1 }[s.size];
+      if (s.kind === "circle") prims = [{ type: "circle", cx: b.x + b.h * 0.5, cy: b.y + b.h * 0.5, r: b.h * 0.6 * g, fill }];
+      else if (s.kind === "dot-grid") prims = dots(b.x, b.y, b.w * g, b.h * g, fill, 2.4);
+      else if (s.kind === "band") prims = [{ type: "rect", x: 0, y: b.y + b.h * 0.25, w: W, h: b.h * 0.5 * g, fill }];
+      else prims = [{ type: "rect", x: b.x, y: b.y, w: b.w * g, h: b.h * g, fill, r: s.kind === "corner-block" ? 0 : 6 }];
+    }
+    if (!prims.length) continue;
+    out.push({ shape: s, tone: s.tone, box: clip(bounds(prims), W, H), prims });
+  }
+  return out;
+}
+
+function dots(x: number, y: number, w: number, h: number, fill: string, r = 1.5): Prim[] {
+  const step = r * 5;
+  const out: Prim[] = [];
+  for (let yy = y + r; yy <= y + h - r && out.length < 400; yy += step) for (let xx = x + r; xx <= x + w - r; xx += step) out.push({ type: "circle", cx: xx, cy: yy, r, fill });
+  return out;
+}
+function bounds(prims: Prim[]) {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const p of prims) {
+    const [a, b, c, d] = p.type === "rect" ? [p.x, p.y, p.x + p.w, p.y + p.h] : [p.cx - p.r, p.cy - p.r, p.cx + p.r, p.cy + p.r];
+    x0 = Math.min(x0, a);
+    y0 = Math.min(y0, b);
+    x1 = Math.max(x1, c);
+    y1 = Math.max(y1, d);
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+function clip(b: { x: number; y: number; w: number; h: number }, W: number, H: number) {
+  const x = Math.max(0, b.x);
+  const y = Math.max(0, b.y);
+  return { x, y, w: Math.min(W, b.x + b.w) - x, h: Math.min(H, b.y + b.h) - y };
+}
+
+/** One-line summary of a style (for "Try another style": the AI is told what to avoid). */
+export const styleSummary = (s: AiStyle) =>
+  `${s.layout}, ${s.font}, ${s.heading} headings, accent ${s.accent}, ${s.band ? `${s.band.thickness} ${s.band.edge} band, ` : ""}shapes: ${s.shapes.map((x) => `${x.tone} ${x.kind} ${x.position}`).join("; ") || "none"}`;

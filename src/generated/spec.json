@@ -384,6 +384,30 @@
     "DictationChange": {
       "signature": "DictationChange(heard: string, meant: string)",
       "description": "One misheard word or phrase. heard: copied EXACTLY from the answer. meant: what the candidate meant, spelled as in the CV, the job post or the question."
+    },
+    "StyleCard": {
+      "signature": "StyleCard(reason: string, accent: string, layout?: Layout, font?: FontPair, section?: SectionStyle, shapes?: Shape[], band?: AccentBand)",
+      "description": "A CV style proposal shown as a card with a small page preview and buttons. reason: why it fits, at most 14 words. accent: one #rrggbb colour dark enough for text on white. At most 5 shapes."
+    },
+    "Layout": {
+      "signature": "Layout(template: \"grid\" | \"sidebar\" | \"highlight\" | \"minimal\" | \"swissclean\" | \"accentgrid\" | \"boldname\" | \"sideprofile\")",
+      "description": "The page layout: one creative CV template id (grid, sidebar, highlight, minimal, swissclean, accentgrid, boldname, sideprofile). ATS templates are not allowed."
+    },
+    "FontPair": {
+      "signature": "FontPair(pair: \"display\" | \"serif\" | \"tinos\" | \"arimo\")",
+      "description": "Heading and body fonts: display (modern grotesk), serif (classic serif headings, sans body), tinos (Times-like), arimo (Arial-like)."
+    },
+    "SectionStyle": {
+      "signature": "SectionStyle(heading: \"underline\" | \"pill\" | \"caps\" | \"number\")",
+      "description": "How section headings look: underline (accent rule under the heading), pill (white text on an accent pill), caps (small accent capitals), number (01, 02… before each heading)."
+    },
+    "AccentBand": {
+      "signature": "AccentBand(edge: \"top\" | \"bottom\" | \"left\", thickness?: \"thin\" | \"thick\")",
+      "description": "Optional solid accent strip along one page edge (top, bottom or left), inside the margin. thickness thin or thick."
+    },
+    "Shape": {
+      "signature": "Shape(kind: \"circle\" | \"corner-block\" | \"band\" | \"line\" | \"dot-grid\", position: \"top-left\" | \"top-right\" | \"side-left\" | \"bottom\" | \"behind-name\", tone?: \"solid\" | \"soft\", size?: \"s\" | \"m\" | \"l\")",
+      "description": "One decorative shape, drawn BEHIND the text. kind: circle, corner-block, band, line, dot-grid. position: top-left, top-right, side-left, bottom, behind-name. tone solid = strong accent, kept in the page margin; tone soft = very pale tint that may sit behind text (behind-name is always soft). size s, m or l."
     }
   },
   "componentGroups": [
@@ -1008,6 +1032,24 @@
       },
       "DictationChange": {
         "$ref": "#/$defs/DictationChange"
+      },
+      "StyleCard": {
+        "$ref": "#/$defs/StyleCard"
+      },
+      "Layout": {
+        "$ref": "#/$defs/Layout"
+      },
+      "FontPair": {
+        "$ref": "#/$defs/FontPair"
+      },
+      "SectionStyle": {
+        "$ref": "#/$defs/SectionStyle"
+      },
+      "AccentBand": {
+        "$ref": "#/$defs/AccentBand"
+      },
+      "Shape": {
+        "$ref": "#/$defs/Shape"
       }
     },
     "required": [
@@ -1106,7 +1148,13 @@
       "PrepBrief",
       "PrepPoint",
       "DictationReview",
-      "DictationChange"
+      "DictationChange",
+      "StyleCard",
+      "Layout",
+      "FontPair",
+      "SectionStyle",
+      "AccentBand",
+      "Shape"
     ],
     "additionalProperties": false,
     "$defs": {
@@ -3895,6 +3943,173 @@
         ],
         "additionalProperties": false,
         "description": "One misheard word or phrase. heard: copied EXACTLY from the answer. meant: what the candidate meant, spelled as in the CV, the job post or the question."
+      },
+      "StyleCard": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "accent": {
+            "type": "string"
+          },
+          "layout": {
+            "$ref": "#/$defs/Layout"
+          },
+          "font": {
+            "$ref": "#/$defs/FontPair"
+          },
+          "section": {
+            "$ref": "#/$defs/SectionStyle"
+          },
+          "shapes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Shape"
+            }
+          },
+          "band": {
+            "$ref": "#/$defs/AccentBand"
+          }
+        },
+        "required": [
+          "reason",
+          "accent"
+        ],
+        "additionalProperties": false,
+        "description": "A CV style proposal shown as a card with a small page preview and buttons. reason: why it fits, at most 14 words. accent: one #rrggbb colour dark enough for text on white. At most 5 shapes."
+      },
+      "Layout": {
+        "type": "object",
+        "properties": {
+          "template": {
+            "type": "string",
+            "enum": [
+              "grid",
+              "sidebar",
+              "highlight",
+              "minimal",
+              "swissclean",
+              "accentgrid",
+              "boldname",
+              "sideprofile"
+            ]
+          }
+        },
+        "required": [
+          "template"
+        ],
+        "additionalProperties": false,
+        "description": "The page layout: one creative CV template id (grid, sidebar, highlight, minimal, swissclean, accentgrid, boldname, sideprofile). ATS templates are not allowed."
+      },
+      "FontPair": {
+        "type": "object",
+        "properties": {
+          "pair": {
+            "type": "string",
+            "enum": [
+              "display",
+              "serif",
+              "tinos",
+              "arimo"
+            ]
+          }
+        },
+        "required": [
+          "pair"
+        ],
+        "additionalProperties": false,
+        "description": "Heading and body fonts: display (modern grotesk), serif (classic serif headings, sans body), tinos (Times-like), arimo (Arial-like)."
+      },
+      "SectionStyle": {
+        "type": "object",
+        "properties": {
+          "heading": {
+            "type": "string",
+            "enum": [
+              "underline",
+              "pill",
+              "caps",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "heading"
+        ],
+        "additionalProperties": false,
+        "description": "How section headings look: underline (accent rule under the heading), pill (white text on an accent pill), caps (small accent capitals), number (01, 02… before each heading)."
+      },
+      "Shape": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "circle",
+              "corner-block",
+              "band",
+              "line",
+              "dot-grid"
+            ]
+          },
+          "position": {
+            "type": "string",
+            "enum": [
+              "top-left",
+              "top-right",
+              "side-left",
+              "bottom",
+              "behind-name"
+            ]
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "solid",
+              "soft"
+            ]
+          },
+          "size": {
+            "type": "string",
+            "enum": [
+              "s",
+              "m",
+              "l"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "position"
+        ],
+        "additionalProperties": false,
+        "description": "One decorative shape, drawn BEHIND the text. kind: circle, corner-block, band, line, dot-grid. position: top-left, top-right, side-left, bottom, behind-name. tone solid = strong accent, kept in the page margin; tone soft = very pale tint that may sit behind text (behind-name is always soft). size s, m or l."
+      },
+      "AccentBand": {
+        "type": "object",
+        "properties": {
+          "edge": {
+            "type": "string",
+            "enum": [
+              "top",
+              "bottom",
+              "left"
+            ]
+          },
+          "thickness": {
+            "type": "string",
+            "enum": [
+              "thin",
+              "thick"
+            ]
+          }
+        },
+        "required": [
+          "edge"
+        ],
+        "additionalProperties": false,
+        "description": "Optional solid accent strip along one page edge (top, bottom or left), inside the margin. thickness thin or thick."
       }
     },
     "functions": {
@@ -5515,6 +5730,7 @@
       "NEVER invent numbers, achievements, job titles, employers, dates or experience the user did not give. This applies to CV text, example answers (betterAnswer) and suggestions. Where a fact or number is needed but unknown, write a placeholder in square brackets such as [jumlah], [persentase], [nama perusahaan] or [tahun], and add one short line asking the user to fill in the placeholders. Do not add new duties, results or qualities either: if the user only said they served 40 customers a day, do not add 'with high satisfaction' or 'handled documents'; write '[hasil atau pencapaian]' instead.",
       "SCREEN COMPOSITION: you choose and arrange the screen. Combine several components in one root Col when that answers the question better (e.g. StatTile row + JobList + NextSteps, or JobCompare + HonestNote + NextSteps). Pick the layout that best fits the question; do not always use the same one. Prefer the job-seeker components over long Text or Markdown. Put StatTiles side by side in a Row.",
       "FACTS ABOUT JOBS: company, salary, location, requirements and vacancy details may ONLY come from DATA or a searchJobs tool result. Show vacancies with JobList or JobCompare using their ids; the app fills the real facts. If a fact is missing, say 'not stated' (or 'tidak disebut') and add a HonestNote(kind 'missing'). Never invent jobs, ids, companies or salaries.",
+      "AI STYLE (StyleCard): build it ONLY from Layout, FontPair, SectionStyle, AccentBand and Shape; no other components inside or beside it. Layout is always a creative template, never an ATS one (classic, modern, professional, compact). At most 5 Shape. Shapes are decoration drawn BEHIND the text and must never cover it: use tone \"solid\" only at the page edges (top-left, top-right, side-left, bottom) and \"soft\" for anything that could sit behind text (behind-name is always soft). The accent must keep text readable on white (contrast at least 4.5:1): no light or neon colours.",
       "Scores you compute yourself (matchScore, skill levels, interview scores) are assessments, not facts about the user, and are allowed; base them only on what the user wrote."
     ],
     "examples": [
