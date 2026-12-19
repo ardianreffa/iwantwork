@@ -45,7 +45,10 @@ export const FREE_KINDS = ["circle", "corner-block", "line", "band", "dot-grid"]
 export type FreeKind = (typeof FREE_KINDS)[number];
 export const MAX_ALL_SHAPES = 8;
 /** Positions snap to this grid (points). */
-export const SNAP = 4;
+/** The reader keeps positions and sizes in whole points (arrow keys and guide lines can land on any point). */
+export const SNAP = 1;
+/** The page editor's own grid while dragging freely (guide lines and arrow keys are exact). */
+export const GRID = 4;
 export const PLACE_TARGETS = ["qr"] as const;
 /** QR code size per creative layout (keep in step with QrBlock in cv-document.tsx); the label adds ~10 pt. */
 export const QR_SIZE: Record<string, number> = { grid: 56, sidebar: 64, highlight: 54, minimal: 56, swissclean: 56, accentgrid: 54, boldname: 50, sideprofile: 56 };
@@ -335,7 +338,8 @@ export function styleFromProgram(program: string, fallback: { layout?: TemplateI
       break;
     }
     const snap = (n: number) => Math.round(n / SNAP) * SNAP;
-    let w = Math.max(kind === "line" ? 8 : 8, Math.min(page.w, snap(nums[2])));
+    // a full-width shape stays exactly the page's width
+    let w = Math.max(8, snap(nums[2]) >= page.w - 0.5 ? page.w : Math.min(page.w, snap(nums[2])));
     let h = Math.max(kind === "line" ? 1 : 8, Math.min(page.h, kind === "line" ? Math.min(nums[3], 8) : snap(nums[3])));
     if (kind === "circle") w = h = Math.max(w, h);
     // wholly inside the page: x + w <= page width, y + h <= page height

@@ -93,7 +93,7 @@ const card2 = (free: string[], places: string[] = [], layout = "boldname", shape
   ["root = Col([card])", `card = StyleCard("", "#1f5fbf", l, f, s, [${shapes.map((_, i) => `a${i}`).join(", ")}], null, [], [${free.map((_, i) => `f${i}`).join(", ")}], [${places.map((_, i) => `p${i}`).join(", ")}])`, `l = Layout("${layout}")`, `f = FontPair("display")`, `s = SectionStyle("template")`, ...shapes.map((x, i) => `a${i} = ${x}`), ...free.map((x, i) => `f${i} = ${x}`), ...places.map((x, i) => `p${i} = ${x}`)].join("\n");
 let s2 = styleFromProgram(card2(['FreeShape("circle", 301, 203, 50, 90, "#2f6b3a", 0.9)', 'FreeShape("band", 0, 0, 595, 30, "#8a2236", 1)', 'FreeShape("star", 1, 1, 1, 1)', 'FreeShape("line", 10, 10, 9999, 40, "#000000", 7)']))!;
 const [c0, b0, l0] = s2.free;
-check(s2.free.length === 3 && c0.x === 300 && c0.y === 204 && c0.w === 92 && c0.h === 92, `snapped to 4 pt, a circle stays round: ${JSON.stringify(c0)}`);
+check(s2.free.length === 3 && c0.x === 301 && c0.y === 203 && c0.w === 90 && c0.h === 90, `rounded to whole points, a circle stays round: ${JSON.stringify(c0)}`);
 check(c0.opacity < 0.9 && ["#151515", "#555555", "#1f5fbf"].every((t) => contrast(t, blend(c0.color, c0.opacity)) >= 4.5), `a shape over the text area is made pale (0.9 → ${c0.opacity}) so text keeps 4.5:1`);
 check(b0.opacity === 1, "a band in the top margin may stay solid");
 check(l0.w <= PAGE_PT.a4.w && l0.h <= 8 && l0.opacity === 1, `a line is clamped to the page and thin: ${JSON.stringify(l0)}`);

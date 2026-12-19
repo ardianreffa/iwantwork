@@ -15,7 +15,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 
-import { FREE_KINDS, type FreeKind, freePrims, type FreeShapeT, inMargin, LAYOUT_PAD, MAX_ALL_SHAPES, opacityCap, worstContrast, PAGE_PT, QR_SIZE, qrBox, SNAP, styleFromProgram } from "@/lib/ai-style";
+import { FREE_KINDS, type FreeKind, freePrims, type FreeShapeT, inMargin, LAYOUT_PAD, GRID, MAX_ALL_SHAPES, opacityCap, worstContrast, PAGE_PT, QR_SIZE, qrBox, styleFromProgram } from "@/lib/ai-style";
 import { commit, type Editable, useDesignUi, useEditable } from "@/lib/design-edit";
 import { qrPath } from "@/lib/qr-path";
 import { useApp } from "@/lib/store";
@@ -24,7 +24,10 @@ import { AdjustNotes, HistoryButtons } from "./design-editor";
 
 type Box = { x: number; y: number; w: number; h: number };
 type Geo = { scale: number; W: number; H: number; texts: (Box & { s: string })[]; qr: Box | null };
-type Drag = { what: "shape" | "qr"; i: number; mode: "move" | "size"; sx: number; sy: number; orig: Box; dx: number; dy: number };
+/** gx / gy: where a guide line caught the box (points); guides: the lines to draw while dragging. */
+type Drag = { what: "shape" | "qr"; i: number; mode: "move" | "size"; sx: number; sy: number; orig: Box; dx: number; dy: number; gx?: number; gy?: number; guides?: { v: number[]; h: number[] } };
+/** Guide lines catch within this many screen pixels (Alt switches them off while dragging). */
+const CATCH_PX = 6;
 
 const KIND_NAMES: Record<FreeKind, [string, string]> = {
   circle: ["Circle", "Lingkaran"],
@@ -111,7 +114,7 @@ function readZoom(): Zoom {
   return { mode: "width", pct: 100 };
 }
 
-export function PageEditor({ blob, busy = false, busyLabel = "", qr = null }: { blob: Blob | null; busy?: boolean; busyLabel?: string; qr?: { href: string; label: string } | null }) {
+export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead = null }: { blob: Blob | null; busy?: boolean; busyLabel?: string; qr?: { href: string; label: string } | null; lead?: React.ReactNode }) {
   const lang = useApp((s) => s.lang);
   const L = (en: string, id: string) => (lang === "en" ? en : id);
   const { shown, style } = useEditable();
@@ -198,6 +201,33 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null }: { 
     };
   }, [blob, stageW]);
 
+  // arrow keys move the selected shape or the QR code by 1 point (Shift: 10); one Undo step per burst of presses
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!shown || !selected || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key) || e.metaKey || e.ctrlKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) || el.isContentEditable || el.getAttribute("role") === "radio" || el.closest("[role=dialog]"))) return;
+      const step = e.shiftKey ? 10 : 1;
+      const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
+      const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
+      const { w: PW, h: PH } = PAGE_PT.a4;
+      const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
+      if (selected.kind === "shape") {
+        const f = shown.free[selected.i];
+        if (!f) return;
+        e.preventDefault();
+        commit({ ...shown, free: shown.free.map((x, j) => (j === selected.i ? { ...x, x: Math.round(clamp(x.x + dx, 0, PW - x.w)), y: Math.round(clamp(x.y + dy, 0, PH - x.h)) } : x)) }, 400);
+      } else if (qr) {
+        const at = shown.places.qr ?? (geo?.qr ? { x: geo.qr.x, y: geo.qr.y - QR_LABEL_H } : null);
+        if (!at) return;
+        e.preventDefault();
+        commit({ ...shown, places: { ...shown.places, qr: { x: Math.round(at.x + dx), y: Math.round(at.y + dy) } } }, 400);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [shown, selected, geo, qr]);
+
   if (!shown) return null;
   const free = shown.free ?? [];
   const total = shown.shapes.length + free.length;
@@ -213,10 +243,11 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null }: { 
     const { w: PW, h: PH } = PAGE_PT.a4;
     const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
     // always wholly inside the page (the reader keeps the same rule)
-    if (d.mode === "move") return { ...b, x: clamp(d.orig.x + dx, 0, PW - b.w), y: clamp(d.orig.y + dy, 0, PH - b.h) };
+    if (d.mode === "move") return { ...b, x: clamp(d.gx ?? d.orig.x + dx, 0, PW - b.w), y: clamp(d.gy ?? d.orig.y + dy, 0, PH - b.h) };
     return { ...b, w: clamp(d.orig.w + dx, 8, PW - b.x), h: clamp(d.orig.h + dy, what === "shape" && free[i]?.kind === "line" ? 1 : 8, PH - b.y) };
   };
-  const snap = (n: number) => Math.round(n / SNAP) * SNAP;
+  // free dragging lands on the 4 pt grid; a guide line or the arrow keys give exact points
+  const snap = (n: number) => Math.round(n / GRID) * GRID;
 
   function start(e: React.PointerEvent, what: Drag["what"], i: number, mode: Drag["mode"], orig: Box) {
     e.preventDefault();
@@ -226,10 +257,47 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null }: { 
     live.current = { what, i, mode, sx: e.clientX, sy: e.clientY, orig, dx: 0, dy: 0 };
     setDrag(live.current);
   }
+  /** The lines a moving box can catch: page edges and centre, the margins, and the edges and centres of the other elements. */
+  function guideTargets(d: Drag) {
+    const { w: PW, h: PH } = PAGE_PT.a4;
+    const pad = LAYOUT_PAD[shown!.layout];
+    const xs = [0, PW / 2, PW, pad.l, PW - pad.r];
+    const ys = [0, PH / 2, PH, pad.t, PH - pad.b];
+    const add = (b: Box) => {
+      xs.push(b.x, b.x + b.w / 2, b.x + b.w);
+      ys.push(b.y, b.y + b.h / 2, b.y + b.h);
+    };
+    free.forEach((f, j) => !(d.what === "shape" && j === d.i) && add(f));
+    if (d.what !== "qr" && qrNow) add(qrNow);
+    return { xs, ys };
+  }
   function move(e: React.PointerEvent) {
     if (!live.current) return;
-    live.current = { ...live.current, dx: e.clientX - live.current.sx, dy: e.clientY - live.current.sy };
-    setDrag(live.current);
+    const d: Drag = { ...live.current, dx: e.clientX - live.current.sx, dy: e.clientY - live.current.sy, gx: undefined, gy: undefined, guides: undefined };
+    if (d.mode === "move" && !e.altKey && shown) {
+      const { w: PW, h: PH } = PAGE_PT.a4;
+      const cx = Math.max(0, Math.min(PW - d.orig.w, d.orig.x + d.dx / k));
+      const cy = Math.max(0, Math.min(PH - d.orig.h, d.orig.y + d.dy / k));
+      const { xs, ys } = guideTargets(d);
+      const thr = CATCH_PX / k;
+      const best = (own: number[], targets: number[]) => {
+        let r: { off: number; at: number } | null = null;
+        for (const o of own) for (const t of targets) if (Math.abs(t - o) <= thr && (!r || Math.abs(t - o) < Math.abs(r.off))) r = { off: t - o, at: t };
+        return r;
+      };
+      const bx = best([cx, cx + d.orig.w / 2, cx + d.orig.w], xs);
+      const by = best([cy, cy + d.orig.h / 2, cy + d.orig.h], ys);
+      // all lines that line up at the caught place are shown
+      const lines = (own: number[], targets: number[], off: number) => [...new Set(targets.filter((t) => own.some((o) => Math.abs(o + off - t) < 0.5)).map((t) => Math.round(t * 100) / 100))];
+      if (bx) d.gx = Math.round(cx + bx.off);
+      if (by) d.gy = Math.round(cy + by.off);
+      d.guides = {
+        v: bx ? lines([cx, cx + d.orig.w / 2, cx + d.orig.w], xs, bx.off) : [],
+        h: by ? lines([cy, cy + d.orig.h / 2, cy + d.orig.h], ys, by.off) : [],
+      };
+    }
+    live.current = d;
+    setDrag(d);
   }
   function end() {
     const d = live.current;
@@ -239,13 +307,15 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null }: { 
     if (Math.abs(d.dx) < 2 && Math.abs(d.dy) < 2) return; // a click selects only
     if (d.what === "qr" && qrNow) {
       const b = withDrag(qrNow, "qr", 0, d);
-      commit({ ...shown, places: { ...shown.places, qr: { x: snap(b.x), y: snap(b.y) } } });
+      commit({ ...shown, places: { ...shown.places, qr: { x: d.gx !== undefined ? Math.round(b.x) : snap(b.x), y: d.gy !== undefined ? Math.round(b.y) : snap(b.y) } } });
       return;
     }
     const f = free[d.i];
     if (!f) return;
     const b = withDrag(f, "shape", d.i, d);
-    const next = free.map((x, j) => (j === d.i ? { ...x, x: snap(b.x), y: snap(b.y), w: snap(b.w) || 8, h: x.kind === "line" ? Math.max(1, Math.round(b.h)) : snap(b.h) || 8 } : x));
+    const px = d.mode === "move" && d.gx !== undefined ? Math.round(b.x) : snap(b.x);
+    const py = d.mode === "move" && d.gy !== undefined ? Math.round(b.y) : snap(b.y);
+    const next = free.map((x, j) => (j === d.i ? { ...x, x: px, y: py, w: snap(b.w) || 8, h: x.kind === "line" ? Math.max(1, Math.round(b.h)) : snap(b.h) || 8 } : x));
     commit({ ...shown, free: next });
   }
 
@@ -263,6 +333,7 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null }: { 
     <div className="stack gap-8" data-testid="page-editor">
      {/* the toolbar floats at the top of the preview column while the page scrolls under it */}
      <div ref={toolbar} className="pe-toolbar stack gap-8" data-testid="pe-toolbar">
+      {lead}
       <div className="row gap-8 wrap" style={{ alignItems: "center" }}>
         <span className="small" style={{ fontWeight: 600 }}>
           {L("Add a shape", "Tambah bentuk")}:
@@ -351,6 +422,9 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null }: { 
                 <input type="checkbox" checked={!!sel.loose} onChange={(e) => setShape({ loose: e.target.checked || undefined })} data-testid="shape-free" />
                 {L("Free design", "Desain bebas")}
               </label>
+              <span className="mono small muted" data-testid="pos-readout" title={L("Arrow keys move 1 pt, Shift + arrow 10 pt", "Tombol panah menggeser 1 pt, Shift + panah 10 pt")}>
+                x {Math.round(sel.x)} · y {Math.round(sel.y)} pt
+              </span>
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
@@ -380,6 +454,10 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null }: { 
                 {L(`Max ${capPct}% for this colour: above that, the text on top falls under the 4.5:1 contrast needed to read it. Move it into the margin or turn on Free design.`, `Maks ${capPct}% untuk warna ini: di atasnya kontras teks di atas bentuk turun di bawah 4,5:1 sehingga sulit dibaca. Geser ke margin atau nyalakan Desain bebas.`)}
               </span>
             )}
+          </div>
+        ) : selected?.kind === "qr" && qrNow ? (
+          <div className="small muted" style={{ padding: "8px 12px" }} data-testid="qr-readout">
+            QR · <span className="mono" data-testid="pos-readout">x {Math.round(qrNow.x)} · y {Math.round(qrNow.y)} pt</span> · {L("arrow keys move 1 pt, Shift + arrow 10 pt", "tombol panah menggeser 1 pt, Shift + panah 10 pt")}
           </div>
         ) : (
           <div className="small muted" style={{ padding: "8px 12px" }}>
@@ -437,6 +515,16 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null }: { 
         <canvas ref={canvas} data-testid="editor-canvas" style={{ display: "block", position: "relative", width: "100%" }} />
         {geo && (
           <>
+            {drag?.guides && (
+              <div aria-hidden style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none", zIndex: 4 }} data-testid="guides">
+                {drag.guides.v.map((x) => (
+                  <div key={`v${x}`} data-testid="guide-v" data-at={x} style={{ position: "absolute", left: x * k - 0.5, top: 0, bottom: 0, width: 1, background: "#e0248a" }} />
+                ))}
+                {drag.guides.h.map((y) => (
+                  <div key={`h${y}`} data-testid="guide-h" data-at={y} style={{ position: "absolute", top: y * k - 0.5, left: 0, right: 0, height: 1, background: "#e0248a" }} />
+                ))}
+              </div>
+            )}
             {qr && qrNow && (
               <div aria-hidden style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none" }}>
                 <QrVisual href={qr.href} label={qr.label} b={withDrag(qrNow, "qr", 0)} k={k} dark={shown.layout === "sidebar"} size={QR_SIZE[shown.layout] ?? 54} />

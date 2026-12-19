@@ -2583,3 +2583,47 @@ body:has(.landing) {
   background: #eef0f3;
   color: var(--ink);
 }
+
+/* the format toolbar above the preview */
+.tb-row {
+  align-items: center;
+}
+.tb-select {
+  height: 34px;
+  min-width: 120px;
+  max-width: 190px;
+  padding: 0 8px;
+}
+.tb-num {
+  width: 64px;
+  height: 34px;
+  padding: 0 6px;
+  text-align: center;
+}
+.tb-size,
+.tb-color {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.tb-color input[type="color"] {
+  width: 34px;
+  height: 34px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+.tb-menu-wrap {
+  position: relative;
+  margin-left: auto;
+}
+.tb-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  min-width: 360px;
+  max-width: 440px;
+  box-shadow: 0 18px 50px rgba(10, 10, 11, 0.22);
+}

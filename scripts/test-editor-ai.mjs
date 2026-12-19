@@ -112,7 +112,7 @@ try {
   await ask("add a blue circle at the top right");
   check(!!(await page.$('[data-testid="ai-edit-use"]')), "a proposal is waiting");
   await page.evaluate(() => {
-    const el = document.querySelector('[data-testid="editor-accent"]');
+    const el = document.querySelector('[data-testid="tb-accent"]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "#8a2236");
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });

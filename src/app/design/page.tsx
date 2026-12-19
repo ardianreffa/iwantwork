@@ -7,7 +7,8 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 
 import { AiStylePanel } from "@/components/ai-style-panel";
 import { AppShell } from "@/components/app-shell";
-import { CustomizePanel } from "@/components/customize-panel";
+import { FormatToolbar } from "@/components/format-toolbar";
+import { OrderList } from "@/components/order-list";
 import { DesignEditor } from "@/components/design-editor";
 import { PageEditor } from "@/components/page-editor";
 import { isAts } from "@/lib/cv-style";
@@ -245,7 +246,13 @@ function Design() {
 
           <DesignEditor />
 
-          <CustomizePanel template={doc.template} fit={fit} showOrder={!version} fontByAi={styled} />
+          {!version && (
+            <section className="card stack gap-8" data-testid="opt-order">
+              <h2 className="h3">{t("design.order")}</h2>
+              <p className="small muted" style={{ marginTop: -4 }}>{t("design.orderHint")}</p>
+              <OrderList />
+            </section>
+          )}
 
           {!version && <CondenseOldJobs pages={fit.pages} />}
 
@@ -293,7 +300,13 @@ function Design() {
               </button>
             </div>
           )}
-          {!isAts(doc.template) && onPage && <PageEditor blob={pdfBlob} busy={pdfBusy} busyLabel={t("design.previewUpdating")} qr={qrInfo(doc)} />}
+          {editMode ? (
+            <PageEditor blob={pdfBlob} busy={pdfBusy} busyLabel={t("design.previewUpdating")} qr={qrInfo(doc)} lead={<FormatToolbar template={doc.template} fit={fit} />} />
+          ) : (
+            <div className="pe-toolbar" data-testid="pe-toolbar-plain">
+              <FormatToolbar template={doc.template} fit={fit} />
+            </div>
+          )}
           <PdfPreview doc={doc} loadingLabel={t("design.previewLoading")} onFit={setFit} onBlob={setPdfBlob} onBusy={setPdfBusy} updatingLabel={t("design.previewUpdating")} hidden={!isAts(doc.template) && onPage} bare={!isAts(doc.template) && onPage} />
           {/* the next step sits in the page flow, under the preview (a fixed corner button hid behind system notifications) */}
           <div className="row" style={{ justifyContent: "flex-end", margin: "16px 0 8px" }}>

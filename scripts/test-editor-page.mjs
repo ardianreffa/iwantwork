@@ -166,7 +166,7 @@ try {
 
   // ---- side panel: colour note in the UI language with swatches; contrast words
   await page.evaluate(() => {
-    const el = document.querySelector('[data-testid="editor-name-color"]');
+    const el = document.querySelector('[data-testid="tb-color"]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "#ffee88");
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
@@ -176,7 +176,7 @@ try {
   const cl = await page.$eval('[data-testid="editor-contrast"]', (e) => e.textContent);
   check(/Kontras nama: disesuaikan/.test(cl) && !/:1/.test(cl), `contrast line: ${cl}`);
   // the size control keeps its place in the grid
-  const pos = async () => page.$eval('[data-testid="editor-name-size"]', (e) => e.getBoundingClientRect().left);
+  const pos = async () => page.$eval('[data-testid="tb-size"]', (e) => e.getBoundingClientRect().left);
   const p1 = await pos();
   await page.setViewport({ width: 1280, height: 1000 });
   await sleep(300);

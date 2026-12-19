@@ -9,10 +9,10 @@
  */
 import { useEffect } from "react";
 
-import { EDITOR_FONTS, type EditorFont, NAME_SIZE, programFromStyle, type TextStyles } from "@/lib/ai-style";
+import { type EditorFont, programFromStyle } from "@/lib/ai-style";
 import { isAts } from "@/lib/cv-style";
 import { AiEditBox } from "./ai-edit-box";
-import { type Adjust, commit, type Editable, redo, resetDesign, undo, useDesignUi, useEditable } from "@/lib/design-edit";
+import { type Adjust, type Editable, redo, resetDesign, undo, useDesignUi, useEditable } from "@/lib/design-edit";
 import { cancelLater } from "@/lib/later";
 import { type TemplateId, useApp } from "@/lib/store";
 
@@ -23,13 +23,6 @@ export const FONT_NAMES: Record<EditorFont, string> = {
   tinos: "Tinos (Times)",
   arimo: "Arimo (Arial)",
   carlito: "Carlito (Calibri)",
-};
-
-const drop = <T extends object>(o: T | undefined, key: keyof T) => {
-  if (!o) return undefined;
-  const c = { ...o };
-  delete c[key];
-  return Object.keys(c).length ? c : undefined;
 };
 
 /** Undo, Redo and Reset (also shown above the page editor). */
@@ -104,33 +97,7 @@ export function DesignEditor() {
     );
   }
 
-  const setText = (fn: (t: TextStyles) => TextStyles, wait = 0) => commit({ ...shown, text: fn({ ...shown.text }) }, wait);
   const program = programFromStyle(shown);
-  const t = shown.text;
-  const fontSelect = (value: EditorFont | undefined, onPick: (f: EditorFont | undefined) => void, testid: string) => (
-    <select className="input" value={value ?? ""} onChange={(e) => onPick((e.target.value || undefined) as EditorFont | undefined)} data-testid={testid} aria-label={L("Font", "Huruf")}>
-      <option value="">{L("Template font", "Huruf bawaan template")}</option>
-      {EDITOR_FONTS.map((f) => (
-        <option key={f} value={f}>
-          {FONT_NAMES[f]}
-        </option>
-      ))}
-    </select>
-  );
-  const colorPick = (value: string | undefined, fallback: string, onPick: (c: string | undefined) => void, testid: string) => (
-    <span className="row gap-8" style={{ alignItems: "center", minHeight: 36 }}>
-      <input type="color" value={value ?? fallback} onChange={(e) => onPick(e.target.value)} data-testid={testid} aria-label={L("Colour", "Warna")} />
-      {value ? (
-        <button type="button" className="link-btn small" onClick={() => onPick(undefined)} data-testid={`${testid}-clear`}>
-          {L("template colour", "warna bawaan")}
-        </button>
-      ) : (
-        <span className="small muted">{L("template colour", "warna bawaan")}</span>
-      )}
-    </span>
-  );
-  const head = (text: string) => <span className="small muted">{text}</span>;
-  const none = <span className="small muted">—</span>;
 
   return (
     <section className="card stack gap-16" data-testid="design-editor" data-locked="0">
@@ -139,63 +106,10 @@ export function DesignEditor() {
         <HistoryButtons L={L} where="panel" />
       </div>
       <p className="small muted" style={{ marginTop: -8 }}>
-        {L("Fonts and colours here; shapes and the QR code right on the page preview. Text stays real text.", "Huruf dan warna di sini; bentuk dan QR langsung di pratinjau halaman. Teks tetap teks asli.")}
+        {L("Fonts, sizes and colours are in the toolbar above the preview; shapes and the QR code right on the page. Text stays real text.", "Huruf, ukuran, dan warna ada di toolbar di atas pratinjau; bentuk dan QR langsung di halaman. Teks tetap teks asli.")}
       </p>
 
       <AiEditBox shown={shown} />
-
-      {/* one fixed grid (what | font | size | colour): every control keeps its place */}
-      <div className="editor-grid">
-        <span />
-        {head(L("Font", "Huruf"))}
-        {head(L("Size", "Ukuran"))}
-        {head(L("Colour", "Warna"))}
-
-        <strong className="small">{L("Name", "Nama")}</strong>
-        {fontSelect(t.name?.font, (f) => setText((x) => ({ ...x, name: f ? { ...x.name, font: f } : drop(x.name, "font") })), "editor-name-font")}
-        <span className="stack gap-4">
-          <input
-            type="range"
-            min={NAME_SIZE.min}
-            max={NAME_SIZE.max}
-            step={1}
-            value={t.name?.size ?? 32}
-            onChange={(e) => setText((x) => ({ ...x, name: { ...x.name, size: Number(e.target.value) } }), 300)}
-            data-testid="editor-name-size"
-            aria-label={L("Name size", "Ukuran nama")}
-          />
-          <span className="small muted">
-            {t.name?.size ? (
-              <>
-                {t.name.size} pt ·{" "}
-                <button type="button" className="link-btn small" onClick={() => setText((x) => ({ ...x, name: drop(x.name, "size") }))} data-testid="editor-name-size-clear">
-                  {L("template size", "ukuran bawaan")}
-                </button>
-              </>
-            ) : (
-              L("template size", "ukuran bawaan")
-            )}
-          </span>
-        </span>
-        {colorPick(t.name?.color, shown.layout === "sidebar" ? "#ffffff" : "#151515", (c) => setText((x) => ({ ...x, name: c ? { ...x.name, color: c } : drop(x.name, "color") }), c ? 300 : 0), "editor-name-color")}
-
-        <strong className="small">{L("Section headings", "Judul bagian")}</strong>
-        {fontSelect(t.headings?.font, (f) => setText((x) => ({ ...x, headings: f ? { ...x.headings, font: f } : drop(x.headings, "font") })), "editor-head-font")}
-        {none}
-        {colorPick(t.headings?.color, "#151515", (c) => setText((x) => ({ ...x, headings: c ? { ...x.headings, color: c } : drop(x.headings, "color") }), c ? 300 : 0), "editor-head-color")}
-
-        <strong className="small">{L("Body text", "Teks isi")}</strong>
-        {fontSelect(t.body?.font, (f) => setText((x) => ({ ...x, body: f ? { font: f } : undefined })), "editor-body-font")}
-        {none}
-        <span className="small muted">{L("ink (fixed)", "tinta (tetap)")}</span>
-
-        <strong className="small">{L("Accent", "Aksen")}</strong>
-        <span className="small muted">{L("rules, dates, shapes", "garis, tanggal, bentuk")}</span>
-        {none}
-        <span className="row gap-8" style={{ alignItems: "center", minHeight: 36 }}>
-          <input type="color" value={shown.accent} onChange={(e) => commit({ ...shown, accent: e.target.value }, 300)} data-testid="editor-accent" aria-label={L("Accent colour", "Warna aksen")} />
-        </span>
-      </div>
 
       <AdjustNotes L={L} />
       <ContrastLine style={shown} L={L} />
