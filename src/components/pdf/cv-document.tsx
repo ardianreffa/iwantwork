@@ -608,7 +608,8 @@ function AtsPage(props: CvDocumentProps & { s: AtsStyle }) {
         <View style={{ flex: 1 }}>
           <Text style={{ fontWeight: 700, fontSize: s.name, textAlign: s.nameAlign, color: s.accentName ? accent : INK, lineHeight: 1.15 }}>{profile.fullName}</Text>
           {cv.headline ? <Text style={{ fontSize: s.body + 1, textAlign: s.nameAlign, marginTop: 2, lineHeight: 1.25 }}>{cv.headline}</Text> : null}
-          {lines.length ? <Text style={{ fontSize: s.body - 0.5, textAlign: s.nameAlign, color: "#333333", marginTop: 4, lineHeight: 1.3 }}>{lines.map((l) => l.text).join("  |  ")}</Text> : null}
+          {/* one block per item: a line breaks only between items (one long text got a stray "-" at the break); plain text for ATS */}
+          {lines.length ? <ContactRow items={lines.map((l) => ({ text: l.text }))} sep="  |  " style={{ fontSize: s.body - 0.5, textAlign: s.nameAlign, color: "#333333", marginTop: 4, lineHeight: 1.3 }} /> : null}
         </View>
         {wantsPhoto(props) ? <Photo src={profile.photo} w={60} h={80} style={{ marginLeft: 14 }} /> : null}
       </View>
