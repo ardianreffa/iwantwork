@@ -10,6 +10,7 @@ import { splitSentences } from "@/lib/cv";
 import { type I18nKey, translate } from "@/lib/i18n";
 import { fillSlots } from "@/lib/slots";
 import { localizeDraft } from "@/lib/cv-lang";
+import { shapeSummary } from "@/lib/summary";
 import { addFact } from "@/lib/story-facts";
 import { type DraftData, draftSentences, useApp, useDraft } from "@/lib/store";
 
@@ -141,7 +142,7 @@ export function useDraftData(raw: Obj): DraftData {
   const base = homeCityOff(normalizeDraft(raw), home);
   // facts from the story the user added (see MissingFacts), in the order they were added
   // and everything in the CV language (titles, skill categories, languages, months: lib/cv-lang)
-  const data = localizeDraft(adds.reduce((d, a) => addFact(d, a.fact, a.to, lang0).data, fillSlots(base, fills).result), lang0);
+  const data = localizeDraft(adds.reduce((d, a) => addFact(d, a.fact, a.to, lang0).data, shapeSummary(fillSlots(base, fills).result, lang0)), lang0);
   const signature = JSON.stringify(data);
   const baseSignature = JSON.stringify(base);
   useEffect(() => {

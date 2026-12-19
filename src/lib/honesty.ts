@@ -8,6 +8,7 @@
  */
 
 import { detectLang } from "./cv-lang";
+import { numberWordValue } from "./summary";
 
 export type HonestySpan = { text: string; flagged: boolean };
 
@@ -205,6 +206,9 @@ function sourceIndex(sources: string[]) {
       if (g !== undefined) groups.add(g);
       const cg = cognate(w);
       if (cg.length >= 5) cognates.add(cg.slice(0, 6));
+      // a number written as a word ("five", "dua") counts as that number
+      const nv = numberWordValue(w);
+      if (nv !== null) words.add(String(nv));
       // "40" in "40-an" or "3 bulan" → keep bare numbers too
       for (const n of w.match(/\d+/g) ?? []) words.add(n);
       // "Rp150" → "rp" too (so "IDR 150" is a translation of it)
@@ -216,8 +220,16 @@ function sourceIndex(sources: string[]) {
       }
     }
   }
+  // two-word numbers: "dua belas" = 12, "dua puluh" = 20
+  for (const src of sources) for (const m of src.matchAll(/\p{L}+ (?:belas|puluh)\b/giu)) {
+    const nv = numberWordValue(m[0]);
+    if (nv !== null) words.add(String(nv));
+  }
   return { words, stems, prefixes, groups, cognates, families };
 }
+
+/** "one" / "satu" is mostly not a count ("one of the teams"): checked only before a unit of time. */
+const COUNTS_ONE = /^(years?|months?|weeks?|days?|tahun|bulan|minggu|hari)$/i;
 
 /**
  * A CV sentence in another language than the user's text (an English CV from an Indonesian
@@ -232,11 +244,20 @@ export function checkHonesty(suggestion: string, sources: string[]): { spans: Ho
   const cross = !!sl && !!srcLang && sl !== srcLang;
   const lowerSources = cross ? normalize(sources.join(" ")) : "";
   let atStart = true;
-  const pieces = (suggestion || "").split(WORD_RE);
+  const split = (suggestion || "").split(WORD_RE);
+  // "dua" + " " + "belas" is one number
+  const pieces: string[] = [];
+  for (let i = 0; i < split.length; i++) {
+    if (/^\s+$/.test(split[i + 1] ?? "x") && /^(belas|puluh)$/i.test(split[i + 2] ?? "") && numberWordValue(`${split[i]} ${split[i + 2]}`) !== null) {
+      pieces.push(`${split[i]}${split[i + 1]}${split[i + 2]}`);
+      i += 2;
+    } else pieces.push(split[i]);
+  }
   const raw: HonestySpan[] = [];
   const flagged: string[] = [];
 
-  for (const piece of pieces) {
+  for (let pi = 0; pi < pieces.length; pi++) {
+    const piece = pieces[pi];
     if (!piece) continue;
     if (!WORD_RE.test(piece) || piece.startsWith("[")) {
       if (/[.!?:;]\s*$/.test(piece) || /^\s*[(•-]/.test(piece)) atStart = true;
@@ -246,9 +267,13 @@ export function checkHonesty(suggestion: string, sources: string[]): { spans: Ho
     const first = atStart;
     atStart = false;
     const w = normalize(piece);
-    const isNumber = /\d/.test(w);
+    const nv = numberWordValue(w);
+    const countsOne = nv !== 1 || COUNTS_ONE.test(normalize(pieces.slice(pi + 1).find((x) => WORD_RE.test(x)) ?? ""));
+    const isNumber = /\d/.test(w) || (nv !== null && countsOne);
     let known: boolean;
-    if (isNumber) {
+    if (nv !== null && countsOne) {
+      known = idx.words.has(String(nv)) || idx.words.has(w);
+    } else if (isNumber) {
       known = idx.words.has(w) || (w.match(/\d+/g) ?? []).every((n) => idx.words.has(n));
     } else {
       const st = stem(w);

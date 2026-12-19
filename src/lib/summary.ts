@@ -1,0 +1,93 @@
+/**
+ * The CV summary is ONE paragraph of 2-3 sentences, a profile (role, years of experience, a
+ * result or two), never a list of achievement points. The AI is told so; this code makes it so:
+ * points are joined into a paragraph, a summary without any profile sentence gets one made from
+ * the draft, and the years of experience are counted from the job dates (the same number as the
+ * StatTile on /result), never the AI's guess.
+ */
+import { splitSentences } from "./cv";
+import { experienceYears } from "./cv-stats";
+import type { CvLang } from "./cv-lang";
+import type { DraftData } from "./store";
+
+const EN_UNITS = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" ");
+const ID_UNITS = "satu dua tiga empat lima enam tujuh delapan sembilan sepuluh sebelas".split(" ");
+const ID_TEENS = "dua tiga empat lima enam tujuh delapan sembilan".split(" ");
+
+/** "four" → 4, "empat" → 4, "dua belas" → 12, "dua puluh" → 20; null when it is not a number word (one–twenty). */
+export function numberWordValue(word: string): number | null {
+  const w = word.trim().toLowerCase().replace(/\s+/g, " ");
+  const en = EN_UNITS.indexOf(w);
+  if (en >= 0) return en + 1;
+  const id = ID_UNITS.indexOf(w);
+  if (id >= 0) return id + 1;
+  const m = /^(\p{L}+) (belas|puluh)$/u.exec(w);
+  if (m) {
+    const i = ID_TEENS.indexOf(m[1]);
+    if (i >= 0 && m[2] === "belas") return i + 12;
+    if (m[1] === "dua" && m[2] === "puluh") return 20;
+    if (m[1] === "sepuluh") return null;
+  }
+  return null;
+}
+
+const NUMW = [...EN_UNITS, "(?:dua|tiga|empat|lima|enam|tujuh|delapan|sembilan) belas", "dua puluh", ...ID_UNITS].sort((a, b) => b.length - a.length).join("|");
+const NUM = `(?:\\d{1,2}|${NUMW})`;
+const QUAL = "(?:more than|over|almost|nearly|about|around|approximately|roughly|close to|at least|lebih dari|lebih|hampir|sekitar|kurang lebih|sekurangnya|minimal)";
+const GAP = "(?:\\s+[\\p{L}-]+)";
+
+const YEARS_PATTERNS: { re: RegExp; to: (m: RegExpExecArray, y: number) => string }[] = [
+  // "more than four years of (hands-on) experience", "5+ years' experience"
+  { re: new RegExp(`\\b(?:${QUAL}\\s+)?${NUM}\\+?[\\s-]+(?:years?|yrs?)(['’]?)((?:\\s+of)?${GAP}{0,3}?\\s+(?:experience|expertise)\\b)`, "giu"), to: (m, y) => `${y} ${y === 1 ? "year" : "years"}${m[1]}${m[2]}` },
+  // "experience of over six years"
+  { re: new RegExp(`\\b(experience\\s+(?:of|for))\\s+(?:${QUAL}\\s+)?${NUM}\\+?\\s+years?`, "giu"), to: (m, y) => `${m[1]} ${y} ${y === 1 ? "year" : "years"}` },
+  // "lebih dari empat tahun pengalaman", "5 tahun berpengalaman"
+  { re: new RegExp(`\\b(?:${QUAL}\\s+)?${NUM}\\+?\\s+tahun(${GAP}{0,2}?\\s+(?:pengalaman|berpengalaman)\\b)`, "giu"), to: (m, y) => `${y} tahun${m[1]}` },
+  // "pengalaman selama lebih dari enam tahun", "berpengalaman 6 tahun"
+  { re: new RegExp(`\\b(pengalaman|berpengalaman)\\s+(?:selama\\s+)?(?:${QUAL}\\s+)?${NUM}\\+?\\s+tahun`, "giu"), to: (m, y) => `${m[1]} ${y} tahun` },
+];
+
+/** The years of experience a sentence states are replaced by the number counted from the dates. */
+export function fixExperienceYears(sentence: string, years: number): string {
+  if (years < 1) return sentence;
+  let s = sentence;
+  for (const p of YEARS_PATTERNS) s = s.replace(p.re, (...a) => p.to(a as unknown as RegExpExecArray, years));
+  return s;
+}
+
+const PROFILE_EN = /\b(years?|yrs?|experience[d]?|professional|specializ\w*|specialis\w*|skilled|passionate|proficient|expertise|graduate|background|focused|seasoned|driven|oriented)\b/i;
+const PROFILE_ID = /\b(tahun|pengalaman|berpengalaman|lulusan|profesional|ahli|mahir|berfokus|memiliki|menguasai|spesialis|fresh graduate)\b/i;
+export const isProfileSentence = (s: string) => PROFILE_EN.test(s) || PROFILE_ID.test(s);
+
+const stripPoint = (s: string) => s.replace(/^\s*(?:[-*•·–—]|\d+[.)])\s+/, "").trim();
+const asSentence = (s: string) => (/[.!?]["”')]*$/.test(s) ? s : `${s}.`);
+
+/** The profile sentence the code writes when the AI wrote only achievements. */
+function profileSentence(d: DraftData, years: number, lang: CvLang): string {
+  const head = d.headline.trim();
+  if (!head) return "";
+  if (years > 0) return lang === "en" ? `${head} with ${years} ${years === 1 ? "year" : "years"} of experience.` : `${head} dengan pengalaman ${years} tahun.`;
+  const e = d.education.find((x) => x.degree.trim() && x.school.trim());
+  if (e) return lang === "en" ? `${head} with a ${e.degree.trim()} from ${e.school.trim()}.` : `${head} lulusan ${e.degree.trim()} ${e.school.trim()}.`;
+  return "";
+}
+
+/**
+ * The summary as one paragraph of 2-3 sentences: points joined, years counted by code, a profile
+ * sentence first when the AI sent only achievements. Achievements stay in their jobs.
+ */
+export function shapeSummary(d: DraftData, lang: CvLang): DraftData {
+  if (!d.summary.length) return d;
+  const years = experienceYears(d).years;
+  const sentences = d.summary
+    .join("\n")
+    .split(/\n+|\s[•·]\s/)
+    .map(stripPoint)
+    .filter(Boolean)
+    .flatMap((p) => splitSentences(asSentence(p)))
+    .map((s) => fixExperienceYears(s, years));
+  if (!sentences.length) return d;
+  const first = profileSentence(d, years, lang);
+  if (first && !sentences.some(isProfileSentence)) sentences.unshift(first);
+  return { ...d, summary: sentences.slice(0, 3) };
+}
