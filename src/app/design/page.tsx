@@ -5,12 +5,14 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 
+import { AiStylePanel } from "@/components/ai-style-panel";
 import { AppShell } from "@/components/app-shell";
 import { CustomizePanel } from "@/components/customize-panel";
 import type { FitInfo } from "@/components/pdf/pdf-preview";
 import { ProactivePanel } from "@/components/proactive-panel";
 import type { CvDocumentProps, CvLabels } from "@/components/pdf/cv-document";
 import { ACCENTS } from "@/lib/templates";
+import { applyAiStyle, styleFromProgram } from "@/lib/ai-style";
 import { findPlaceholders, refKey } from "@/lib/cv";
 import { type I18nKey, translate, useT } from "@/lib/i18n";
 import { useJobs } from "@/lib/job-store";
@@ -49,8 +51,15 @@ function useDocProps(versionId: string | null): CvDocumentProps | null {
   const custom = useApp((s) => s.customs[s.template]);
   const paper = useApp((s) => paperFor(s.paper, s.format));
   const labels = useCvLabels();
+  // AI Style: the saved OpenUI Lang program is read again here, so the PDF always follows the
+  // reader's rules (also for a program restored from a backup)
+  const aiProgram = useApp((s) => s.aiStyle?.program ?? "");
+  const aiCustoms = useApp((s) => s.customs);
+  const style = useMemo(() => (aiProgram ? styleFromProgram(aiProgram, { layout: template, accent }) : null), [aiProgram, template, accent]);
   if (!cv) return null;
-  return { cv, profile, template, format, labels, accent, showPhoto: showPhoto ?? format === "id", custom, paper };
+  const base: CvDocumentProps = { cv, profile, template, format, labels, accent, showPhoto: showPhoto ?? format === "id", custom, paper };
+  // the style's layout keeps that layout's own Customize choices (size, spacing, side)
+  return style ? applyAiStyle({ ...base, custom: aiCustoms[style.layout] }, style) : base;
 }
 
 export default function DesignPage() {
@@ -132,6 +141,7 @@ function Design() {
   }
 
   const current = TEMPLATES.find((x) => x.id === template) ?? TEMPLATES[0];
+  const styled = !!doc.aiStyle;
   const photoOn = showPhoto ?? format === "id";
   const group = (ats: boolean) => (
     <div className="tpl-grid">
@@ -232,7 +242,12 @@ function Design() {
             <div className="small muted">
               <strong style={{ color: "var(--ink)", fontWeight: 500 }}>{t(current.name)}</strong> — {t(current.desc)}
             </div>
-            {!current.ats && (
+            {!current.ats && styled && (
+              <div className="small muted" data-testid="accent-by-ai">
+                {lang === "en" ? "Colour, fonts and layout come from your AI Style." : "Warna, huruf, dan layout diatur oleh Gaya AI-mu."}
+              </div>
+            )}
+            {!current.ats && !styled && (
               <>
                 <div className="row gap-8 wrap" role="radiogroup" aria-label={t("design.accent")}>
                   <span className="small" style={{ fontWeight: 500, marginRight: 4 }}>
@@ -259,7 +274,9 @@ function Design() {
             )}
           </section>
 
-          <CustomizePanel template={template} fit={fit} showOrder={!version} />
+          <AiStylePanel names={Object.fromEntries(TEMPLATES.map((x) => [x.id, t(x.name)]))} jobTypes={[baseCv?.headline ?? "", ...(baseCv?.experiences.slice(0, 3).map((e) => e.role) ?? [])].map((x) => x.replace(/\[[^\]]*\]/g, "").trim()).filter(Boolean)} />
+
+          <CustomizePanel template={doc.template} fit={fit} showOrder={!version} fontByAi={styled} />
 
           {!version && <CondenseOldJobs pages={fit.pages} />}
 

@@ -440,6 +440,12 @@ function clip(b: { x: number; y: number; w: number; h: number }, W: number, H: n
   return { x, y, w: Math.min(W, b.x + b.w) - x, h: Math.min(H, b.y + b.h) - y };
 }
 
+/** CV props with an AI style applied: its layout, accent and font pair. ATS never. */
+export function applyAiStyle<P extends { template: TemplateId; accent?: string; custom?: { font?: string } & object; aiStyle?: AiStyle | null }>(p: P, style: AiStyle | null | undefined): P {
+  if (!style || !isAiLayout(style.layout)) return { ...p, aiStyle: null };
+  return { ...p, template: style.layout, accent: style.accent, custom: { ...p.custom, font: style.font }, aiStyle: style };
+}
+
 /** One-line summary of a style (for "Try another style": the AI is told what to avoid). */
 export const styleSummary = (s: AiStyle) =>
   `${s.layout}, ${s.font}, ${s.heading} headings, accent ${s.accent}, ${s.band ? `${s.band.thickness} ${s.band.edge} band, ` : ""}shapes: ${s.shapes.map((x) => `${x.tone} ${x.kind} ${x.position}`).join("; ") || "none"}`;

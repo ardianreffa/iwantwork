@@ -26,7 +26,7 @@ function Choice<T extends string>(props: { label: string; value: T; options: T[]
  * "Customize": font pairing, text size, spacing, sidebar side and name position for the chosen
  * template, plus the section order. Choices are stored per template in the browser.
  */
-export function CustomizePanel({ template, fit: info, showOrder }: { template: TemplateId; fit: FitInfo; showOrder: boolean }) {
+export function CustomizePanel({ template, fit: info, showOrder, fontByAi = false }: { template: TemplateId; fit: FitInfo; showOrder: boolean; fontByAi?: boolean }) {
   const fit = info.fit;
   const t = useT();
   const saved = useApp((s) => s.customs[template]);
@@ -61,7 +61,7 @@ export function CustomizePanel({ template, fit: info, showOrder }: { template: T
       <p className="small muted" style={{ marginTop: -6 }}>
         {t("design.customizeHint")}
       </p>
-      <Choice label={t("design.font")} testid="opt-font" value={c.font ?? DEFAULT_FONT[template]} options={FONT_CHOICES(template)} name={(o) => t(`font.${o}` as I18nKey)} onPick={(font) => set({ font })} />
+      {!fontByAi && <Choice label={t("design.font")} testid="opt-font" value={c.font ?? DEFAULT_FONT[template]} options={FONT_CHOICES(template)} name={(o) => t(`font.${o}` as I18nKey)} onPick={(font) => set({ font })} />}
       <Choice label={t("design.size")} testid="opt-size" value={c.size ?? "m"} options={SIZES} name={(o) => t(`size.${o}` as I18nKey)} onPick={(size) => set({ size })} />
       <Choice label={t("design.paper")} testid="opt-paper" value={paperFor(paperChosen, format)} options={PAPERS} name={(o) => t(`paper.${o}` as I18nKey)} onPick={(p) => setPaper(p === paperFor(null, format) ? null : p)} />
       <Choice label={t("design.density")} testid="opt-density" value={c.density ?? "normal"} options={DENSITIES} name={(o) => t(`density.${o}` as I18nKey)} onPick={(density) => set({ density })} />

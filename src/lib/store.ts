@@ -69,7 +69,14 @@ type State = {
   paper: PaperId | null;
   /** CV versions made for one job. The base `cv` never changes when these are made. */
   tailored: TailoredCv[];
+  /**
+   * AI Style in use: the OpenUI Lang the AI wrote (read again by styleFromProgram every time,
+   * also after a backup is restored), with the user's wish. null = the template as designed.
+   */
+  aiStyle: AiStyleSaved | null;
 };
+
+export type AiStyleSaved = { program: string; wish: string; at: string };
 
 export type TailoredCv = {
   id: string;
@@ -98,6 +105,7 @@ type Actions = {
   setPaper: (p: PaperId | null) => void;
   saveTailored: (t: TailoredCv) => void;
   deleteTailored: (id: string) => void;
+  setAiStyle: (s: AiStyleSaved | null) => void;
   wipeAll: () => void;
 };
 
@@ -116,6 +124,7 @@ const initial: State = {
   customs: {},
   paper: null,
   tailored: [],
+  aiStyle: null,
 };
 
 export const STORE_KEY = "iwantwork-data";
@@ -134,7 +143,8 @@ export const useApp = create<State & Actions>()(
       setCv: (cv) => set({ cv: normalizeCv(cv) }),
       updateCv: (fn) => set((s) => (s.cv ? { cv: fn(s.cv) } : s)),
       replaceSentence: (ref, text) => set((s) => (s.cv ? { cv: setSentence(s.cv, ref, text) } : s)),
-      setTemplate: (template) => set({ template }),
+      // picking a template by hand leaves the AI Style
+      setTemplate: (template) => set({ template, aiStyle: null }),
       setFormat: (format) => set({ format, showPhoto: null }),
       setAccent: (accent) => set({ accent }),
       setShowPhoto: (showPhoto) => set({ showPhoto }),
@@ -142,6 +152,7 @@ export const useApp = create<State & Actions>()(
       setPaper: (paper) => set({ paper }),
       saveTailored: (t) => set((s) => ({ tailored: [t, ...s.tailored.filter((x) => x.id !== t.id)].slice(0, 30) })),
       deleteTailored: (id) => set((s) => ({ tailored: s.tailored.filter((x) => x.id !== id) })),
+      setAiStyle: (aiStyle) => set({ aiStyle: aiStyle && aiStyle.program.length <= 8000 ? { program: aiStyle.program, wish: aiStyle.wish.slice(0, 300), at: aiStyle.at } : null }),
       wipeAll: () => set({ ...initial }),
     }),
     {

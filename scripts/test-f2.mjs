@@ -3,7 +3,8 @@ const out = process.argv[2];
 const { page, logs, close } = await launch();
 const story = "Halo, nama saya Rina Wijaya. Email rina.w@gmail.com, HP 0812 3456 7890. Saya lulusan S1 Manajemen Universitas Padjadjaran tahun 2023 dengan IPK 3,45. Saya magang di Bank BJB cabang Bandung selama 3 bulan sebagai customer service dan menangani sekitar 40 nasabah per hari. Saya juga ketua divisi acara di himpunan mahasiswa dan mengadakan seminar karier untuk 200 peserta. Saya bisa Microsoft Excel, PowerPoint, dan sedikit Canva. Bahasa Inggris saya cukup baik.";
 let posted = null;
-page.on("request", (r) => { if (r.url().endsWith("/api/ai") && r.method() === "POST") posted = r.postData(); });
+// the cv-draft request (the page sends other AI requests after it, e.g. the missing-info form)
+page.on("request", (r) => { if (r.url().endsWith("/api/ai") && r.method() === "POST" && JSON.parse(r.postData() || "{}").task === "cv-draft") posted = r.postData(); });
 try {
   await page.goto(BASE + "/", { waitUntil: "networkidle0" });
   await clickText(page, "ID"); await sleep(200); // English is the default; this test reads Indonesian labels

@@ -18,7 +18,7 @@ import { Fragment } from "react";
 import { type Cv, displayPhone, type Extra, type Profile, type SectionKey, SKILL_GROUP_MIN, skillGroups, splitLanguages } from "@/lib/cv";
 import type { CvFormat, TemplateId } from "@/lib/store";
 
-import { type AiStyle, drawStyle, isAiLayout } from "@/lib/ai-style";
+import { type AiStyle, applyAiStyle, drawStyle, isAiLayout } from "@/lib/ai-style";
 import { type CvCustom, DENSITY, type FontPairId, type PaperId, SIZE_DELTA } from "@/lib/cv-style";
 import { filledLinks, hrefOf, shortUrl, LINK_LABELS } from "@/lib/links";
 
@@ -50,11 +50,7 @@ export type CvDocumentProps = {
   aiStyle?: AiStyle | null;
 };
 
-/** The CV props with an AI style applied: its layout, accent and font pair. ATS never. */
-export function applyAiStyle(p: CvDocumentProps, style: AiStyle | null | undefined): CvDocumentProps {
-  if (!style || !isAiLayout(style.layout)) return { ...p, aiStyle: null };
-  return { ...p, template: style.layout, accent: style.accent, custom: { ...p.custom, font: style.font }, aiStyle: style };
-}
+export { applyAiStyle };
 
 const PAGE_SIZE: Record<PaperId, "A4" | "LETTER"> = { a4: "A4", letter: "LETTER" };
 const sizeOf = (p: CvDocumentProps) => PAGE_SIZE[p.paper ?? "a4"] ?? "A4";
