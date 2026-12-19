@@ -83,11 +83,11 @@ export const shapeProps = z.object({
 
 // lenient types: the reader checks every value (a wrong one drops only that value)
 export const textStyleProps = z.object({ target: z.string(), font: z.string().optional(), size: z.number().optional(), color: z.string().optional() });
-export const freeShapeProps = z.object({ kind: z.string(), x: z.number(), y: z.number(), w: z.number(), h: z.number(), color: z.string().optional(), opacity: z.number().optional() });
+export const freeShapeProps = z.object({ kind: z.string(), x: z.number(), y: z.number(), w: z.number(), h: z.number(), color: z.string().optional(), opacity: z.number().optional(), free: z.boolean().optional() });
 export const placeProps = z.object({ target: z.string(), x: z.number(), y: z.number() });
 
 export const DESCRIPTIONS = {
-  FreeShape: `A decorative shape at a free place on page 1, drawn BEHIND the text. kind: ${FREE_KINDS.join(", ")}. x, y: top-left corner in points from the top-left of the page (A4 is 595 x 842); w, h: size in points. color: #rrggbb. opacity: 0.05-1. A shape over the text area is made pale automatically so text keeps contrast 4.5:1; only shapes in the page margin may be strong. At most ${MAX_ALL_SHAPES} shapes in all.`,
+  FreeShape: `A decorative shape at a free place on page 1, drawn BEHIND the text. kind: ${FREE_KINDS.join(", ")}. x, y: top-left corner in points from the top-left of the page (A4 is 595 x 842); w, h: size in points. color: #rrggbb. opacity: 0.05-1. A shape over the text area is made pale automatically so text keeps contrast 4.5:1; only shapes in the page margin may be strong. free: true (set only by the user's own "Free design" switch; never write it) lifts that limit for one shape. At most ${MAX_ALL_SHAPES} shapes in all.`,
   Place: "Moves one element on page 1. target: qr (the portfolio QR code). x, y: its top-left corner in points from the top-left of the page; it stays inside the page margin.",
   TextStyle: `Font, size and colour of one kind of text. target: name, headings or body. font: ${EDITOR_FONTS.join(", ")} (display = modern grotesk, serif = Noto Serif, sans = Noto Sans, tinos = Times-like, arimo = Arial-like, carlito = Calibri-like). size: only for the name, ${NAME_SIZE.min}-${NAME_SIZE.max} points. color: #rrggbb for the name or the headings (the app darkens or lightens it until text contrast is at least 4.5:1). Body text keeps the ink colour.`,
   Layout: `The page layout: one creative CV template id (${AI_LAYOUTS.join(", ")}). ATS templates are not allowed.`,
@@ -160,7 +160,8 @@ export type AiStyle = {
   fixes: string[];
 };
 
-export type FreeShapeT = { kind: FreeKind; x: number; y: number; w: number; h: number; color: string; opacity: number };
+/** `loose`: "Free design" (the user's switch): no opacity limit behind text; the page editor warns about readability instead. */
+export type FreeShapeT = { kind: FreeKind; x: number; y: number; w: number; h: number; color: string; opacity: number; loose?: boolean };
 
 export type TextStyles = {
   name?: { font?: EditorFont; size?: number; color?: string };
@@ -345,12 +346,13 @@ export function styleFromProgram(program: string, fallback: { layout?: TemplateI
     const color = normHex(x.color) ?? accent;
     let opacity = typeof x.opacity === "number" && Number.isFinite(x.opacity) ? Math.max(0.05, Math.min(1, x.opacity)) : 0.15;
     // over the text area a shape must stay pale enough for every text colour on the page
-    const cap = opacityCap({ x: fx, y: fy, w, h }, color, layout, accent, text);
+    const loose = x.free === true;
+    const cap = loose ? 1 : opacityCap({ x: fx, y: fy, w, h }, color, layout, accent, text);
     if (opacity > cap) {
       fixes.push(`free shape over the text area: opacity ${opacity} → ${cap} so text stays readable`);
       opacity = cap;
     }
-    free.push({ kind, x: fx, y: fy, w, h, color, opacity: Math.round(opacity * 100) / 100 });
+    free.push({ kind, x: fx, y: fy, w, h, color, opacity: Math.round(opacity * 100) / 100, ...(loose && { loose: true }) });
   }
 
   // Place: the QR code, inside the margin
@@ -402,11 +404,16 @@ export function inMargin(b: { x: number; y: number; w: number; h: number }, layo
  * which every text colour on the page (ink, grey, accent, the chosen name / heading colours) keeps
  * contrast >= 4.5. The reader enforces it; the page editor's slider shows it.
  */
-export function opacityCap(box: { x: number; y: number; w: number; h: number }, color: string, layout: AiLayout, accent: string, text: TextStyles) {
-  if (inMargin(box, layout)) return 1;
-  const textColors = [TEXT_INK, "#555555", accent, text.name?.color, text.headings?.color].filter((c): c is string => !!c);
-  return maxOpacity(color, textColors);
+export function opacityCap(box: { x: number; y: number; w: number; h: number }, color: string, layout: AiLayout, accent: string, text: TextStyles, loose = false) {
+  if (loose || inMargin(box, layout)) return 1;
+  return maxOpacity(color, textColorsOf(accent, text));
 }
+
+/** The text colours that can sit on a page (ink, grey, accent, the chosen name / heading colours). */
+export const textColorsOf = (accent: string, text: TextStyles) => [TEXT_INK, "#555555", accent, text.name?.color, text.headings?.color].filter((c): c is string => !!c);
+
+/** The lowest contrast any page text colour has on this shape at this opacity (over white paper). */
+export const worstContrast = (color: string, opacity: number, accent: string, text: TextStyles) => Math.min(...textColorsOf(accent, text).map((t) => contrast(t, blend(color, opacity))));
 
 /** Colour over white at an opacity. */
 export const blend = (hex: string, opacity: number) => tintHex(hex, 1 - opacity);
@@ -443,7 +450,7 @@ export function programFromStyle(s: Omit<AiStyle, "fixes">): string {
   if (s.band) lines.push(`band = AccentBand(${q(s.band.edge)}, ${q(s.band.thickness)})`);
   s.shapes.forEach((x, i) => lines.push(`${shapeRefs[i]} = Shape(${q(x.kind)}, ${q(x.position)}, ${q(x.tone)}, ${q(x.size)})`));
   texts.forEach((x, i) => lines.push(`${textRefs[i]} = ${x}`));
-  free.forEach((f, i) => lines.push(`${freeRefs[i]} = FreeShape(${q(f.kind)}, ${f.x}, ${f.y}, ${f.w}, ${f.h}, ${q(f.color)}, ${f.opacity})`));
+  free.forEach((f, i) => lines.push(`${freeRefs[i]} = FreeShape(${q(f.kind)}, ${f.x}, ${f.y}, ${f.w}, ${f.h}, ${q(f.color)}, ${f.opacity}${f.loose ? ", true" : ""})`));
   places.forEach((x, i) => lines.push(`${placeRefs[i]} = ${x}`));
   return lines.join("\n");
 }

@@ -15,7 +15,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 
-import { FREE_KINDS, type FreeKind, freePrims, type FreeShapeT, LAYOUT_PAD, MAX_ALL_SHAPES, opacityCap, PAGE_PT, QR_SIZE, qrBox, SNAP, styleFromProgram } from "@/lib/ai-style";
+import { FREE_KINDS, type FreeKind, freePrims, type FreeShapeT, inMargin, LAYOUT_PAD, MAX_ALL_SHAPES, opacityCap, worstContrast, PAGE_PT, QR_SIZE, qrBox, SNAP, styleFromProgram } from "@/lib/ai-style";
 import { commit, type Editable, useDesignUi, useEditable } from "@/lib/design-edit";
 import { qrPath } from "@/lib/qr-path";
 import { useApp } from "@/lib/store";
@@ -81,6 +81,22 @@ function QrVisual({ href, label, b, k, dark, size }: { href: string; label: stri
 }
 const QR_LABEL_H = 12;
 
+/* ---- zoom: 100% = the page at real size on screen (A4 = 793.7 CSS px wide); 50-200% ---- */
+const PX_W = (PAGE_PT.a4.w * 96) / 72;
+const PX_H = (PAGE_PT.a4.h * 96) / 72;
+export const ZOOM_STEPS = [50, 75, 100, 125, 150, 175, 200];
+type Zoom = { mode: "pct" | "width" | "fit"; pct: number };
+const ZOOM_KEY = "iwantwork-editor-zoom";
+function readZoom(): Zoom {
+  try {
+    const z = JSON.parse(localStorage.getItem(ZOOM_KEY) || "null") as Zoom | null;
+    if (z && ["pct", "width", "fit"].includes(z.mode) && Number.isFinite(z.pct)) return { mode: z.mode, pct: Math.max(50, Math.min(200, Math.round(z.pct))) };
+  } catch {
+    /* no saved choice */
+  }
+  return { mode: "width", pct: 100 };
+}
+
 export function PageEditor({ blob, busy = false, busyLabel = "", qr = null }: { blob: Blob | null; busy?: boolean; busyLabel?: string; qr?: { href: string; label: string } | null }) {
   const lang = useApp((s) => s.lang);
   const L = (en: string, id: string) => (lang === "en" ? en : id);
@@ -96,13 +112,39 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null }: { 
   const [err, setErr] = useState(false);
   // a shape the reader refused (should not happen; shown instead of doing nothing)
   const [addFailed, setAddFailed] = useState<FreeKind | null>(null);
+  // zoom (saved in this browser) and the room the column gives the page
+  const [zoom, setZoomState] = useState<Zoom>(readZoom);
+  const [room, setRoom] = useState({ w: 780, h: 700 });
+  const toolbar = useRef<HTMLDivElement>(null);
+  const setZoom = (z: Zoom) => {
+    setZoomState(z);
+    try {
+      localStorage.setItem(ZOOM_KEY, JSON.stringify(z));
+    } catch {
+      /* not saved */
+    }
+  };
+  useEffect(() => {
+    const col = wrap.current?.closest(".sticky") as HTMLElement | null;
+    if (!col) return;
+    const measure = () => setRoom({ w: col.clientWidth, h: col.clientHeight - (toolbar.current?.offsetHeight ?? 0) });
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(col);
+    if (toolbar.current) ro.observe(toolbar.current);
+    return () => ro.disconnect();
+  }, []);
+  const widthPct = (room.w / PX_W) * 100;
+  const fitPct = Math.min(widthPct, ((room.h - 16) / PX_H) * 100);
+  const pct = zoom.mode === "pct" ? zoom.pct : zoom.mode === "width" ? Math.max(50, Math.min(200, widthPct)) : Math.max(25, Math.min(200, fitPct));
+  const stageW = Math.round((PX_W * pct) / 100);
 
   // page 1 of the PDF on the canvas; text boxes and the QR's link box (in points) for the overlay
   useEffect(() => {
     if (!blob || !canvas.current || !wrap.current) return;
     let gone = false;
     const cv = canvas.current;
-    const width = wrap.current.clientWidth;
+    const width = stageW;
     void (async () => {
       try {
         const pdfjs = await import("pdfjs-dist");
@@ -130,8 +172,6 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null }: { 
         if (gone) return;
         cv.width = off.width;
         cv.height = off.height;
-        cv.style.width = `${width}px`;
-        cv.style.height = `${vp1.height * scale}px`;
         cv.getContext("2d")!.drawImage(off, 0, 0);
         setGeo({ scale, W: vp1.width, H: vp1.height, texts, qr: r ? { x: r[0], y: vp1.height - r[3], w: r[2] - r[0], h: r[3] - r[1] } : null });
         setErr(false);
@@ -142,12 +182,12 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null }: { 
     return () => {
       gone = true;
     };
-  }, [blob]);
+  }, [blob, stageW]);
 
   if (!shown) return null;
   const free = shown.free ?? [];
   const total = shown.shapes.length + free.length;
-  const k = geo?.scale ?? 1;
+  const k = stageW / (geo?.W ?? PAGE_PT.a4.w);
   const qrLabelH = QR_LABEL_H;
   // the QR block (label + code): saved place, or where the template put it (from the PDF)
   const qrNow: Box | null = !qr ? null : shown.places.qr ? { ...shown.places.qr, ...qrBox(shown.layout) } : geo?.qr ? { x: geo.qr.x, y: geo.qr.y - qrLabelH, ...qrBox(shown.layout) } : null;
@@ -196,7 +236,10 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null }: { 
   }
 
   const sel = selected?.kind === "shape" ? free[selected.i] : null;
-  const capPct = sel ? Math.round(opacityCap(sel, sel.color, shown.layout, shown.accent, shown.text) * 100) : 100;
+  const capPct = sel ? Math.round(opacityCap(sel, sel.color, shown.layout, shown.accent, shown.text, sel.loose) * 100) : 100;
+  const selInMargin = sel ? inMargin(sel, shown.layout) : true;
+  const selContrast = sel ? worstContrast(sel.color, Math.min(sel.opacity, 1), shown.accent, shown.text) : 21;
+  const ratio = (n: number) => (lang === "en" ? n.toFixed(1) : n.toFixed(1).replace(".", ","));
   const setShape = (patch: Partial<FreeShapeT>, wait = 0) => selected?.kind === "shape" && commit({ ...shown, free: free.map((x, j) => (j === selected.i ? { ...x, ...patch } : x)) }, wait);
   // geometry warnings: the QR over text (other than its own label)
   const qrOverText = !!qrNow && !!geo && geo.texts.some((t) => overlaps(qrNow, t) && !(t.x >= qrNow.x - 1 && t.x + t.w <= qrNow.x + qrNow.w + 1 && t.y >= qrNow.y - 2 && t.y + t.h <= qrNow.y + qrLabelH + 4));
@@ -204,6 +247,8 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null }: { 
 
   return (
     <div className="stack gap-8" data-testid="page-editor">
+     {/* the toolbar floats at the top of the preview column while the page scrolls under it */}
+     <div ref={toolbar} className="pe-toolbar stack gap-8" data-testid="pe-toolbar">
       <div className="row gap-8 wrap" style={{ alignItems: "center" }}>
         <span className="small" style={{ fontWeight: 600 }}>
           {L("Add a shape", "Tambah bentuk")}:
@@ -234,68 +279,99 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null }: { 
       </div>
       <div className="row gap-8 wrap" style={{ alignItems: "center", justifyContent: "space-between" }}>
         <HistoryButtons L={L} where="page" />
-        <span className="small muted">{L("Drag shapes and the QR code; the grid is 4 pt; everything stays behind the text.", "Geser bentuk dan QR; grid 4 pt; semua tetap di belakang teks.")}</span>
+        <span className="row gap-4" style={{ alignItems: "center" }} role="group" aria-label={L("Zoom", "Zoom")} data-testid="zoom-controls">
+          <button type="button" className="chip" onClick={() => setZoom({ mode: "pct", pct: [...ZOOM_STEPS].reverse().find((x) => x < Math.round(pct) - 0.5) ?? 50 })} disabled={Math.round(pct) <= 50} aria-label={L("Zoom out", "Perkecil")} data-testid="zoom-out">
+            −
+          </button>
+          <span className="mono small" style={{ minWidth: 44, textAlign: "center" }} data-testid="zoom-pct">
+            {Math.round(pct)}%
+          </span>
+          <button type="button" className="chip" onClick={() => setZoom({ mode: "pct", pct: ZOOM_STEPS.find((x) => x > Math.round(pct) + 0.5) ?? 200 })} disabled={Math.round(pct) >= 200} aria-label={L("Zoom in", "Perbesar")} data-testid="zoom-in">
+            +
+          </button>
+          <button type="button" className={`chip ${zoom.mode === "fit" ? "on" : ""}`} onClick={() => setZoom({ mode: "fit", pct })} data-testid="zoom-fit">
+            {L("Fit page", "Muat halaman")}
+          </button>
+          <button type="button" className={`chip ${zoom.mode === "width" ? "on" : ""}`} onClick={() => setZoom({ mode: "width", pct })} data-testid="zoom-width">
+            {L("Full width", "Lebar penuh")}
+          </button>
+        </span>
       </div>
 
       {/* a fixed-height slot: selecting something must never shift the page under the pointer mid-drag */}
-      <div style={{ height: 76 }} data-testid="shape-panel-slot">
+      <div style={{ height: 88 }} data-testid="shape-panel-slot">
         {sel && selected?.kind === "shape" ? (
           <div className="card-soft stack gap-4" style={{ padding: "8px 12px", height: "100%", boxSizing: "border-box", overflow: "hidden", justifyContent: "center" }} data-testid="shape-panel">
-           <div className="row gap-12 wrap" style={{ alignItems: "center" }}>
-            <strong className="small">
-              {KIND_NAMES[sel.kind][lang === "en" ? 0 : 1]} {selected.i + 1}
-            </strong>
-            <label className="row gap-4 small" style={{ alignItems: "center" }}>
-              {L("Colour", "Warna")}
-              <input type="color" value={sel.color} onChange={(e) => setShape({ color: e.target.value }, 300)} data-testid="shape-color" />
-            </label>
-            <label className="row gap-4 small" style={{ alignItems: "center" }}>
-              {L("Opacity", "Transparansi")}
-              <span style={{ position: "relative", display: "inline-flex", alignItems: "center" }}>
-                <input
-                  type="range"
-                  min={5}
-                  max={100}
-                  step={5}
-                  value={Math.min(Math.round(sel.opacity * 100), capPct)}
-                  onChange={(e) => setShape({ opacity: Math.min(Number(e.target.value), capPct) / 100 }, 300)}
-                  data-testid="shape-opacity"
-                  data-cap={capPct}
-                  style={{ width: 120 }}
-                />
-                {capPct < 100 && (
-                  // the part above the limit is greyed out and cannot be reached
-                  <span aria-hidden data-testid="opacity-blocked" style={{ position: "absolute", top: "50%", height: 8, marginTop: -4, left: `calc(8px + (100% - 16px) * ${(capPct - 5) / 95})`, right: 8, borderRadius: 4, background: "repeating-linear-gradient(45deg, #c9ccd2 0 3px, #e6e8ec 3px 6px)", pointerEvents: "none", opacity: 0.9 }} />
-                )}
+            <div className="row gap-12 wrap" style={{ alignItems: "center" }}>
+              <strong className="small">
+                {KIND_NAMES[sel.kind][lang === "en" ? 0 : 1]} {selected.i + 1}
+              </strong>
+              <label className="row gap-4 small" style={{ alignItems: "center" }}>
+                {L("Colour", "Warna")}
+                <input type="color" value={sel.color} onChange={(e) => setShape({ color: e.target.value }, 300)} data-testid="shape-color" />
+              </label>
+              <label className="row gap-4 small" style={{ alignItems: "center" }}>
+                {L("Opacity", "Transparansi")}
+                <span style={{ position: "relative", display: "inline-flex", alignItems: "center" }}>
+                  <input
+                    type="range"
+                    min={5}
+                    max={100}
+                    step={5}
+                    value={Math.min(Math.round(sel.opacity * 100), capPct)}
+                    onChange={(e) => setShape({ opacity: Math.min(Number(e.target.value), capPct) / 100 }, 300)}
+                    data-testid="shape-opacity"
+                    data-cap={capPct}
+                    style={{ width: 120 }}
+                  />
+                  {capPct < 100 && (
+                    // the part above the limit is greyed out and cannot be reached
+                    <span aria-hidden data-testid="opacity-blocked" style={{ position: "absolute", top: "50%", height: 8, marginTop: -4, left: `calc(8px + (100% - 16px) * ${(capPct - 5) / 95})`, right: 8, borderRadius: 4, background: "repeating-linear-gradient(45deg, #c9ccd2 0 3px, #e6e8ec 3px 6px)", pointerEvents: "none", opacity: 0.9 }} />
+                  )}
+                </span>
+                <span className="mono">{Math.min(Math.round(sel.opacity * 100), capPct)}%</span>
+              </label>
+              <label className="row gap-4 small" style={{ alignItems: "center" }} title={L("Lets this shape be as solid as you like, even behind text.", "Membuat bentuk ini bebas pekat, juga di belakang teks.")}>
+                <input type="checkbox" checked={!!sel.loose} onChange={(e) => setShape({ loose: e.target.checked || undefined })} data-testid="shape-free" />
+                {L("Free design", "Desain bebas")}
+              </label>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  commit({ ...shown, free: free.filter((_, j) => j !== selected.i) });
+                  select(null);
+                }}
+                data-testid="shape-delete"
+              >
+                {L("Delete", "Hapus")}
+              </button>
+            </div>
+            {sel.loose && !selInMargin && selContrast < 4.5 ? (
+              <span className="small" style={{ color: "#a4262c" }} data-testid="free-warning">
+                {L(`Text on top of this shape may be hard to read (contrast ${ratio(selContrast)}:1; at least 4.5:1 is comfortable). It is allowed because Free design is on.`, `Teks di atas bentuk ini mungkin sulit dibaca (kontras ${ratio(selContrast)}:1; minimal 4,5:1 baru nyaman). Tetap diizinkan karena Desain bebas aktif.`)}
               </span>
-              <span className="mono">{Math.min(Math.round(sel.opacity * 100), capPct)}%</span>
-            </label>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => {
-                commit({ ...shown, free: free.filter((_, j) => j !== selected.i) });
-                select(null);
-              }}
-              data-testid="shape-delete"
-            >
-              {L("Delete", "Hapus")}
-            </button>
-           </div>
-            {capPct < 100 ? (
-              <span className="small" style={{ color: "#8a5a00" }} data-testid="opacity-cap-note">
-                {L(`Max ${capPct}% because it is behind text. Move it into the margin for a solid colour.`, `Maks ${capPct}% karena di belakang teks. Geser ke margin untuk warna pekat.`)}
+            ) : sel.loose ? (
+              <span className="small muted" data-testid="free-note">
+                {L("Free design is on: no limit on opacity.", "Desain bebas aktif: transparansi tanpa batas.")}
               </span>
+            ) : selInMargin ? (
+              <span className="small muted" data-testid="opacity-cap-note">{L("In the margin: up to 100%.", "Di margin: sampai 100%.")}</span>
+            ) : capPct >= 100 ? (
+              <span className="small muted" data-testid="opacity-cap-note">{L("This colour is light enough: up to 100% even behind text.", "Warna ini cukup terang: boleh sampai 100% walau di belakang teks.")}</span>
             ) : (
-              <span className="small muted">{L("In the margin: up to 100%.", "Di margin: sampai 100%.")}</span>
+              <span className="small" style={{ color: "#8a5a00" }} data-testid="opacity-cap-note">
+                {L(`Max ${capPct}% for this colour: above that, the text on top falls under the 4.5:1 contrast needed to read it. Move it into the margin or turn on Free design.`, `Maks ${capPct}% untuk warna ini: di atasnya kontras teks di atas bentuk turun di bawah 4,5:1 sehingga sulit dibaca. Geser ke margin atau nyalakan Desain bebas.`)}
+              </span>
             )}
           </div>
         ) : (
           <div className="small muted" style={{ padding: "8px 12px" }}>
-            {L("Click a shape to change its colour or opacity, or to delete it.", "Klik sebuah bentuk untuk mengubah warna atau transparansinya, atau menghapusnya.")}
+            {L("Click a shape to change its colour or opacity, or to delete it. Drag shapes and the QR code; the grid is 4 pt; everything stays behind the text.", "Klik sebuah bentuk untuk mengubah warna atau transparansinya, atau menghapusnya. Geser bentuk dan QR; grid 4 pt; semua tetap di belakang teks.")}
           </div>
         )}
       </div>
+     </div>
 
       <AdjustNotes L={L} />
       {addFailed && (
@@ -318,7 +394,8 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null }: { 
       <div
         ref={wrap}
         className="page-editor-stage"
-        style={{ position: "relative", touchAction: "none", userSelect: "none", background: "#fff", boxShadow: "0 1px 4px rgba(0,0,0,.12)" }}
+        style={{ position: "relative", touchAction: "none", userSelect: "none", background: "#fff", boxShadow: "0 1px 4px rgba(0,0,0,.12)", width: stageW, flex: "none" }}
+        data-zoom={Math.round(pct)}
         onPointerMove={move}
         onPointerUp={end}
         onPointerCancel={() => {

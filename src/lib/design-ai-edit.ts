@@ -23,7 +23,7 @@ export function whereOnPage(b: { x: number; y: number; w: number; h: number }, l
   return (lang === "en" ? en : id)[row][col];
 }
 
-const same = (a: FreeShapeT, b: FreeShapeT) => a.kind === b.kind && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && a.color === b.color && a.opacity === b.opacity;
+const same = (a: FreeShapeT, b: FreeShapeT) => a.kind === b.kind && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && a.color === b.color && a.opacity === b.opacity && !!a.loose === !!b.loose;
 
 /** Plain-language lines: what changes from `before` to `after`. Empty = nothing changes. */
 export function summarizeEdit(before: StyleLike, after: StyleLike, lang: "en" | "id"): string[] {
@@ -211,7 +211,8 @@ export function limitToCommand(before: StyleLike, after: StyleLike, command: str
       total++;
       return anyKind ? n <= limit : total <= limit;
     });
-    applied.free = [...keep, ...takes];
+    // "Free design" is the user's own switch: a shape the AI adds or changes never gets it
+    applied.free = [...keep, ...takes.map(({ loose, ...x }) => (void loose, x))];
   }
   return { applied, suggested: after };
 }

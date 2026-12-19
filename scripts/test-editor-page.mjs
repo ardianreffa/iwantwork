@@ -113,7 +113,7 @@ try {
   check(fs4[0].color === "#2f6b3a" && fs4[0].opacity < 1, `colour green, asked 100% over the text → kept at ${Math.round(fs4[0].opacity * 100)}%`);
   // the slider itself is limited now (round 4): the limit is said in Indonesian, no hex codes
   const note = await page.$eval('[data-testid="opacity-cap-note"]', (e) => e.textContent).catch(() => "");
-  check(/Maks \d+% karena di belakang teks/.test(note) && /Geser ke margin/.test(note) && !/#[0-9a-f]{6}/i.test(note), `limit note in Indonesian, no hex: ${note.slice(0, 90)}`);
+  check(/Maks \d+% untuk warna ini/.test(note) && /Geser ke margin/.test(note) && !/#[0-9a-f]{6}/i.test(note), `limit note in Indonesian, no hex: ${note.slice(0, 90)}`);
   // a band in the top margin stays strong
   await page.click('[data-testid="add-band"]');
   await settled();
@@ -193,6 +193,8 @@ try {
     await page.click('[data-testid="add-dot-grid"]');
     await settled();
     const kk = await scale();
+    // nothing selected, so the new dot grid (selected, drawn on top) does not cover the QR handle
+    await page.$eval(".page-editor-stage", (e) => e.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
     await dragBy('[data-testid="qr-handle"]', -60 * kk, 420 * kk);
     await settled();
     const qp = await qrPlace();

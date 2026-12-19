@@ -2415,7 +2415,7 @@ body:has(.landing) {
 @media (min-width: 1100px) {
   /* two columns as tall as the screen, each scrolling by itself: the page preview is always in view */
   .split-design.edit-mode {
-    height: calc(100vh - 120px);
+    height: calc(100vh - 152px);
     min-height: 560px;
     align-items: stretch;
   }
@@ -2430,4 +2430,23 @@ body:has(.landing) {
   .split-design.edit-mode > .scroll-left {
     padding-right: 8px;
   }
+}
+
+/* the page editor's toolbar floats at the top of the preview column */
+.pe-toolbar {
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  background: var(--paper, #fff);
+  padding: 6px 0 8px;
+  box-shadow: 0 6px 8px -8px rgba(0, 0, 0, 0.35);
+}
+.split-design.edit-mode > .sticky {
+  overflow: auto;
+}
+
+/* the selected shape (and its resize grip) is above everything else, e.g. a QR handle that overlaps it */
+.pe-handle.on {
+  z-index: 3;
 }

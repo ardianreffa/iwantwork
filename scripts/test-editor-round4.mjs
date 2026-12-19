@@ -121,7 +121,7 @@ try {
   await page.click('[data-testid="shape-1"]');
   const cap = await page.$eval('[data-testid="shape-opacity"]', (e) => +e.dataset.cap);
   const note = await page.$eval('[data-testid="opacity-cap-note"]', (e) => e.textContent).catch(() => "");
-  check(cap < 100 && new RegExp(`Max ${cap}% because it is behind text`).test(note) && /Move it into the margin/.test(note) && !!(await page.$('[data-testid="opacity-blocked"]')), `over text the slider is limited to ${cap}% with a note and a greyed part: "${note}"`);
+  check(cap < 100 && new RegExp(`Max ${cap}% for this colour`).test(note) && /Move it into the margin/.test(note) && !!(await page.$('[data-testid="opacity-blocked"]')), `over text the slider is limited to ${cap}% with a note and a greyed part: "${note}"`);
   await page.evaluate(() => {
     const el = document.querySelector('[data-testid="shape-opacity"]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "100");

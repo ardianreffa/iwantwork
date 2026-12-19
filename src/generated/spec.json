@@ -422,8 +422,8 @@
       "description": "Font, size and colour of one kind of text. target: name, headings or body. font: display, serif, sans, tinos, arimo, carlito (display = modern grotesk, serif = Noto Serif, sans = Noto Sans, tinos = Times-like, arimo = Arial-like, carlito = Calibri-like). size: only for the name, 14-64 points. color: #rrggbb for the name or the headings (the app darkens or lightens it until text contrast is at least 4.5:1). Body text keeps the ink colour."
     },
     "FreeShape": {
-      "signature": "FreeShape(kind: string, x: number, y: number, w: number, h: number, color?: string, opacity?: number)",
-      "description": "A decorative shape at a free place on page 1, drawn BEHIND the text. kind: circle, corner-block, line, band, dot-grid. x, y: top-left corner in points from the top-left of the page (A4 is 595 x 842); w, h: size in points. color: #rrggbb. opacity: 0.05-1. A shape over the text area is made pale automatically so text keeps contrast 4.5:1; only shapes in the page margin may be strong. At most 8 shapes in all."
+      "signature": "FreeShape(kind: string, x: number, y: number, w: number, h: number, color?: string, opacity?: number, free?: boolean)",
+      "description": "A decorative shape at a free place on page 1, drawn BEHIND the text. kind: circle, corner-block, line, band, dot-grid. x, y: top-left corner in points from the top-left of the page (A4 is 595 x 842); w, h: size in points. color: #rrggbb. opacity: 0.05-1. A shape over the text area is made pale automatically so text keeps contrast 4.5:1; only shapes in the page margin may be strong. free: true (set only by the user's own \"Free design\" switch; never write it) lifts that limit for one shape. At most 8 shapes in all."
     },
     "Place": {
       "signature": "Place(target: string, x: number, y: number)",
@@ -4247,6 +4247,9 @@
           },
           "opacity": {
             "type": "number"
+          },
+          "free": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -4257,7 +4260,7 @@
           "h"
         ],
         "additionalProperties": false,
-        "description": "A decorative shape at a free place on page 1, drawn BEHIND the text. kind: circle, corner-block, line, band, dot-grid. x, y: top-left corner in points from the top-left of the page (A4 is 595 x 842); w, h: size in points. color: #rrggbb. opacity: 0.05-1. A shape over the text area is made pale automatically so text keeps contrast 4.5:1; only shapes in the page margin may be strong. At most 8 shapes in all."
+        "description": "A decorative shape at a free place on page 1, drawn BEHIND the text. kind: circle, corner-block, line, band, dot-grid. x, y: top-left corner in points from the top-left of the page (A4 is 595 x 842); w, h: size in points. color: #rrggbb. opacity: 0.05-1. A shape over the text area is made pale automatically so text keeps contrast 4.5:1; only shapes in the page margin may be strong. free: true (set only by the user's own \"Free design\" switch; never write it) lifts that limit for one shape. At most 8 shapes in all."
       },
       "Place": {
         "type": "object",

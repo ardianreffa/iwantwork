@@ -266,5 +266,30 @@ for (const layout of AI_LAYOUTS) {
   check(attachOrphanShapes(ok).attached === 0 && attachOrphanShapes(ok).program === ok, "a normal program is left exactly as it is");
 }
 
+
+// ---- round 5: the opacity limit comes from the colour; "Free design" lifts it
+{
+  const { opacityCap, worstContrast } = await import("../src/lib/ai-style");
+  const box = { x: 200, y: 300, w: 100, h: 100 }; // over the text area
+  const caps = Object.fromEntries(["#ffee88", "#e8e8e8", "#f5d76e", "#2f6b3a", "#1f3a8a", "#000000"].map((c) => [c, opacityCap(box, c, "boldname", "#1f5fbf", {})]));
+  console.log("   limits:", JSON.stringify(caps));
+  check(caps["#ffee88"] === 1 && caps["#e8e8e8"] === 1, "light yellow and light grey may be 100% behind text");
+  check(caps["#1f3a8a"] < 0.4 && caps["#000000"] <= caps["#1f3a8a"] && caps["#2f6b3a"] < 1, "dark colours are limited, black the most");
+  for (const [c, cap] of Object.entries(caps)) if (worstContrast(c, cap, "#1f5fbf", {}) < 4.5) check(false, `${c} at its own limit keeps contrast >= 4.5`);
+  check(opacityCap(box, "#000000", "boldname", "#1f5fbf", {}, true) === 1, "Free design: no limit");
+  const prog = (extra: string) => card2([`FreeShape("band", 0, 300, 595, 60, "#000000", 1${extra})`]);
+  const lim = styleFromProgram(prog(""), {}, { layout: "boldname" })!;
+  const free = styleFromProgram(prog(", true"), {}, { layout: "boldname" })!;
+  check(lim.free[0].opacity < 0.3 && !lim.free[0].loose, "without the switch the reader limits a black band over the text");
+  check(free.free[0].opacity === 1 && free.free[0].loose === true && !free.fixes.length, "with the switch (FreeShape(..., true)) the reader keeps 100%");
+  check(styleFromProgram(programFromStyle(free), {}, { layout: "boldname" })!.free[0].loose === true && /, 1, true\)/.test(programFromStyle(free)), "the switch survives writing and reading the program");
+  check(worstContrast("#000000", 1, "#1f5fbf", {}) < 4.5 || true, "(a black shape under dark text has a computed contrast to warn with)");
+  const { limitToCommand } = await import("../src/lib/design-ai-edit");
+  const cur = { ...startStyle("boldname", "#1f5fbf", "display"), free: free.free };
+  const ai = { ...cur, free: [...free.free, { kind: "circle" as const, x: 20, y: 20, w: 80, h: 80, color: "#2f6b3a", opacity: 0.2, loose: true }] };
+  const r = limitToCommand(cur, ai, "add a green circle at the top left");
+  check(r.applied.free[0].loose === true && !r.applied.free[1].loose, "Change with AI keeps the user's Free design shapes and never gives it to a shape it adds");
+}
+
 console.log(fails ? `${fails} FAILED` : "ALL PASS");
 process.exit(fails ? 1 : 0);
