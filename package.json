@@ -27,6 +27,7 @@
     "test:jobs-country": "node scripts/test-jobs-country.mjs",
     "test:labels-id": "node scripts/test-labels-id.mjs",
     "test:ai-cache": "node scripts/test-ai-cache.mjs",
+    "test:home-round": "node scripts/test-home-round.mjs",
     "test:interview-voice": "node scripts/test-interview-voice.mjs",
     "test:interview-report": "node scripts/test-interview-report.mjs",
     "test:editor": "esbuild scripts/test-editor.tsx --bundle --platform=node --format=esm --jsx=automatic --packages=external --alias:@=./src --outfile=.test-build/test-editor.mjs --log-level=error && node .test-build/test-editor.mjs",
