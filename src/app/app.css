@@ -2536,3 +2536,50 @@ body:has(.landing) {
     transform: scale(1);
   }
 }
+
+/* the section order list: a drag handle, a line where the section would land */
+.order-list li {
+  position: relative;
+}
+.order-list li.dragging {
+  background: #eef5ff;
+  border-color: #298dff;
+  box-shadow: 0 6px 18px rgba(41, 141, 255, 0.25);
+}
+.order-list li.drop-before::before,
+.order-list li.drop-after::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 3px;
+  border-radius: 2px;
+  background: #298dff;
+}
+.order-list li.drop-before::before {
+  top: -4px;
+}
+.order-list li.drop-after::after {
+  bottom: -4px;
+}
+.order-list[data-dragging="1"] {
+  cursor: grabbing;
+  user-select: none;
+}
+.drag-handle {
+  width: 32px;
+  height: 28px;
+  border: 0;
+  background: transparent;
+  color: var(--muted, #6b7280);
+  font-size: 18px;
+  line-height: 1;
+  cursor: grab;
+  touch-action: none;
+  border-radius: 8px;
+}
+.drag-handle:hover,
+.drag-handle:focus-visible {
+  background: #eef0f3;
+  color: var(--ink);
+}

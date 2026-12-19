@@ -4,6 +4,7 @@ import { type CvCustom, DEFAULT_FONT, isAts, DEFAULT_NAME_ALIGN, DENSITIES, FONT
 import { type I18nKey, useT } from "@/lib/i18n";
 import { type TemplateId, useApp } from "@/lib/store";
 
+import { OrderList } from "./order-list";
 import type { FitInfo } from "./pdf/pdf-preview";
 
 /** One row of choices: all options visible, the active one blue. */
@@ -32,21 +33,11 @@ export function CustomizePanel({ template, fit: info, showOrder, fontByAi = fals
   const saved = useApp((s) => s.customs[template]);
   const setCustom = useApp((s) => s.setCustom);
   const cv = useApp((s) => s.cv);
-  const updateCv = useApp((s) => s.updateCv);
   const c: CvCustom = saved ?? {};
   const paperChosen = useApp((s) => s.paper);
   const format = useApp((s) => s.format);
   const setPaper = useApp((s) => s.setPaper);
   const set = (patch: CvCustom) => setCustom(template, { ...c, ...patch });
-
-  const move = (i: number, dir: -1 | 1) =>
-    updateCv((x) => {
-      const order = [...x.order];
-      const j = i + dir;
-      if (j < 0 || j >= order.length) return x;
-      [order[i], order[j]] = [order[j], order[i]];
-      return { ...x, order };
-    });
 
   return (
     <section className="card stack gap-12 customize" data-testid="customize">
@@ -109,21 +100,7 @@ export function CustomizePanel({ template, fit: info, showOrder, fontByAi = fals
       {showOrder && cv && (
         <div className="stack gap-4" data-testid="opt-order">
           <span className="small custom-label">{t("design.order")}</span>
-          <ol className="order-list">
-            {cv.order.map((k, i) => (
-              <li key={k}>
-                <span>{t(`section.${k}` as I18nKey)}</span>
-                <span className="row gap-4">
-                  <button type="button" className="icon-btn" aria-label={`↑ ${t(`section.${k}` as I18nKey)}`} disabled={i === 0} onClick={() => move(i, -1)}>
-                    ↑
-                  </button>
-                  <button type="button" className="icon-btn" aria-label={`↓ ${t(`section.${k}` as I18nKey)}`} disabled={i === cv.order.length - 1} onClick={() => move(i, 1)}>
-                    ↓
-                  </button>
-                </span>
-              </li>
-            ))}
-          </ol>
+          <OrderList />
         </div>
       )}
     </section>

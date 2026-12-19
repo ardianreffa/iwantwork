@@ -33,7 +33,8 @@ try {
   // section order move
   const before = await page.$$eval("[data-testid=opt-order] li span:first-child", (l) => l.map((x) => x.textContent));
   const old = await src();
-  await page.click("[data-testid=opt-order] li:nth-child(2) button:first-child");
+  await page.focus("[data-testid=opt-order] li:nth-child(2) .drag-handle");
+  await page.keyboard.press("ArrowUp");
   const changed = (await waitNew(old)) !== "timeout";
   const after = await page.$$eval("[data-testid=opt-order] li span:first-child", (l) => l.map((x) => x.textContent));
   console.log("order", before.slice(0, 2), "->", after.slice(0, 2), "preview changed:", changed);

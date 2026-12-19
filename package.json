@@ -39,6 +39,7 @@
     "test:editor-instant": "node scripts/test-editor-instant.mjs",
     "test:editor-round4": "node scripts/test-editor-round4.mjs",
     "test:editor-round5": "node scripts/test-editor-round5.mjs",
+    "test:editor2-order": "node scripts/test-editor2-order.mjs",
     "test:editor-ai": "node scripts/test-editor-ai.mjs",
     "test:header-download": "node scripts/test-header-download.mjs",
     "test:pdf-layout": "esbuild scripts/test-pdf-layout.tsx --bundle --platform=node --format=esm --jsx=automatic --packages=external --alias:@=./src --outfile=.test-build/test-pdf-layout.mjs --log-level=error && node .test-build/test-pdf-layout.mjs",
