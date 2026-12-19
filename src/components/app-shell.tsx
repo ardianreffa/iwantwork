@@ -7,6 +7,7 @@ import { Suspense, useEffect, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 
 import { useAsk } from "@/lib/ask-store";
+import { useDownloadSlot } from "@/lib/design-download";
 
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
@@ -44,6 +45,7 @@ export function AppShell({ children, requireConsent = true }: { children: React.
   const setLang = useApp((s) => s.setLang);
   const consentAt = useApp((s) => s.consentAt);
   const hasCv = useApp((s) => !!s.cv);
+  const download = useDownloadSlot((s) => s.run);
   const showAsk = useAsk((s) => s.show);
   const askOpen = useAsk((s) => s.open);
   const home = pathname === "/";
@@ -133,9 +135,16 @@ export function AppShell({ children, requireConsent = true }: { children: React.
                 {lang === "id" ? "EN" : "ID"}
               </button>
               {!home && consentAt && (
-                <Link href={hasCv ? "/design" : "/story"} className="btn btn-primary btn-sm">
-                  {hasCv ? t("nav.download") : t("nav.create")}
-                </Link>
+                download && hasCv && pathname.startsWith("/design") ? (
+                  // on the design page a link to itself did nothing: download from here
+                  <button type="button" className="btn btn-primary btn-sm" onClick={download} data-testid="header-download">
+                    {t("nav.download")}
+                  </button>
+                ) : (
+                  <Link href={hasCv ? "/design" : "/story"} className="btn btn-primary btn-sm" data-testid="header-download-link">
+                    {hasCv ? t("nav.download") : t("nav.create")}
+                  </Link>
+                )
               )}
             </>
           )}

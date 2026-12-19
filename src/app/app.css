@@ -2396,3 +2396,16 @@ body:has(.landing) {
   border-radius: 3px;
   cursor: nwse-resize;
 }
+
+/* a section the header's "Download PDF" points to */
+.flash {
+  animation: flash-ring 1.6s ease-out;
+}
+@keyframes flash-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(41, 141, 255, 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 14px rgba(41, 141, 255, 0);
+  }
+}

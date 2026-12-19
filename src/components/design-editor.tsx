@@ -11,6 +11,7 @@ import { useEffect } from "react";
 
 import { EDITOR_FONTS, type EditorFont, NAME_SIZE, programFromStyle, type TextStyles } from "@/lib/ai-style";
 import { isAts } from "@/lib/cv-style";
+import { AiEditBox } from "./ai-edit-box";
 import { type Adjust, commit, type Editable, redo, resetDesign, undo, useDesignUi, useEditable } from "@/lib/design-edit";
 import { cancelLater } from "@/lib/later";
 import { type TemplateId, useApp } from "@/lib/store";
@@ -140,6 +141,8 @@ export function DesignEditor() {
       <p className="small muted" style={{ marginTop: -8 }}>
         {L("Fonts and colours here; shapes and the QR code right on the page preview. Text stays real text.", "Huruf dan warna di sini; bentuk dan QR langsung di pratinjau halaman. Teks tetap teks asli.")}
       </p>
+
+      <AiEditBox shown={shown} />
 
       {/* one fixed grid (what | font | size | colour): every control keeps its place */}
       <div className="editor-grid">

@@ -6,11 +6,18 @@
  * resized, recoloured, made more or less transparent and deleted; the QR code can be moved
  * (Place). Every drop writes the OpenUI Lang program, the reader checks it (grid, margins,
  * readability), and the PDF is drawn again from it, so the page shown is the page downloaded.
+ *
+ * Moving is instant: the canvas is the page WITHOUT the free shapes and the QR code (PdfPreview
+ * `bare`), and those are drawn here as HTML at the same point geometry: the shapes in a layer
+ * UNDER the (transparent) canvas, as in the PDF where they are drawn first and every text,
+ * photo and panel lies on top; the QR code in a layer above it. Nothing waits for the PDF; it is
+ * redrawn after the drop and only the page text can change then (the QR's old gap closes).
  */
 import { useEffect, useRef, useState } from "react";
 
-import { FREE_KINDS, type FreeKind, type FreeShapeT, LAYOUT_PAD, MAX_ALL_SHAPES, PAGE_PT, qrBox, SNAP } from "@/lib/ai-style";
+import { FREE_KINDS, type FreeKind, freePrims, type FreeShapeT, LAYOUT_PAD, MAX_ALL_SHAPES, PAGE_PT, QR_SIZE, qrBox, SNAP, styleFromProgram } from "@/lib/ai-style";
 import { commit, type Editable, useDesignUi, useEditable } from "@/lib/design-edit";
+import { qrPath } from "@/lib/qr-path";
 import { useApp } from "@/lib/store";
 
 import { AdjustNotes, HistoryButtons } from "./design-editor";
@@ -41,7 +48,40 @@ function newShape(kind: FreeKind, s: Editable): FreeShapeT {
   return { kind, x: 0, y: 0, w: 120, h: Math.max(8, pad.t - 12), color: c, opacity: 1 };
 }
 
-export function PageEditor({ blob, busy = false, busyLabel = "" }: { blob: Blob | null; busy?: boolean; busyLabel?: string }) {
+/** What the page shows for a shape at a box: the PDF's own primitives (points) as HTML, relative to the box. */
+function ShapeVisual({ f, b, k, i }: { f: FreeShapeT; b: Box; k: number; i: number }) {
+  const prims = freePrims({ ...f, ...b });
+  return (
+    <div data-testid={`shape-vis-${i}`} data-box={`${b.x},${b.y},${b.w},${b.h}`} style={{ position: "absolute", left: b.x * k, top: b.y * k, width: b.w * k, height: Math.max(b.h, f.kind === "line" ? 1 : 0) * k, pointerEvents: "none" }}>
+      {prims.map((x, j) =>
+        x.type === "rect" ? (
+          <div key={j} style={{ position: "absolute", left: (x.x - b.x) * k, top: (x.y - b.y) * k, width: x.w * k, height: x.h * k, background: x.fill, borderRadius: (x.r ?? 0) * k, opacity: f.opacity }} />
+        ) : (
+          <div key={j} style={{ position: "absolute", left: (x.cx - x.r - b.x) * k, top: (x.cy - x.r - b.y) * k, width: x.r * 2 * k, height: x.r * 2 * k, borderRadius: "50%", background: x.fill, opacity: f.opacity }} />
+        ),
+      )}
+    </div>
+  );
+}
+
+/** The QR block (label + code) as HTML: same encoder, same size, same label as the PDF's. */
+function QrVisual({ href, label, b, k, dark, size }: { href: string; label: string; b: Box; k: number; dark: boolean; size: number }) {
+  const { n, d } = qrPath(href);
+  const tile = dark ? 4 : 0;
+  return (
+    <div data-testid="qr-vis" data-box={`${b.x},${b.y},${b.w},${b.h}`} style={{ position: "absolute", left: b.x * k, top: b.y * k, width: b.w * k, height: b.h * k, pointerEvents: "none" }}>
+      <div style={{ height: QR_LABEL_H * k, fontSize: 6.5 * k, lineHeight: `${8 * k}px`, letterSpacing: 0.6 * k, color: dark ? "#b9c3d1" : "#151515", fontFamily: "var(--font-sans, sans-serif)", whiteSpace: "nowrap", overflow: "hidden" }}>{label.toUpperCase()}</div>
+      <div style={{ background: dark ? "#fff" : undefined, padding: tile * k, width: (size + tile * 2) * k, height: (size + tile * 2) * k, boxSizing: "border-box" }}>
+        <svg width={size * k} height={size * k} viewBox={`0 0 ${n} ${n}`} shapeRendering="crispEdges" style={{ display: "block" }}>
+          <path d={d} fill="#151515" />
+        </svg>
+      </div>
+    </div>
+  );
+}
+const QR_LABEL_H = 12;
+
+export function PageEditor({ blob, busy = false, busyLabel = "", qr = null }: { blob: Blob | null; busy?: boolean; busyLabel?: string; qr?: { href: string; label: string } | null }) {
   const lang = useApp((s) => s.lang);
   const L = (en: string, id: string) => (lang === "en" ? en : id);
   const { shown, style } = useEditable();
@@ -54,6 +94,8 @@ export function PageEditor({ blob, busy = false, busyLabel = "" }: { blob: Blob 
   // the latest pointer position (a drop can come before React has drawn the last move)
   const live = useRef<Drag | null>(null);
   const [err, setErr] = useState(false);
+  // a shape the reader refused (should not happen; shown instead of doing nothing)
+  const [addFailed, setAddFailed] = useState<FreeKind | null>(null);
 
   // page 1 of the PDF on the canvas; text boxes and the QR's link box (in points) for the overlay
   useEffect(() => {
@@ -74,7 +116,8 @@ export function PageEditor({ blob, busy = false, busyLabel = "" }: { blob: Blob 
         const off = document.createElement("canvas");
         off.width = Math.round(vp.width);
         off.height = Math.round(vp.height);
-        await page.render({ canvas: off, canvasContext: off.getContext("2d")!, viewport: vp }).promise;
+        // transparent paper: the shapes are HTML under this canvas, exactly where the PDF draws them (first, below everything)
+        await page.render({ canvas: off, canvasContext: off.getContext("2d")!, viewport: vp, background: "rgba(0,0,0,0)" }).promise;
         const items = (await page.getTextContent()).items as { str?: string; transform: number[]; width: number; height: number }[];
         const texts = items
           .filter((i) => i.str && i.str.trim())
@@ -105,9 +148,9 @@ export function PageEditor({ blob, busy = false, busyLabel = "" }: { blob: Blob 
   const free = shown.free ?? [];
   const total = shown.shapes.length + free.length;
   const k = geo?.scale ?? 1;
-  const qrLabelH = 12;
+  const qrLabelH = QR_LABEL_H;
   // the QR block (label + code): saved place, or where the template put it (from the PDF)
-  const qrNow: Box | null = shown.places.qr ? { ...shown.places.qr, ...qrBox(shown.layout) } : geo?.qr ? { x: geo.qr.x, y: geo.qr.y - qrLabelH, ...qrBox(shown.layout) } : null;
+  const qrNow: Box | null = !qr ? null : shown.places.qr ? { ...shown.places.qr, ...qrBox(shown.layout) } : geo?.qr ? { x: geo.qr.x, y: geo.qr.y - qrLabelH, ...qrBox(shown.layout) } : null;
 
   const withDrag = (b: Box, what: Drag["what"], i: number, d: Drag | null = drag): Box => {
     if (!d || d.what !== what || d.i !== i) return b;
@@ -169,6 +212,11 @@ export function PageEditor({ blob, busy = false, busyLabel = "" }: { blob: Blob 
             disabled={total >= MAX_ALL_SHAPES}
             onClick={() => {
               commit({ ...shown, free: [...free, newShape(kd, shown)] });
+              // the reader checked it: tell the user if the shape did not make it in
+              const app = useApp.getState();
+              const back = app.aiStyle ? styleFromProgram(app.aiStyle.program, { layout: app.template, accent: app.accent }, { layout: app.template }) : null;
+              if (!back || back.free.length <= free.length) return setAddFailed(kd);
+              setAddFailed(null);
               select({ kind: "shape", i: free.length });
             }}
             data-testid={`add-${kd}`}
@@ -185,35 +233,47 @@ export function PageEditor({ blob, busy = false, busyLabel = "" }: { blob: Blob 
         <span className="small muted">{L("Drag shapes and the QR code; the grid is 4 pt; everything stays behind the text.", "Geser bentuk dan QR; grid 4 pt; semua tetap di belakang teks.")}</span>
       </div>
 
-      {sel && selected?.kind === "shape" && (
-        <div className="card-soft row gap-12 wrap" style={{ alignItems: "center", padding: "8px 12px" }} data-testid="shape-panel">
-          <strong className="small">
-            {KIND_NAMES[sel.kind][lang === "en" ? 0 : 1]} {selected.i + 1}
-          </strong>
-          <label className="row gap-4 small" style={{ alignItems: "center" }}>
-            {L("Colour", "Warna")}
-            <input type="color" value={sel.color} onChange={(e) => setShape({ color: e.target.value }, 300)} data-testid="shape-color" />
-          </label>
-          <label className="row gap-4 small" style={{ alignItems: "center" }}>
-            {L("Opacity", "Transparansi")}
-            <input type="range" min={5} max={100} step={5} value={Math.round(sel.opacity * 100)} onChange={(e) => setShape({ opacity: Number(e.target.value) / 100 }, 300)} data-testid="shape-opacity" />
-            <span className="mono">{Math.round(sel.opacity * 100)}%</span>
-          </label>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => {
-              commit({ ...shown, free: free.filter((_, j) => j !== selected.i) });
-              select(null);
-            }}
-            data-testid="shape-delete"
-          >
-            {L("Delete", "Hapus")}
-          </button>
-        </div>
-      )}
+      {/* a fixed-height slot: selecting something must never shift the page under the pointer mid-drag */}
+      <div style={{ height: 56 }} data-testid="shape-panel-slot">
+        {sel && selected?.kind === "shape" ? (
+          <div className="card-soft row gap-12 wrap" style={{ alignItems: "center", padding: "8px 12px", height: "100%", boxSizing: "border-box", overflow: "hidden" }} data-testid="shape-panel">
+            <strong className="small">
+              {KIND_NAMES[sel.kind][lang === "en" ? 0 : 1]} {selected.i + 1}
+            </strong>
+            <label className="row gap-4 small" style={{ alignItems: "center" }}>
+              {L("Colour", "Warna")}
+              <input type="color" value={sel.color} onChange={(e) => setShape({ color: e.target.value }, 300)} data-testid="shape-color" />
+            </label>
+            <label className="row gap-4 small" style={{ alignItems: "center" }}>
+              {L("Opacity", "Transparansi")}
+              <input type="range" min={5} max={100} step={5} value={Math.round(sel.opacity * 100)} onChange={(e) => setShape({ opacity: Number(e.target.value) / 100 }, 300)} data-testid="shape-opacity" />
+              <span className="mono">{Math.round(sel.opacity * 100)}%</span>
+            </label>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => {
+                commit({ ...shown, free: free.filter((_, j) => j !== selected.i) });
+                select(null);
+              }}
+              data-testid="shape-delete"
+            >
+              {L("Delete", "Hapus")}
+            </button>
+          </div>
+        ) : (
+          <div className="small muted" style={{ padding: "8px 12px" }}>
+            {L("Click a shape to change its colour or opacity, or to delete it.", "Klik sebuah bentuk untuk mengubah warna atau transparansinya, atau menghapusnya.")}
+          </div>
+        )}
+      </div>
 
       <AdjustNotes L={L} />
+      {addFailed && (
+        <div className="notice notice-warn small" data-testid="add-failed">
+          {L(`The ${KIND_NAMES[addFailed][0].toLowerCase()} could not be added (the page rules did not accept it). Try another kind or Undo.`, `${KIND_NAMES[addFailed][1]} tidak bisa ditambahkan (aturan halaman tidak menerimanya). Coba jenis lain atau Urungkan.`)}
+        </div>
+      )}
       {qrOverText && (
         <div className="notice notice-warn small" data-testid="warn-qr-text">
           {L("The QR code now covers text. Move it to an empty spot (or Undo).", "QR sekarang menutupi teks. Geser ke tempat kosong (atau Urungkan).")}
@@ -229,7 +289,7 @@ export function PageEditor({ blob, busy = false, busyLabel = "" }: { blob: Blob 
       <div
         ref={wrap}
         className="page-editor-stage"
-        style={{ position: "relative", touchAction: "none", userSelect: "none" }}
+        style={{ position: "relative", touchAction: "none", userSelect: "none", background: "#fff", boxShadow: "0 1px 4px rgba(0,0,0,.12)" }}
         onPointerMove={move}
         onPointerUp={end}
         onPointerCancel={() => {
@@ -244,9 +304,22 @@ export function PageEditor({ blob, busy = false, busyLabel = "" }: { blob: Blob 
             {busyLabel}
           </span>
         )}
-        <canvas ref={canvas} data-testid="editor-canvas" style={{ display: "block", width: "100%", background: "#fff", boxShadow: "0 1px 4px rgba(0,0,0,.12)" }} />
+        {/* under the page picture: the free shapes (HTML, same geometry as the PDF) */}
+        {geo && (
+          <div aria-hidden style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none" }} data-testid="shape-layer">
+            {free.map((f, i) => (
+              <ShapeVisual key={i} f={f} b={withDrag(f, "shape", i)} k={k} i={i} />
+            ))}
+          </div>
+        )}
+        <canvas ref={canvas} data-testid="editor-canvas" style={{ display: "block", position: "relative", width: "100%" }} />
         {geo && (
           <>
+            {qr && qrNow && (
+              <div aria-hidden style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none" }}>
+                <QrVisual href={qr.href} label={qr.label} b={withDrag(qrNow, "qr", 0)} k={k} dark={shown.layout === "sidebar"} size={QR_SIZE[shown.layout] ?? 54} />
+              </div>
+            )}
             {free.map((f, i) => {
               const b = withDrag(f, "shape", i);
               const on = selected?.kind === "shape" && selected.i === i;
@@ -264,7 +337,7 @@ export function PageEditor({ blob, busy = false, busyLabel = "" }: { blob: Blob 
                 </div>
               );
             })}
-            {qrNow && (
+            {qr && qrNow && (
               <div
                 className={`pe-handle pe-qr ${selected?.kind === "qr" ? "on" : ""}`}
                 style={{ left: withDrag(qrNow, "qr", 0).x * k, top: withDrag(qrNow, "qr", 0).y * k, width: qrNow.w * k, height: qrNow.h * k }}

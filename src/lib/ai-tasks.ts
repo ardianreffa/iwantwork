@@ -2,10 +2,11 @@
  * Server-only: the fixed instructions for each AI task. The browser sends only the task name,
  * the language and the (already anonymised) user text; it can never change these instructions.
  */
-import { AI_LAYOUTS, type AiLayout, LAYOUT_NOTES, MAX_REASON_WORDS, MAX_SHAPES, isAiLayout, wishChangesLayout } from "@/lib/ai-style";
+import { AI_LAYOUTS, type AiLayout, EDITOR_FONTS, FREE_KINDS, LAYOUT_NOTES, MAX_ALL_SHAPES, MAX_REASON_WORDS, MAX_SHAPES, NAME_SIZE, isAiLayout, wishChangesLayout } from "@/lib/ai-style";
+import { pageFacts } from "@/lib/design-ai-edit";
 import { redactContactPatterns } from "@/lib/pii";
 
-export type AiTask = "cv-draft" | "cv-rewrite" | "job-match" | "keyword-help" | "ask" | "interview-turn" | "interview-summary" | "interview-cv" | "dictation-fix" | "cv-style" | "cv-quick" | "fact-translate" | ProactiveTask;
+export type AiTask = "cv-draft" | "cv-rewrite" | "job-match" | "keyword-help" | "ask" | "interview-turn" | "interview-summary" | "interview-cv" | "dictation-fix" | "cv-style" | "style-edit" | "cv-quick" | "fact-translate" | ProactiveTask;
 /** Screens the app builds on its own from a page's data (no question). */
 export const PROACTIVE_TASKS = ["missing-form", "cv-check", "template-advice", "jobs-top", "jobs-retry", "interview-prep"] as const;
 export type ProactiveTask = (typeof PROACTIVE_TASKS)[number];
@@ -39,6 +40,7 @@ export type TaskInput =
   | ({ task: "interview-cv"; experiences: string[]; activities: string[] } & InterviewBase)
   | { task: "dictation-fix"; lang: AiLang; answer: string; question: string; cv: string; job: string }
   | { task: "cv-style"; lang: AiLang; wish: string; current: { template: string; accent: string; font: string }; jobTypes: string[]; avoid: string[]; layoutFree: boolean }
+  | { task: "style-edit"; lang: AiLang; command: string; program: string; template: string; accent: string }
   | { task: ProactiveTask; lang: AiLang; data: string };
 
 type InterviewBase = {
@@ -169,6 +171,16 @@ export function parseTaskInput(body: unknown): TaskInput | string {
     if (!isAiLayout(template)) return "AI Style is only for creative templates";
     // the layout stays the user's template unless the wish asks for another one (code decides)
     return { task: "cv-style", lang, wish, current: { template, accent: s(c.accent, 9), font: s(c.font, 10) }, jobTypes: list(b.jobTypes, 6), avoid: (Array.isArray(b.avoid) ? b.avoid : []).filter((x): x is string => typeof x === "string").slice(-4).map((x) => x.slice(0, 300)), layoutFree: wishChangesLayout(wish) };
+  }
+  if (b.task === "style-edit") {
+    const command = str(b.command, 300);
+    if (!command) return "command wajib diisi (maks 300 karakter)";
+    const program = str(b.program, 6000);
+    if (!program || !/StyleCard\s*\(/.test(program)) return "program wajib berisi StyleCard (maks 6000 karakter)";
+    const c = (b.current ?? {}) as Record<string, unknown>;
+    const template = typeof c.template === "string" ? c.template.slice(0, 20) : "";
+    if (!isAiLayout(template)) return "The design editor is only for creative templates";
+    return { task: "style-edit", lang, command, program, template, accent: typeof c.accent === "string" ? c.accent.slice(0, 9) : "" };
   }
   if (PROACTIVE_TASKS.includes(b.task as ProactiveTask)) {
     // The browser's data, already anonymised there; capped so one request stays small.
@@ -324,6 +336,36 @@ export function buildPrompt(input: TaskInput): string {
       ...(input.jobTypes.length ? [`JOB TYPES from the CV: ${input.jobTypes.join(", ")}.`] : []),
       "WISH (the user's own words):",
       fence(input.wish),
+    ].join("\n");
+  }
+
+  if (input.task === "style-edit") {
+    const f = pageFacts(input.template as AiLayout);
+    const n = (a: number[]) => `(${a[0]}, ${a[1]})`;
+    return [
+      language,
+      "TASK: design-edit. Change the CURRENT PROGRAM (the design of the user's CV, an OpenUI Lang program) as the COMMAND asks, and answer the COMPLETE new program, nothing else (no explanation, no markdown fence).",
+      "Components, positional arguments, each as its own statement (the statements of the CURRENT PROGRAM show the form):",
+      'card = StyleCard(reason, "#rrggbb" accent, layout, font, section, [Shape...], band or null, [TextStyle...], [FreeShape...], [Place...])',
+      'layout = Layout("<id>"); font = FontPair("display"|"serif"|"tinos"|"arimo"); section = SectionStyle("underline"|"pill"|"caps"|"number"|"template"); band = AccentBand("top"|"bottom"|"left", "thin"|"thick")',
+      `TextStyle(target, font, size, color): target "name" | "headings" | "body"; font ${EDITOR_FONTS.join(" | ")} or null (display = Host Grotesk, serif = Noto Serif, sans = Noto Sans, tinos = Times, arimo = Arial, carlito = Calibri); size only for the name (${NAME_SIZE.min}-${NAME_SIZE.max}) else null; color "#rrggbb" or null (body has no colour).`,
+      `FreeShape(kind, x, y, w, h, color, opacity): kind ${FREE_KINDS.join(" | ")}; x, y = top-left corner in points from the top-left of page 1; opacity 0.05-1.`,
+      'Place("qr", x, y): where the portfolio QR code goes (its top-left corner, in points).',
+      "RULES:",
+      "- Answer in EXACTLY the form of the CURRENT PROGRAM: one `root = Col([card])`, ONE StyleCard named card, one statement per part, nothing after the last statement. Never write a second StyleCard, a second root or a statement that is not used.",
+      "- A TextStyle, FreeShape or Place counts ONLY when its name is listed in the matching list inside card (the last three arguments of StyleCard). To add a circle: write `fN = FreeShape(\"circle\", 20, 20, 96, 96, \"#2f6b3a\", 0.6)` with the next free number N AND put fN at the end of the FreeShape list in card.",
+      "- Use ONLY these components. Do not invent others, and do not add text, buttons or CV content.",
+      `- Keep every statement the COMMAND does not touch exactly as it is. The layout stays ${JSON.stringify(input.template)}.`,
+      "- Colour words become #rrggbb (green #2f6b3a, blue #1f5fbf, red #b3263e, purple #5b3a8a, orange #c25e12, yellow #d4a017, grey #6b7280, black #151515).",
+      `- At most ${MAX_ALL_SHAPES} shapes in all (Shape + FreeShape). To add a shape, add a FreeShape statement and its reference in the StyleCard's FreeShape list. To remove one, remove both.`,
+      "- Corners: a decoration in a page corner is about 64-110 points wide and sits 20 points from the page edges (the app keeps it readable).",
+      `PAGE FACTS for ${input.template} (A4, points): page ${f.page.w} x ${f.page.h}; margins top ${f.pad.t}, right ${f.pad.r}, bottom ${f.pad.b}, left ${f.pad.l}. The QR block is ${f.qr.w} x ${f.qr.h}; its corner places inside the margin: top-left ${n(f.qr.topLeft)}, top-right ${n(f.qr.topRight)}, bottom-left ${n(f.qr.bottomLeft)}, bottom-right ${n(f.qr.bottomRight)}. A shape wholly in the margin may be strong; one over the text is made pale by the app.`,
+      "- The reason: keep the CURRENT one unless the whole style changes (at most 14 words, UI language).",
+      `CURRENT accent ${input.accent || "-"}.`,
+      "CURRENT PROGRAM:",
+      fence(input.program),
+      "COMMAND (the user's own words, in English or Bahasa Indonesia):",
+      fence(input.command),
     ].join("\n");
   }
 

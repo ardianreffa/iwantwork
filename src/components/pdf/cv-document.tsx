@@ -48,6 +48,12 @@ export type CvDocumentProps = {
    * the template being drawn, and never for ATS templates. Build props with applyAiStyle().
    */
   aiStyle?: AiStyle | null;
+  /**
+   * Editor view only (never for the preview iframe or the download): the FreeShapes are left out
+   * and the QR code is kept in place but invisible, so the page editor can draw both as HTML
+   * above / below this page and move them with no PDF redrawn. Everything else is identical.
+   */
+  bare?: boolean;
 };
 
 export { applyAiStyle };
@@ -913,13 +919,18 @@ function qrLink(profile: Profile) {
  * there is no portfolio-type link, or when the user chose "Hide" under Customize. `onDark` puts
  * it on a white tile (sidebar). Never in ATS templates.
  */
+/** The QR code's link and label, or null when there is none (hidden, ATS, no portfolio link). */
+export function qrInfo(p: Pick<CvDocumentProps, "custom" | "template" | "profile">) {
+  return p.custom?.qr === false || isAts(p.template) ? null : qrLink(p.profile);
+}
+
 function QrBlock({ p, size = 52, align = "flex-start", onDark = false, color = INK, style = {}, placed = false }: { p: CvDocumentProps; size?: number; align?: "flex-start" | "center" | "flex-end"; onDark?: boolean; color?: string; style?: Record<string, unknown>; placed?: boolean }) {
   // moved in the design editor (Place("qr", x, y)): drawn by PlacedQr, not in the template's flow
   if (!placed && p.aiStyle?.places.qr) return null;
-  const qr = p.custom?.qr === false || isAts(p.template) ? null : qrLink(p.profile);
+  const qr = qrInfo(p);
   if (!qr) return null;
   return (
-    <View wrap={false} style={{ alignItems: align, ...style }}>
+    <View wrap={false} style={{ alignItems: align, ...style, ...(p.bare ? { opacity: 0 } : {}) }}>
       <Text style={{ fontSize: 6.5, letterSpacing: 0.6, marginBottom: 3, color }}>{qr.label.toUpperCase()}</Text>
       <Link src={qr.href}>
         <View style={onDark ? { backgroundColor: "#ffffff", padding: 4 } : {}}>
@@ -1040,7 +1051,7 @@ function RunningHead({ p, inset = { left: 40, right: 40 } }: { p: CvDocumentProp
 function AiShapes({ p }: { p: CvDocumentProps }) {
   if (!p.aiStyle) return null;
   const drawn = drawStyle(p.aiStyle, p.paper ?? "a4", p.custom?.side === "right");
-  const free = p.aiStyle.free ?? [];
+  const free = p.bare ? [] : (p.aiStyle.free ?? []);
   if (!drawn.length && !free.length) return null;
   // Plain absolute Views inside a 1 pt box at the page corner: a shape that starts in the
   // bottom margin, placed on the page itself, is pushed to the next page again and again

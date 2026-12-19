@@ -134,5 +134,90 @@ for (const layout of AI_LAYOUTS) {
   const missing = [...words(ref.text)].filter((w) => !all.toLowerCase().includes(w) && !/^(halaman|page)$/.test(w));
   check(missing.length === 0 && doc.numPages <= ref.pages + 1, `${layout}: every word still real text (${doc.numPages} page(s))${missing.length ? " — missing " + missing.slice(0, 4) : ""}`);
 }
+
+// ---- round 3: every kind of shape in every layout (alone, after another, after AI shapes and a band)
+{
+  const W = PAGE_PT.a4.w;
+  const kinds = ["circle", "corner-block", "line", "band", "dot-grid"] as const;
+  // the same boxes the page editor gives a new shape (newShape in page-editor.tsx)
+  const fresh = (kind: (typeof kinds)[number], layout: (typeof AI_LAYOUTS)[number], c: string) => {
+    const pad = LAYOUT_PAD[layout];
+    const f = { circle: [W - 140, 20, 96, 96, 0.2], line: [pad.l, Math.max(4, pad.t - 12), 200, 2, 1], band: [0, 0, W, Math.max(8, pad.t - 16), 1], "dot-grid": [W - 140, 120, 100, 60, 0.3], "corner-block": [0, 0, 120, Math.max(8, pad.t - 12), 1] }[kind];
+    return `FreeShape("${kind}", ${f[0]}, ${f[1]}, ${f[2]}, ${f[3]}, "${c}", ${f[4]})`;
+  };
+  let bad = 0;
+  for (const layout of AI_LAYOUTS)
+    for (const a of kinds)
+      for (const b of kinds) {
+        const got = styleFromProgram(card2([fresh(a, layout, "#1f5fbf"), fresh(b, layout, "#1f5fbf"), fresh("band", layout, "#1f5fbf")], [], layout, ["Shape(\"circle\", \"top-right\", \"soft\", \"m\")"].map((x) => x)), {}, { layout });
+        if (!got || got.free.length !== 3) bad++;
+      }
+  check(bad === 0, `all 5 kinds, in all ${AI_LAYOUTS.length} layouts, in any order, are accepted by the reader (${bad} refused)`);
+}
+
+// ---- round 3: the editor view (bare) lays out the page exactly like the real PDF, without the free shapes
+for (const layout of AI_LAYOUTS) {
+  const box = qrBox(layout);
+  const pad = LAYOUT_PAD[layout];
+  const st3 = styleFromProgram(card2(['FreeShape("circle", 400, 300, 120, 120, "#2f6b3a", 0.2)', 'FreeShape("band", 0, 0, 596, 20, "#8a2236", 1)'], [`Place("qr", ${pad.l + 4}, ${PAGE_PT.a4.h - pad.b - box.h - 4})`], layout))!;
+  const props = applyAiStyle({ ...base, template: layout, profile: { ...bimaProfile, photo: "", links: { behance: "behance.net/bima-example" } } }, st3);
+  const full = await inspect(props);
+  const bare = await inspect({ ...props, bare: true });
+  const pos = (r: typeof full) => r.items.map((i) => `${i.str}@${i.transform[4].toFixed(1)},${i.transform[5].toFixed(1)}`).join("|");
+  const linkOf = async (buf: Buffer) => {
+    const pg = await (await getDocument({ data: new Uint8Array(buf) }).promise).getPage(1);
+    const a = (await pg.getAnnotations()).filter((x: { subtype: string; rect: number[] }) => x.subtype === "Link" && Math.abs(x.rect[2] - x.rect[0] - (x.rect[3] - x.rect[1])) < 1 && x.rect[2] - x.rect[0] > 40) as { rect: number[] }[];
+    return a.length === 1 ? a[0].rect.map((n) => n.toFixed(1)).join(",") : `${a.length} links`;
+  };
+  const [lf, lb] = [await linkOf(full.buf), await linkOf(bare.buf)];
+  check(pos(full) === pos(bare) && full.pages === bare.pages, `${layout}: bare view has every text at the same place as the real PDF (${full.items.length} items, ${full.pages} page(s))`);
+  check(lf === lb, `${layout}: the QR's link box is the same in both (${lf})`);
+  check(full.fills.has("#8a2236") && !bare.fills.has("#8a2236"), `${layout}: the free shapes are in the real PDF and not in the bare view`);
+  // the QR is in the bare PDF but invisible (opacity 0): still there for the geometry, never seen
+  check(bare.raw.includes("/ca 0") || bare.raw.includes("/CA 0"), `${layout}: the bare QR is invisible (opacity 0)`);
+}
+
+// ---- round 3: "Change with AI"
+{
+  const { parseTaskInput, buildPrompt } = await import("../src/lib/ai-tasks");
+  const { summarizeEdit, whereOnPage, pageFacts } = await import("../src/lib/design-ai-edit");
+  const { mockFor } = await import("../src/lib/ai-mock");
+  void mockFor;
+  const cur = startStyle("boldname", "#1f5fbf", "display");
+  const prog = programFromStyle(cur);
+  const bad1 = parseTaskInput({ task: "style-edit", lang: "en", command: "", program: prog, current: { template: "boldname" } });
+  const bad2 = parseTaskInput({ task: "style-edit", lang: "en", command: "x", program: "root = Col([t])", current: { template: "boldname" } });
+  const bad3 = parseTaskInput({ task: "style-edit", lang: "en", command: "x", program: prog, current: { template: "classic" } });
+  const bad4 = parseTaskInput({ task: "style-edit", lang: "en", command: "x".repeat(301), program: prog, current: { template: "boldname" } });
+  check([bad1, bad2, bad3, bad4].every((x) => typeof x === "string"), `style-edit input is checked: empty command, no StyleCard, an ATS template, a too long command are refused (${[bad1, bad2, bad3, bad4].map((x) => (typeof x === "string" ? "no" : "yes")).join(",")})`);
+  const ok = parseTaskInput({ task: "style-edit", lang: "id", command: "pindahkan QR ke kanan bawah", program: prog, current: { template: "boldname", accent: "#1f5fbf" } });
+  check(typeof ok !== "string" && ok.task === "style-edit", "a good style-edit request is accepted");
+  const prompt = typeof ok === "string" ? "" : buildPrompt(ok);
+  check(prompt.includes(prog) && prompt.includes("pindahkan QR ke kanan bawah") && /Place\("qr"/.test(prompt) && /FreeShape\(kind/.test(prompt) && /TextStyle\(target/.test(prompt) && new RegExp(`at most ${MAX_ALL_SHAPES} shapes`, "i").test(prompt), "the prompt carries the current program, the command and the allowed components and limits");
+  check(/layout stays "boldname"/.test(prompt) && /Bahasa Indonesia/.test(prompt) && !/classic/.test(prompt.replace(/ATS/g, "")), "the prompt keeps the layout and the UI language");
+  // the page facts the prompt gives (QR corners) are accepted by the reader as they are
+  for (const layout of AI_LAYOUTS) {
+    const f = pageFacts(layout);
+    const got = styleFromProgram(programFromStyle({ ...startStyle(layout, "#1f5fbf", "display"), places: { qr: { x: f.qr.bottomRight[0], y: f.qr.bottomRight[1] } } }), {}, { layout })!;
+    check(got.places.qr?.x === f.qr.bottomRight[0] && got.places.qr?.y === f.qr.bottomRight[1] && !got.fixes.length, `${layout}: the QR's bottom-right corner in the prompt (${f.qr.bottomRight}) is accepted as it is`);
+  }
+  // the summary
+  const after = styleFromProgram(card2(['FreeShape("circle", 20, 20, 80, 80, "#2f6b3a", 0.6)'], ["Place(\"qr\", 500, 736)"], "boldname"))!;
+  const lines = summarizeEdit({ ...cur, free: [], places: {} }, { ...after, text: { headings: { font: "serif" } } }, "en");
+  check(lines.length === 3 && /Heading font: Noto Serif/.test(lines[0]) && /Added a circle at the top left/.test(lines[1]) && /QR code moves to the bottom right/.test(lines[2]), `summary lines: ${JSON.stringify(lines)}`);
+  const idLines = summarizeEdit({ ...cur, free: [], places: {} }, { ...after, text: {} }, "id");
+  check(idLines.some((x) => /Ditambahkan lingkaran di kiri atas/.test(x)) && idLines.some((x) => /QR dipindah ke kanan bawah/.test(x)), `Indonesian summary: ${JSON.stringify(idLines)}`);
+  check(summarizeEdit(cur, cur, "en").length === 0, "no change → an empty summary");
+  const moved = summarizeEdit({ ...cur, free: [{ kind: "circle", x: 20, y: 20, w: 80, h: 80, color: "#2f6b3a", opacity: 0.2 }] }, { ...cur, free: [{ kind: "circle", x: 456, y: 700, w: 80, h: 80, color: "#2f6b3a", opacity: 0.2 }] }, "en");
+  check(moved.length === 1 && /A circle is moved to the bottom right/.test(moved[0]), `a moved shape is one line: ${moved[0]}`);
+  check(whereOnPage({ x: 0, y: 0, w: 10, h: 10 }, "en") === "top left" && whereOnPage({ x: 300, y: 400, w: 10, h: 10 }, "id") === "tengah", "whereOnPage names the nine regions");
+  // the rules still apply to what the AI writes: more than 8 shapes, a strong shape over text, a bad colour
+  const many = Array.from({ length: 12 }, (_, i) => `FreeShape("circle", ${20 + i * 40}, 20, 40, 40, "#2f6b3a", 0.2)`);
+  const capped = styleFromProgram(card2([...many, 'FreeShape("band", 0, 300, 595, 60, "#000000", 1)']), {}, { layout: "boldname" })!;
+  check(capped.free.length === MAX_ALL_SHAPES && capped.fixes.some((x) => /more than 8/.test(x)), `the AI cannot go past ${MAX_ALL_SHAPES} shapes (kept ${capped.free.length})`);
+  const strong = styleFromProgram(card2(['FreeShape("band", 0, 300, 595, 60, "#000000", 1)']), {}, { layout: "boldname" })!;
+  check(strong.free[0].opacity < 0.3 && strong.fixes.some((x) => /text stays readable/.test(x)), `a strong black band over the text is made pale (${strong.free[0].opacity})`);
+}
+
 console.log(fails ? `${fails} FAILED` : "ALL PASS");
 process.exit(fails ? 1 : 0);
