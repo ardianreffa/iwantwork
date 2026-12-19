@@ -49,6 +49,13 @@ export function AppShell({ children, requireConsent = true }: { children: React.
   const showAsk = useAsk((s) => s.show);
   const askOpen = useAsk((s) => s.open);
   const home = pathname === "/";
+  async function saveCv() {
+    // loaded on demand: the PDF code is not part of every page
+    const { downloadSavedCv } = await import("@/lib/download-cv");
+    const r = await downloadSavedCv();
+    if (r === "noname") router.push("/design"); // the design page says what is missing
+    if (r === "none") router.push("/");
+  }
   const askOn = hydrated && !home && !!consentAt;
   // Cmd+K / Ctrl+K opens and closes "Ask iwantwork", Esc closes it.
   useEffect(() => {
@@ -140,9 +147,15 @@ export function AppShell({ children, requireConsent = true }: { children: React.
                   <button type="button" className="btn btn-primary btn-sm" onClick={download} data-testid="header-download">
                     {t("nav.download")}
                   </button>
+                ) : hasCv ? (
+                  // every other page: download the saved CV (template, style, shapes, QR) right here
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => void saveCv()} data-testid="header-download">
+                    {t("nav.download")}
+                  </button>
                 ) : (
-                  <Link href={hasCv ? "/design" : "/story"} className="btn btn-primary btn-sm" data-testid="header-download-link">
-                    {hasCv ? t("nav.download") : t("nav.create")}
+                  // no CV yet: to the front page, where one is made
+                  <Link href="/" className="btn btn-primary btn-sm" data-testid="header-download-link">
+                    {t("nav.create")}
                   </Link>
                 )
               )}

@@ -58,3 +58,24 @@ export function useCvLabels(): CvLabels {
     page: t("section.page"),
   };
 }
+
+type AppState = ReturnType<typeof useApp.getState>;
+
+/**
+ * The same props as useDocProps(null), from the saved state without React: for the header's
+ * "Download PDF" on every page (the saved template, colours, fonts, shapes and QR all apply).
+ */
+export function docPropsFromState(s: AppState): CvDocumentProps | null {
+  const cv = s.cv;
+  if (!cv) return null;
+  const text = [cv.summary, ...cv.experiences.flatMap((e) => e.bullets)].join(" ");
+  const lang = s.cvLang ?? detectLang(text) ?? s.lang;
+  const t = (k: I18nKey) => translate(lang, k);
+  const labels: CvLabels = {
+    summary: t("section.summary"), experience: t("section.experience"), education: t("section.education"), skills: t("section.skills"), extras: t("section.extras"), projects: t("section.projects"), activities: t("section.activities"),
+    contact: t("section.contact"), birthDate: t("section.birthDate"), phone: t("section.phone"), email: t("section.email"), address: t("section.address"), page: t("section.page"),
+  };
+  const base: CvDocumentProps = { cv, profile: s.profile, template: s.template, format: s.format, labels, accent: s.accent, showPhoto: s.showPhoto ?? s.format === "id", custom: s.customs[s.template], paper: paperFor(s.paper, s.format) };
+  const style = s.aiStyle?.program ? styleFromProgram(s.aiStyle.program, { layout: s.template, accent: s.accent }, { layout: s.template }) : null;
+  return style ? applyAiStyle({ ...base, custom: s.customs[style.layout] }, style) : base;
+}

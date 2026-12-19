@@ -74,18 +74,45 @@ try {
   await sleep(1000);
   check(!files().length && !!(await page.$('[data-testid="export-blocked"]')), "with no name, the header button points to the explanation (no download)");
 
-  // ---- other pages: still a link to the design page
+  // ---- every other page: the button downloads the saved CV, with the saved style
+  const styled = ['root = Col([card])', 'card = StyleCard("x", "#2f6b3a", layout, font, section, [], null, [], [f1], [])', 'layout = Layout("boldname")', 'font = FontPair("serif")', 'section = SectionStyle("pill")', 'f1 = FreeShape("band", 0, 0, 595.28, 24, "#2f6b3a", 1)'].join("\n");
+  const sizeAfter = async (route) => {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir);
+    await page.goto(BASE + route, { waitUntil: "networkidle0" });
+    await page.waitForSelector('[data-testid="header-download"]', { timeout: 30000 });
+    await page.click('[data-testid="header-download"]');
+    for (let i = 0; i < 80 && !files().length; i++) await sleep(500);
+    const f = files()[0];
+    return f ? { name: f, bytes: fs.readFileSync(path.join(dir, f)) } : null;
+  };
+  await seed((st) => (noBlanks(st), (st.aiStyle = { program: styled, wish: "x", at: new Date().toISOString(), from: "boldname" })));
+  const ref = await sizeAfter("/design");
+  check(!!ref, `reference: the design page's download (${ref?.bytes.length} bytes)`);
+  for (const p of ["/story", "/edit", "/jobs", "/interview", "/today", "/result"]) {
+    const got = await sizeAfter(p);
+    check(!!got && got.bytes.subarray(0, 5).toString() === "%PDF-" && got.name === "CV-Rina-Wijaya.pdf" && Math.abs(got.bytes.length - (ref?.bytes.length ?? 0)) < 400, `${p}: the header button downloads the saved CV with its style (${got?.bytes.length} bytes, same as the design page)`);
+  }
+  // the style really is in it: the same CV without the style is a different file
   await seed(noBlanks);
+  const plain = await sizeAfter("/edit");
+  check(!!plain && !!ref && Math.abs(plain.bytes.length - ref.bytes.length) > 300, `without the saved style the file differs (${plain?.bytes.length} vs ${ref?.bytes.length} bytes)`);
+  // no name: to the design page, which says what is missing
+  await seed((st) => (st.profile.fullName = ""));
   await page.goto(BASE + "/edit", { waitUntil: "networkidle0" });
+  await page.waitForSelector('[data-testid="header-download"]');
+  await page.click('[data-testid="header-download"]');
+  await page.waitForSelector('[data-testid="export-blocked"]', { timeout: 20000 });
+  check(true, "no name: the button leads to the design page, which explains it");
+  // no CV yet: to the front page
+  await seed((st) => (st.cv = null));
+  await page.goto(BASE + "/story", { waitUntil: "networkidle0" });
   await page.waitForSelector('[data-testid="header-download-link"]', { timeout: 20000 });
   const href = await page.$eval('[data-testid="header-download-link"]', (e) => e.getAttribute("href"));
-  check(href === "/design", `on /edit the header button still leads to the design page (${href})`);
-  // and leaving the design page removes the download action
-  await page.goto(BASE + "/design", { waitUntil: "networkidle0" });
-  await page.waitForSelector('[data-testid="header-download"]');
-  await page.click('[data-testid="back-to-edit"]');
-  await page.waitForSelector('[data-testid="header-download-link"]', { timeout: 20000 });
-  check(true, "after going back to /edit the header button is a link again");
+  check(href === "/", `no CV: the header button leads to the front page (${href})`);
+  await page.click('[data-testid="header-download-link"]');
+  await page.waitForFunction(() => location.pathname === "/", { timeout: 15000 });
+  check(true, "…and it opens the front page");
 } catch (e) {
   fails++;
   console.log("ERROR", e.message);
