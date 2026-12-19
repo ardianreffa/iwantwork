@@ -25,6 +25,7 @@
     "test:interview-browser": "node scripts/test-interview-browser.mjs",
     "test:job-place": "esbuild scripts/test-job-place.ts --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-build/tjp.mjs --log-level=error && node .test-build/tjp.mjs",
     "test:jobs-country": "node scripts/test-jobs-country.mjs",
+    "test:labels-id": "node scripts/test-labels-id.mjs",
     "test:interview-voice": "node scripts/test-interview-voice.mjs",
     "test:interview-report": "node scripts/test-interview-report.mjs",
     "test:editor": "esbuild scripts/test-editor.tsx --bundle --platform=node --format=esm --jsx=automatic --packages=external --alias:@=./src --outfile=.test-build/test-editor.mjs --log-level=error && node .test-build/test-editor.mjs",

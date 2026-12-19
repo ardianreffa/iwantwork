@@ -47,7 +47,7 @@ export function HistoryButtons({ L, where }: { L: (en: string, id: string) => st
         ↷ {L("Redo", "Ulangi")}
       </button>
       <button type="button" className="btn btn-ghost btn-sm" onClick={resetDesign} disabled={!has} data-testid={id("reset-design")}>
-        {L("Reset to template", "Reset ke template")}
+        {L("Reset to template", "Atur ulang ke template")}
       </button>
     </span>
   );

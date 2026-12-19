@@ -142,8 +142,8 @@ function JobCompareView({ ids, verdict }: { ids: string[]; verdict?: string }) {
   if (!jobs.length) return <div style={card}>{L("These jobs are not in your data.", "Lowongan ini tidak ada di datamu.")}</div>;
   const rows: [string, (j: Job) => React.ReactNode][] = [
     [L("Match", "Kecocokan"), (j) => (cv ? <b style={{ color: BLUE, fontSize: 18 }}>{matchJob(cv, j).score}</b> : "—")],
-    [L("Skills you have", "Skill yang kamu punya"), (j) => (cv ? names(matchJob(cv, j).have) || "—" : "—")],
-    [L("Missing skills", "Skill yang belum ada"), (j) => (cv ? names(matchJob(cv, j).missing.slice(0, 6)) || "—" : "—")],
+    [L("Skills you have", "Keahlian yang kamu punya"), (j) => (cv ? names(matchJob(cv, j).have) || "—" : "—")],
+    [L("Missing skills", "Keahlian yang belum ada"), (j) => (cv ? names(matchJob(cv, j).missing.slice(0, 6)) || "—" : "—")],
     [L("Location", "Lokasi"), (j) => j.location || L("Not stated", "Tidak disebut")],
     [L("Salary", "Gaji"), (j) => j.salary || L("Not stated", "Tidak disebut")],
     [
@@ -518,7 +518,7 @@ function CvVersionCompareView({ versionId }: { versionId?: string }) {
       ))}
       {skills.length > 0 && (
         <div style={{ marginTop: 8, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-          <span style={label}>+ {L("skills", "skill")}</span>
+          <span style={label}>+ {L("skills", "keahlian")}</span>
           {skills.map((k) => (
             <span key={k} style={{ ...chip, cursor: "default" }}>
               {k}
