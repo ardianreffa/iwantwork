@@ -723,14 +723,17 @@ function GridPage(props: CvDocumentProps) {
         </View>
         {wantsPhoto(props) ? <Photo src={profile.photo} w={84} h={112} style={{ borderWidth: 0.6, borderColor: rule }} /> : null}
       </View>
-      <View style={{ flexDirection: "row", paddingVertical: 10 }}>
-        <View style={{ width: L }}>
-          <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.title, color: accent }}>{labels.contact}</Text>
+      {/* no "Contact" heading without contact details (all templates) */}
+      {contactLines(props).length ? (
+        <View style={{ flexDirection: "row", paddingVertical: 10 }}>
+          <View style={{ width: L }}>
+            <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.title, color: accent }}>{labels.contact}</Text>
+          </View>
+          <View style={{ flex: 1, paddingLeft: 14, borderLeftWidth: 0.6, borderLeftColor: rule }}>
+            <ContactRow items={contactLines(props)} sep="   ·   " style={{ fontSize: t.meta + 0.5, color: MUTED, lineHeight: 1.6 }} />
+          </View>
         </View>
-        <View style={{ flex: 1, paddingLeft: 14, borderLeftWidth: 0.6, borderLeftColor: rule }}>
-          <ContactRow items={contactLines(props)} sep="   ·   " style={{ fontSize: t.meta + 0.5, color: MUTED, lineHeight: 1.6 }} />
-        </View>
-      </View>
+      ) : null}
       {spread(cv, cv.order, row, 26)}
     </Page>
   );
@@ -770,7 +773,7 @@ function SidebarPhotoPage(props: CvDocumentProps) {
         <View style={{ paddingHorizontal: 22, paddingTop: 22, flexGrow: 1 }}>
           <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: 22 + 4 * t.k, color: "#ffffff", lineHeight: 1.05, letterSpacing: -0.5 }}>{profile.fullName}</Text>
           {cv.headline ? <Text style={{ fontFamily: F.head, fontWeight: 500, fontSize: t.body, color: soft, marginTop: 8, lineHeight: 1.3 }}>{cv.headline}</Text> : null}
-          {sideHeading(labels.contact)}
+          {contactLines(props).length ? sideHeading(labels.contact) : null}
           {contactLines(props).map((l) => (
             <Text key={l.text} style={{ fontSize: t.meta + 0.3, color: "#e9edf3", lineHeight: 1.6 }}>
               {contactNode(l, "#e9edf3", 0)}
@@ -840,7 +843,7 @@ function HighlightPage(props: CvDocumentProps) {
       <View style={{ height: 1.5, backgroundColor: INK, marginTop: 12 }} />
       {spread(cv, cv.order, (k) => (
         <SectionBody cv={cv} k={k} labels={labels} heading={heading} look={{ font: F.body, size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap }} />
-      ))}
+      ), 0)}
     </Page>
   );
 }
@@ -1057,7 +1060,7 @@ function readingOrder(p: CvDocumentProps): string[] {
     case "minimal":
       return of([...not(["education", "skills"]), "education", "skills"]);
     case "swissclean":
-      return [labels.contact, ...of(["summary", ...pick(["skills", "projects", "activities", "extras"]), ...pick(["experience", "education"])])];
+      return [...(contactLines(p).length ? [labels.contact] : []), ...of(["summary", ...pick(["skills", "projects", "activities", "extras"]), ...pick(["experience", "education"])])];
     case "accentgrid":
       return of(["summary", "experience", "education", ...pick(["skills", "projects", "activities", "extras"])]);
     case "boldname":
@@ -1146,7 +1149,7 @@ function SwissCleanPage(props: CvDocumentProps) {
         <View style={{ flex: 1, paddingRight: 24 }}>
           <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: 15 + 2 * t.k, letterSpacing: 0.3 }}>{profile.fullName.toUpperCase()}</Text>
           {cv.headline ? <Text style={{ fontSize: t.body + 0.5, marginTop: 2, color: accent }}>{cv.headline}</Text> : null}
-          {heading(labels.contact)}
+          {contactLines(props).length ? heading(labels.contact) : null}
           {contactLines(props).map((l) => (
             <Text key={l.text} style={{ fontSize: t.body, lineHeight: 1.45 }}>
               {contactNode(l, INK, 0)}
@@ -1156,13 +1159,14 @@ function SwissCleanPage(props: CvDocumentProps) {
         </View>
         {photo ? <Photo src={profile.photo} w={118} h={157} /> : null}
       </View>
-      <View style={{ flexGrow: 1, maxHeight: 30 }} />
-      <View style={{ flexDirection: "row", flexGrow: 1 }}>
+      {/* sections at their normal distance; free space stays at the end of the page */}
+      <View style={{ height: 10 }} />
+      <View style={{ flexDirection: "row" }}>
         <View style={{ width: "42%", paddingRight: 24 }}>
-          {spread(cv, left, (k) => <SectionBody cv={cv} k={k} labels={labels} heading={heading} look={{ ...look, skillList: true }} />, 60)}
+          {spread(cv, left, (k) => <SectionBody cv={cv} k={k} labels={labels} heading={heading} look={{ ...look, skillList: true }} />, 0)}
         </View>
         <View style={{ width: "58%" }}>
-          {spread(cv, right, (k) => <SectionBody cv={cv} k={k} labels={labels} heading={heading} look={look} />, 60)}
+          {spread(cv, right, (k) => <SectionBody cv={cv} k={k} labels={labels} heading={heading} look={look} />, 0)}
         </View>
       </View>
     </Page>
