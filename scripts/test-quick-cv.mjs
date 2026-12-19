@@ -101,7 +101,8 @@ try {
     check(screen.years === "7" && screen.roles === "3", `[${lang}] stat tiles by code: ${screen.years} years, ${screen.roles} roles, ${screen.skills} skills`);
     check(screen.chips.includes("+Meta Ads") && screen.chips.includes("+SQL") && screen.chips.includes("-Canva"), `[${lang}] skills named in the story ticked, others not: ${screen.chips.join(" ")}`);
     check(screen.actions.length === 6, `[${lang}] actions: ${screen.actions.join(" | ")}`);
-    check(Number(screen.facts) >= 3, `[${lang}] missing-facts card: ${screen.facts} facts`);
+    // languages the AI left out are added by code, so fewer facts are left for the card
+    check(Number(screen.facts) >= 2, `[${lang}] missing-facts card: ${screen.facts} facts`);
     await sleep(4000);
     await page.screenshot({ path: `${out}/quick-result-${lang}.png` });
 
