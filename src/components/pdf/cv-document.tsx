@@ -19,7 +19,7 @@ import { type Cv, displayPhone, type Extra, type Profile, type SectionKey, SKILL
 import type { CvFormat, TemplateId } from "@/lib/store";
 
 import { type AiStyle, applyAiStyle, drawStyle, isAiLayout } from "@/lib/ai-style";
-import { type CvCustom, DENSITY, type FontPairId, type PaperId, SIZE_DELTA } from "@/lib/cv-style";
+import { type CvCustom, DENSITY, type FontPairId, isAts, type PaperId, SIZE_DELTA } from "@/lib/cv-style";
 import { filledLinks, hrefOf, shortUrl, LINK_LABELS } from "@/lib/links";
 
 import { ARIMO, CARLITO, DISPLAY_PDF, SANS, SERIF, TINOS } from "./fonts";
@@ -723,6 +723,7 @@ function GridPage(props: CvDocumentProps) {
           {cv.headline ? <Text style={{ fontSize: t.title, color: MUTED, marginTop: 3 }}>{cv.headline}</Text> : null}
         </View>
         {wantsPhoto(props) ? <Photo src={profile.photo} w={84} h={112} style={{ borderWidth: 0.6, borderColor: rule }} /> : null}
+        <QrBlock p={props} size={56} align="center" style={{ marginLeft: 16, alignSelf: "flex-end" }} />
       </View>
       {/* no "Contact" heading without contact details (all templates) */}
       {contactLines(props).length ? (
@@ -780,6 +781,7 @@ function SidebarPhotoPage(props: CvDocumentProps) {
               {contactNode(l, "#e9edf3", 0)}
             </Text>
           ))}
+          <QrBlock p={props} size={64} onDark color="#b9c3d1" style={{ marginTop: 14 }} />
           {spread(cv, side, (k) => (
             <SectionBody
               cv={cv}
@@ -839,8 +841,10 @@ function HighlightPage(props: CvDocumentProps) {
             </View>
           ) : null}
         </View>
+        {centred ? null : <QrBlock p={props} size={54} align="center" style={{ marginLeft: 12 }} />}
       </View>
       {contactLines(props).length ? <ContactRow items={contactLines(props)} sep="   ·   " style={{ fontSize: t.meta + 0.5, color: MUTED, marginTop: 14, lineHeight: 1.5, textAlign: centred ? "center" : "left" }} /> : null}
+      {centred ? <QrBlock p={props} size={50} align="center" style={{ marginTop: 10 }} /> : null}
       <View style={{ height: 1.5, backgroundColor: INK, marginTop: 12 }} />
       {spread(cv, cv.order, (k) => (
         <SectionBody cv={cv} k={k} labels={labels} heading={heading} look={{ font: F.body, size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap }} />
@@ -879,14 +883,34 @@ function QrCode({ url, size }: { url: string; size: number }) {
   );
 }
 
-/** The link shown as a QR code in Accent Grid: portfolio first, then Behance, Dribbble, LinkedIn. */
+/** The link shown as a QR code in creative templates: portfolio first, then Behance, Dribbble, GitHub. */
 function qrLink(profile: Profile) {
   const links = filledLinks(profile.links);
-  for (const kind of ["portfolio", "behance", "dribbble", "linkedin"] as const) {
+  for (const kind of ["portfolio", "behance", "dribbble", "github"] as const) {
     const l = links.find((x) => x.kind === kind);
     if (l) return { label: kind === "portfolio" ? "Portfolio" : LINK_LABELS[kind][0], href: hrefOf(l.url) };
   }
   return null;
+}
+
+/**
+ * A small QR code (with its label) to the portfolio link, in every creative template. Hidden when
+ * there is no portfolio-type link, or when the user chose "Hide" under Customize. `onDark` puts
+ * it on a white tile (sidebar). Never in ATS templates.
+ */
+function QrBlock({ p, size = 52, align = "flex-start", onDark = false, color = INK, style = {} }: { p: CvDocumentProps; size?: number; align?: "flex-start" | "center" | "flex-end"; onDark?: boolean; color?: string; style?: Record<string, unknown> }) {
+  const qr = p.custom?.qr === false || isAts(p.template) ? null : qrLink(p.profile);
+  if (!qr) return null;
+  return (
+    <View wrap={false} style={{ alignItems: align, ...style }}>
+      <Text style={{ fontSize: 6.5, letterSpacing: 0.6, marginBottom: 3, color }}>{qr.label.toUpperCase()}</Text>
+      <Link src={qr.href}>
+        <View style={onDark ? { backgroundColor: "#ffffff", padding: 4 } : {}}>
+          <QrCode url={qr.href} size={size} />
+        </View>
+      </Link>
+    </View>
+  );
 }
 
 /**
@@ -931,6 +955,7 @@ function MinimalPage(props: CvDocumentProps) {
                 {contactNode(l, INK, 0)}
               </Text>
             ))}
+            <QrBlock p={props} size={56} align="flex-end" style={{ marginTop: 10 }} />
           </View>
         </View>
         <View style={{ flex: 1, paddingLeft: 22 }}>
@@ -1158,7 +1183,12 @@ function SwissCleanPage(props: CvDocumentProps) {
           ))}
           <SectionBody cv={cv} k="summary" labels={labels} heading={heading} look={look} />
         </View>
-        {photo ? <Photo src={profile.photo} w={118} h={157} /> : null}
+        {photo || qrLink(profile) ? (
+          <View style={{ alignItems: "flex-end" }}>
+            {photo ? <Photo src={profile.photo} w={118} h={157} /> : null}
+            <QrBlock p={props} size={56} align="flex-end" style={{ marginTop: photo ? 10 : 0 }} />
+          </View>
+        ) : null}
       </View>
       {/* sections at their normal distance; free space stays at the end of the page */}
       <View style={{ height: 10 }} />
@@ -1186,7 +1216,6 @@ function AccentGridPage(props: CvDocumentProps) {
   const t = typo(cv, BODY_BASE.accentgrid, props);
   const [first, rest] = splitName(profile.fullName);
   const nameSize = Math.min(30 + 6 * t.k, 190 / (0.62 * longestWord(profile.fullName)));
-  const qr = qrLink(profile);
   const ah = aiHeadings(props, F.head);
   const heading = (text: string) =>
     ah ? (
@@ -1239,14 +1268,7 @@ function AccentGridPage(props: CvDocumentProps) {
               </Text>
             ))}
           </View>
-          {qr ? (
-            <View style={{ alignItems: "center", marginTop: 10 }}>
-              <Text style={{ fontSize: t.meta - 0.5, letterSpacing: 0.6, marginBottom: 4 }}>{qr.label.toUpperCase()}</Text>
-              <Link src={qr.href}>
-                <QrCode url={qr.href} size={54} />
-              </Link>
-            </View>
-          ) : null}
+          <QrBlock p={props} size={54} align="center" style={{ marginTop: 10 }} />
         </View>
       </View>
       <SectionBody cv={cv} k="summary" labels={labels} heading={heading} look={look} />
@@ -1313,6 +1335,7 @@ function BoldNamePage(props: CvDocumentProps) {
               {contactNode(l, INK, 0)}
             </Text>
           ))}
+          <QrBlock p={props} size={50} style={{ marginTop: 8 }} />
         </View>
       </View>
       <View style={{ marginTop: 10 }}>
@@ -1390,6 +1413,7 @@ function SideProfilePage(props: CvDocumentProps) {
           {cv.summary.trim() ? <Text style={{ fontSize: t.body, lineHeight: t.lh, marginTop: G }}>{cv.summary}</Text> : null}
           {/* contact right under the summary */}
           <View style={{ marginTop: G }}>{contact}</View>
+          <QrBlock p={props} size={56} style={{ marginTop: 12 }} />
         </View>
         <View style={{ flex: 1 }}>
           {cv.skills.length > SKILL_GROUP_MIN ? (

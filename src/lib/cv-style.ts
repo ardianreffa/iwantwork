@@ -19,6 +19,8 @@ export type CvCustom = {
   nameAlign?: NameAlignId;
   /** "Fit to 1 page": shrink the CV onto one page, body text never below 9 pt. */
   onePage?: boolean;
+  /** QR code to the portfolio in creative templates: shown unless `false`. */
+  qr?: boolean;
 };
 
 export const ATS_TEMPLATES: TemplateId[] = ["classic", "modern", "professional", "compact"];
@@ -68,6 +70,7 @@ export function cleanCustom(t: TemplateId, c: CvCustom | undefined): CvCustom {
   if (c.side && SIDE_TEMPLATES.includes(t)) out.side = c.side;
   if (c.nameAlign && NAME_TEMPLATES.includes(t)) out.nameAlign = c.nameAlign;
   if (c.onePage === true) out.onePage = true;
+  if (c.qr === false && !isAts(t)) out.qr = false;
   return out;
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { type CvCustom, DEFAULT_FONT, DEFAULT_NAME_ALIGN, DENSITIES, FONT_CHOICES, NAME_TEMPLATES, SIDE_TEMPLATES, SIZES, paperFor, PAPERS } from "@/lib/cv-style";
+import { type CvCustom, DEFAULT_FONT, isAts, DEFAULT_NAME_ALIGN, DENSITIES, FONT_CHOICES, NAME_TEMPLATES, SIDE_TEMPLATES, SIZES, paperFor, PAPERS } from "@/lib/cv-style";
 import { type I18nKey, useT } from "@/lib/i18n";
 import { type TemplateId, useApp } from "@/lib/store";
 
@@ -76,6 +76,16 @@ export function CustomizePanel({ template, fit: info, showOrder, fontByAi = fals
           options={["left", "center"]}
           name={(o) => t(`align.${o}` as I18nKey)}
           onPick={(nameAlign) => set({ nameAlign })}
+        />
+      )}
+      {!isAts(template) && (
+        <Choice
+          label={t("design.qr")}
+          testid="opt-qr"
+          value={c.qr === false ? "off" : "on"}
+          options={["on", "off"]}
+          name={(o) => t(o === "on" ? "design.qrOn" : "design.qrOff")}
+          onPick={(o) => set({ qr: o === "off" ? false : undefined })}
         />
       )}
       <Choice
