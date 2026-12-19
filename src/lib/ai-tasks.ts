@@ -291,7 +291,7 @@ export function buildPrompt(input: TaskInput): string {
       "TASK: design a visual style for the user's CV (a creative template) that matches their WISH.",
       "Answer exactly this shape and nothing else (one statement per line, parts as their own statements):",
       "root = Col([card])",
-      'card = StyleCard(reason, "#rrggbb", layout, font, section, [s1, s2, ...], band)',
+      'card = StyleCard("<reason as a quoted string>", "#rrggbb", layout, font, section, [s1, s2, ...], band)',
       'layout = Layout("<template id>")',
       'font = FontPair("display" | "serif" | "tinos" | "arimo")',
       'section = SectionStyle("underline" | "pill" | "caps" | "number")',

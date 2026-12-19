@@ -1002,6 +1002,9 @@ function AiShapes({ p }: { p: CvDocumentProps }) {
 function aiHeadings(p: CvDocumentProps, font: string[]) {
   const s = p.aiStyle;
   if (!s) return null;
+  // numbers follow the reading order of the page (columns left to right), not the order in
+  // which the headings happen to be built
+  const order = s.heading === "number" ? readingOrder(p) : [];
   const seen = new Map<string, number>();
   return function aiHeading(text: string, size: number, align: "left" | "right" = "left") {
     if (!text.trim()) return <Text style={{ fontSize: size }}> </Text>;
@@ -1017,7 +1020,7 @@ function aiHeadings(p: CvDocumentProps, font: string[]) {
       );
     if (s.heading === "caps") return <Text style={{ ...head, fontSize: size * 0.85, color: s.accent, letterSpacing: 0.6, textAlign: align }}>{text.toUpperCase()}</Text>;
     if (s.heading === "number") {
-      if (!seen.has(text)) seen.set(text, seen.size + 1);
+      if (!seen.has(text)) seen.set(text, order.includes(text) ? order.indexOf(text) + 1 : order.length + seen.size + 1);
       return (
         <Text style={{ ...head, textAlign: align }}>
           <Text style={{ color: s.accent }}>{String(seen.get(text)).padStart(2, "0")}  </Text>
@@ -1032,6 +1035,41 @@ function aiHeadings(p: CvDocumentProps, font: string[]) {
       </View>
     );
   };
+}
+
+/** The heading texts of one section, as SectionBody prints them. */
+function headingTexts(cv: Cv, labels: CvLabels, k: SectionKey): string[] {
+  if (!hasSection(cv, k)) return [];
+  if (k === "summary" || k === "experience" || k === "education" || k === "skills") return [labels[k]];
+  const lists = extrasOf(cv, k);
+  return lists.map((x, i) => (lists.length > 1 || k === "extras" ? x.title : i === 0 ? labels[k] : x.title));
+}
+
+/** The section headings each creative layout draws through its heading style, in reading order. */
+function readingOrder(p: CvDocumentProps): string[] {
+  const { cv, labels } = p;
+  const of = (ks: SectionKey[], c: Cv = cv) => [...new Set(ks.flatMap((k) => headingTexts(c, labels, k)))];
+  const pick = (ks: SectionKey[]) => cv.order.filter((k) => ks.includes(k));
+  const not = (ks: SectionKey[]) => cv.order.filter((k) => !ks.includes(k));
+  switch (p.template) {
+    case "sidebar":
+      return of(not(["skills", "education"]));
+    case "minimal":
+      return of([...not(["education", "skills"]), "education", "skills"]);
+    case "swissclean":
+      return [labels.contact, ...of(["summary", ...pick(["skills", "projects", "activities", "extras"]), ...pick(["experience", "education"])])];
+    case "accentgrid":
+      return of(["summary", "experience", "education", ...pick(["skills", "projects", "activities", "extras"])]);
+    case "boldname":
+      return of([...pick(["summary", "education", "skills", "extras"]), ...pick(["experience", "projects", "activities"])]);
+    case "sideprofile": {
+      const lang = cv.extras.find((x) => (x.kind ?? "other") === "other" && /language|bahasa/i.test(x.title) && x.items.length);
+      const rest = lang ? { ...cv, extras: cv.extras.filter((x) => x.id !== lang.id) } : cv;
+      return [...(cv.skills.length ? [labels.skills] : []), ...(lang ? [lang.title] : []), ...of(rest.order.filter((k) => !["summary", "skills"].includes(k)), rest)];
+    }
+    default:
+      return of(cv.order);
+  }
 }
 
 /** Rough number of text lines a section takes in a column about `cpl` characters wide. */

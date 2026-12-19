@@ -386,7 +386,7 @@
       "description": "One misheard word or phrase. heard: copied EXACTLY from the answer. meant: what the candidate meant, spelled as in the CV, the job post or the question."
     },
     "StyleCard": {
-      "signature": "StyleCard(reason: string, accent: string, layout?: Layout, font?: FontPair, section?: SectionStyle, shapes?: Shape[], band?: AccentBand)",
+      "signature": "StyleCard(reason?: string, accent?: string, layout?: Layout, font?: FontPair, section?: SectionStyle, shapes?: Shape[], band?: AccentBand)",
       "description": "A CV style proposal shown as a card with a small page preview and buttons. reason: why it fits, at most 14 words. accent: one #rrggbb colour dark enough for text on white. At most 5 shapes."
     },
     "Layout": {
@@ -3972,10 +3972,6 @@
             "$ref": "#/$defs/AccentBand"
           }
         },
-        "required": [
-          "reason",
-          "accent"
-        ],
         "additionalProperties": false,
         "description": "A CV style proposal shown as a card with a small page preview and buttons. reason: why it fits, at most 14 words. accent: one #rrggbb colour dark enough for text on white. At most 5 shapes."
       },

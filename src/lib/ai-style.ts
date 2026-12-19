@@ -82,8 +82,9 @@ const AccentBand = defineComponent({ name: "AccentBand", description: DESCRIPTIO
 const Shape = defineComponent({ name: "Shape", description: DESCRIPTIONS.Shape, props: shapeProps, component: null });
 
 export const styleCardProps = z.object({
-  reason: z.string(),
-  accent: z.string(),
+  // optional for the parser (an undefined reference must not drop the whole card)
+  reason: z.string().optional(),
+  accent: z.string().optional(),
   // optional for the parser: a wrong value drops only that part, and the reader falls back
   layout: z.optional(Layout.ref),
   font: z.optional(FontPair.ref),

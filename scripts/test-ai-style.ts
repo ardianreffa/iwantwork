@@ -34,6 +34,8 @@ const behind = styleFromProgram(card(`"x", "#2f6b3a", l, f, s, [a, b]`, [`l = La
 check("behind-name is always soft; an unknown kind is dropped", behind?.shapes.length === 1 && behind.shapes[0].tone === "soft", JSON.stringify(behind?.shapes));
 const side = styleFromProgram(card(`"x", "#1f5fbf", l, f, s, [a, b, c]`, [`l = Layout("sidebar")`, `f = FontPair("display")`, `s = SectionStyle("caps")`, `a = Shape("circle", "behind-name")`, `b = Shape("band", "side-left")`, `c = Shape("circle", "top-right")`]));
 check("sidebar: no shapes under the dark sidebar", side?.shapes.length === 1 && side.shapes[0].position === "top-right", JSON.stringify(side?.shapes));
+const noReason = styleFromProgram(card(`reason, "#2f6b3a", l`, [`l = Layout("grid")`]));
+check("an undefined reason does not drop the card", noReason?.layout === "grid" && noReason.reason === "", JSON.stringify(noReason));
 check("no StyleCard → null (nothing applied)", styleFromProgram(`root = Col([t])\nt = Title("hi")`) === null && styleFromProgram("") === null);
 check("a half-streamed program does not crash", (() => { try { styleFromProgram(`root = Col([card])\ncard = StyleCard("x", "#2f6b3a", l, f`); return true; } catch { return false; } })());
 

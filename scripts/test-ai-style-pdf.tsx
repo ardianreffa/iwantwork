@@ -166,6 +166,17 @@ for (const { name, style } of styles) {
   const accentAt = fills.indexOf(style.accent.toLowerCase());
   if (drawn.some((x) => x.tone === "solid") && (accentAt < 0 || accentAt > firstText)) issues.push(`shapes not drawn before the text (${accentAt} vs ${firstText})`);
 
+  // numbered headings: 01, 02, … once each, no gaps; in reading order on page 1 columns
+  if (style.heading === "number") {
+    const numOf = (x: string) => /^(\d{2})(\s|$)/.exec(x.trim())?.[1];
+    const nums = d.pages.flatMap((p) => p.items.map((i) => numOf(i.str)).filter(Boolean)).map(Number);
+    const sorted = [...nums].sort((a, b) => a - b);
+    if (!nums.length || new Set(nums).size !== nums.length || sorted.some((n, i) => n !== i + 1)) issues.push(`heading numbers ${nums.join(",")}`);
+    // inside one column (same x) the numbers go down the page in order
+    const byX = new Map<number, { y: number; n: number }[]>();
+    for (const it of p1.items) if (numOf(it.str)) { const x = Math.round(it.transform[4]); byX.set(x, [...(byX.get(x) ?? []), { y: H - it.transform[5], n: Number(numOf(it.str)) }]); }
+    for (const col of byX.values()) { col.sort((a, b) => a.y - b.y); if (col.some((c, i) => i && c.n < col[i - 1].n)) issues.push(`numbers out of order in a column: ${col.map((c) => c.n).join(",")}`); }
+  }
   const stacked = d.pages.flatMap((p) => overlaps(p.items));
   if (stacked.length) issues.push(`overlapping text: ${stacked.slice(0, 2).join(", ")}`);
   if (pages > 3) issues.push(`${pages} pages`);
