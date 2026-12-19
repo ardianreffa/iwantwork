@@ -283,7 +283,7 @@
     },
     "KeywordSuggestion": {
       "signature": "KeywordSuggestion(keyword: string, kind: \"bullet\" | \"activity\" | \"summary\" | \"skill\", text: string, evidence?: string, experienceIndex?: number)",
-      "description": "One suggested CV addition that uses a job keyword, based ONLY on facts in the user's CV. kind: 'bullet' (evidence is a job: add to the experience number experienceIndex, 0-based), 'activity' (evidence is an organisation, committee, event, volunteering or project: add to the Activities section), 'summary' (add to the summary) or 'skill' (add the keyword to the skills list; text = the keyword). text: the full sentence (or the keyword for 'skill'). evidence: the few words of the CV it rests on."
+      "description": "One suggested CV addition that uses a job keyword, based ONLY on facts in the user's CV. kind: 'bullet' (evidence is a job: add to the experience number experienceIndex, 0-based), 'activity' (evidence is an organisation, committee, event, volunteering or project: add to the Organisational Experience section), 'summary' (add to the summary) or 'skill' (add the keyword to the skills list; text = the keyword). text: the full sentence (or the keyword for 'skill'). evidence: the few words of the CV it rests on."
     },
     "SkillGapAdvice": {
       "signature": "SkillGapAdvice(keyword: string, advice: string, steps?: string[])",
@@ -394,7 +394,7 @@
       "description": "One misheard word or phrase. heard: copied EXACTLY from the answer. meant: what the candidate meant, spelled as in the CV, the job post or the question."
     },
     "StyleCard": {
-      "signature": "StyleCard(reason?: string, accent?: string, layout?: Layout, font?: FontPair, section?: SectionStyle, shapes?: Shape[], band?: AccentBand)",
+      "signature": "StyleCard(reason?: string, accent?: string, layout?: Layout, font?: FontPair, section?: SectionStyle, shapes?: Shape[], band?: AccentBand, texts?: TextStyle[], free?: FreeShape[], places?: Place[])",
       "description": "A CV style proposal shown as a card with a small page preview and buttons. reason: why it fits, at most 14 words. accent: one #rrggbb colour dark enough for text on white. At most 5 shapes."
     },
     "Layout": {
@@ -406,8 +406,8 @@
       "description": "Heading and body fonts: display (modern grotesk), serif (classic serif headings, sans body), tinos (Times-like), arimo (Arial-like)."
     },
     "SectionStyle": {
-      "signature": "SectionStyle(heading: \"underline\" | \"pill\" | \"caps\" | \"number\")",
-      "description": "How section headings look: underline (accent rule under the heading), pill (white text on an accent pill), caps (small accent capitals), number (01, 02… before each heading)."
+      "signature": "SectionStyle(heading: \"underline\" | \"pill\" | \"caps\" | \"number\" | \"template\")",
+      "description": "How section headings look: underline (accent rule under the heading), pill (white text on an accent pill), caps (small accent capitals), number (01, 02… before each heading), template (the template's own headings)."
     },
     "AccentBand": {
       "signature": "AccentBand(edge: \"top\" | \"bottom\" | \"left\", thickness?: \"thin\" | \"thick\")",
@@ -416,6 +416,18 @@
     "Shape": {
       "signature": "Shape(kind: \"circle\" | \"corner-block\" | \"band\" | \"line\" | \"dot-grid\", position: \"top-left\" | \"top-right\" | \"side-left\" | \"bottom\" | \"behind-name\", tone?: \"solid\" | \"soft\", size?: \"s\" | \"m\" | \"l\")",
       "description": "One decorative shape, drawn BEHIND the text. kind: circle, corner-block, band, line, dot-grid. position: top-left, top-right, side-left, bottom, behind-name. tone solid = strong accent, kept in the page margin; tone soft = very pale tint that may sit behind text (behind-name is always soft). size s, m or l."
+    },
+    "TextStyle": {
+      "signature": "TextStyle(target: string, font?: string, size?: number, color?: string)",
+      "description": "Font, size and colour of one kind of text. target: name, headings or body. font: display, serif, sans, tinos, arimo, carlito (display = modern grotesk, serif = Noto Serif, sans = Noto Sans, tinos = Times-like, arimo = Arial-like, carlito = Calibri-like). size: only for the name, 14-64 points. color: #rrggbb for the name or the headings (the app darkens or lightens it until text contrast is at least 4.5:1). Body text keeps the ink colour."
+    },
+    "FreeShape": {
+      "signature": "FreeShape(kind: string, x: number, y: number, w: number, h: number, color?: string, opacity?: number, free?: boolean)",
+      "description": "A decorative shape at a free place on page 1, drawn BEHIND the text. kind: circle, corner-block, line, band, dot-grid. x, y: top-left corner in points from the top-left of the page (A4 is 595 x 842); w, h: size in points. color: #rrggbb. opacity: 0.05-1. A shape over the text area is made pale automatically so text keeps contrast 4.5:1; only shapes in the page margin may be strong. free: true (set only by the user's own \"Free design\" switch; never write it) lifts that limit for one shape. At most 8 shapes in all."
+    },
+    "Place": {
+      "signature": "Place(target: string, x: number, y: number)",
+      "description": "Moves one element on page 1. target: qr (the portfolio QR code). x, y: its top-left corner in points from the top-left of the page; it stays inside the page margin."
     }
   },
   "componentGroups": [
@@ -1064,6 +1076,15 @@
       },
       "Shape": {
         "$ref": "#/$defs/Shape"
+      },
+      "TextStyle": {
+        "$ref": "#/$defs/TextStyle"
+      },
+      "FreeShape": {
+        "$ref": "#/$defs/FreeShape"
+      },
+      "Place": {
+        "$ref": "#/$defs/Place"
       }
     },
     "required": [
@@ -1170,7 +1191,10 @@
       "FontPair",
       "SectionStyle",
       "AccentBand",
-      "Shape"
+      "Shape",
+      "TextStyle",
+      "FreeShape",
+      "Place"
     ],
     "additionalProperties": false,
     "$defs": {
@@ -3400,7 +3424,7 @@
           "text"
         ],
         "additionalProperties": false,
-        "description": "One suggested CV addition that uses a job keyword, based ONLY on facts in the user's CV. kind: 'bullet' (evidence is a job: add to the experience number experienceIndex, 0-based), 'activity' (evidence is an organisation, committee, event, volunteering or project: add to the Activities section), 'summary' (add to the summary) or 'skill' (add the keyword to the skills list; text = the keyword). text: the full sentence (or the keyword for 'skill'). evidence: the few words of the CV it rests on."
+        "description": "One suggested CV addition that uses a job keyword, based ONLY on facts in the user's CV. kind: 'bullet' (evidence is a job: add to the experience number experienceIndex, 0-based), 'activity' (evidence is an organisation, committee, event, volunteering or project: add to the Organisational Experience section), 'summary' (add to the summary) or 'skill' (add the keyword to the skills list; text = the keyword). text: the full sentence (or the keyword for 'skill'). evidence: the few words of the CV it rests on."
       },
       "SkillGapAdvice": {
         "type": "object",
@@ -4022,6 +4046,24 @@
           },
           "band": {
             "$ref": "#/$defs/AccentBand"
+          },
+          "texts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/TextStyle"
+            }
+          },
+          "free": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/FreeShape"
+            }
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Place"
+            }
           }
         },
         "additionalProperties": false,
@@ -4078,7 +4120,8 @@
               "underline",
               "pill",
               "caps",
-              "number"
+              "number",
+              "template"
             ]
           }
         },
@@ -4086,7 +4129,7 @@
           "heading"
         ],
         "additionalProperties": false,
-        "description": "How section headings look: underline (accent rule under the heading), pill (white text on an accent pill), caps (small accent capitals), number (01, 02… before each heading)."
+        "description": "How section headings look: underline (accent rule under the heading), pill (white text on an accent pill), caps (small accent capitals), number (01, 02… before each heading), template (the template's own headings)."
       },
       "Shape": {
         "type": "object",
@@ -4158,6 +4201,87 @@
         ],
         "additionalProperties": false,
         "description": "Optional solid accent strip along one page edge (top, bottom or left), inside the margin. thickness thin or thick."
+      },
+      "TextStyle": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string"
+          },
+          "font": {
+            "type": "string"
+          },
+          "size": {
+            "type": "number"
+          },
+          "color": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "target"
+        ],
+        "additionalProperties": false,
+        "description": "Font, size and colour of one kind of text. target: name, headings or body. font: display, serif, sans, tinos, arimo, carlito (display = modern grotesk, serif = Noto Serif, sans = Noto Sans, tinos = Times-like, arimo = Arial-like, carlito = Calibri-like). size: only for the name, 14-64 points. color: #rrggbb for the name or the headings (the app darkens or lightens it until text contrast is at least 4.5:1). Body text keeps the ink colour."
+      },
+      "FreeShape": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "w": {
+            "type": "number"
+          },
+          "h": {
+            "type": "number"
+          },
+          "color": {
+            "type": "string"
+          },
+          "opacity": {
+            "type": "number"
+          },
+          "free": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "additionalProperties": false,
+        "description": "A decorative shape at a free place on page 1, drawn BEHIND the text. kind: circle, corner-block, line, band, dot-grid. x, y: top-left corner in points from the top-left of the page (A4 is 595 x 842); w, h: size in points. color: #rrggbb. opacity: 0.05-1. A shape over the text area is made pale automatically so text keeps contrast 4.5:1; only shapes in the page margin may be strong. free: true (set only by the user's own \"Free design\" switch; never write it) lifts that limit for one shape. At most 8 shapes in all."
+      },
+      "Place": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "target",
+          "x",
+          "y"
+        ],
+        "additionalProperties": false,
+        "description": "Moves one element on page 1. target: qr (the portfolio QR code). x, y: its top-left corner in points from the top-left of the page; it stays inside the page margin."
       }
     },
     "functions": {
@@ -5778,7 +5902,7 @@
       "NEVER invent numbers, achievements, job titles, employers, dates or experience the user did not give. This applies to CV text, example answers (betterAnswer) and suggestions. Where a fact or number is needed but unknown, write a placeholder in square brackets such as [jumlah], [persentase], [nama perusahaan] or [tahun], and add one short line asking the user to fill in the placeholders. Do not add new duties, results or qualities either: if the user only said they served 40 customers a day, do not add 'with high satisfaction' or 'handled documents'; write '[hasil atau pencapaian]' instead.",
       "SCREEN COMPOSITION: you choose and arrange the screen. Combine several components in one root Col when that answers the question better (e.g. StatTile row + JobList + NextSteps, or JobCompare + HonestNote + NextSteps). Pick the layout that best fits the question; do not always use the same one. Prefer the job-seeker components over long Text or Markdown. Put StatTiles side by side in a Row.",
       "FACTS ABOUT JOBS: company, salary, location, requirements and vacancy details may ONLY come from DATA or a searchJobs tool result. Show vacancies with JobList or JobCompare using their ids; the app fills the real facts. If a fact is missing, say 'not stated' (or 'tidak disebut') and add a HonestNote(kind 'missing'). Never invent jobs, ids, companies or salaries.",
-      "AI STYLE (StyleCard): build it ONLY from Layout, FontPair, SectionStyle, AccentBand and Shape; no other components inside or beside it. Layout is always a creative template, never an ATS one (classic, modern, professional, compact). At most 5 Shape. Shapes are decoration drawn BEHIND the text and must never cover it: use tone \"solid\" only at the page edges (top-left, top-right, side-left, bottom) and \"soft\" for anything that could sit behind text (behind-name is always soft). The accent must keep text readable on white (contrast at least 4.5:1): no light or neon colours.",
+      "AI STYLE (StyleCard): build it ONLY from Layout, FontPair, SectionStyle, AccentBand and Shape (and, for the design-edit TASK, also TextStyle, FreeShape and Place); no other components inside or beside it. Layout is always a creative template, never an ATS one (classic, modern, professional, compact). At most 5 Shape. Shapes are decoration drawn BEHIND the text and must never cover it: use tone \"solid\" only at the page edges (top-left, top-right, side-left, bottom) and \"soft\" for anything that could sit behind text (behind-name is always soft). The accent must keep text readable on white (contrast at least 4.5:1): no light or neon colours.",
       "Scores you compute yourself (matchScore, skill levels, interview scores) are assessments, not facts about the user, and are allowed; base them only on what the user wrote."
     ],
     "examples": [

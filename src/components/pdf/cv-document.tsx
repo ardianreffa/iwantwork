@@ -18,7 +18,7 @@ import { Fragment } from "react";
 import { type Cv, displayPhone, type Extra, type Profile, type SectionKey, SKILL_GROUP_MIN, skillGroups, splitLanguages } from "@/lib/cv";
 import type { CvFormat, TemplateId } from "@/lib/store";
 
-import { type AiStyle, applyAiStyle, drawStyle, isAiLayout } from "@/lib/ai-style";
+import { type AiStyle, applyAiStyle, drawStyle, type EditorFont, freePrims, isAiLayout, QR_SIZE } from "@/lib/ai-style";
 import { type CvCustom, DENSITY, type FontPairId, isAts, type PaperId, SIZE_DELTA } from "@/lib/cv-style";
 import { filledLinks, hrefOf, shortUrl, LINK_LABELS } from "@/lib/links";
 
@@ -48,6 +48,12 @@ export type CvDocumentProps = {
    * the template being drawn, and never for ATS templates. Build props with applyAiStyle().
    */
   aiStyle?: AiStyle | null;
+  /**
+   * Editor view only (never for the preview iframe or the download): the FreeShapes are left out
+   * and the QR code is kept in place but invisible, so the page editor can draw both as HTML
+   * above / below this page and move them with no PDF redrawn. Everything else is identical.
+   */
+  bare?: boolean;
 };
 
 export { applyAiStyle };
@@ -211,16 +217,28 @@ export function bodySizeOf(p: CvDocumentProps) {
 /** Rough "short CV" test: short CVs must always fit one page. */
 export const isShortCv = (cv: Cv) => amountOf(cv) < 1500;
 
-/** Heading and body fonts of a creative template. Only Noto has an italic. */
-type Fonts = { head: string[]; body: string[]; italic: boolean };
-const PAIRS: Record<FontPairId, Fonts> = {
-  display: { head: DISPLAY_PDF, body: SANS, italic: true },
-  serif: { head: SERIF, body: SANS, italic: true },
-  tinos: { head: TINOS, body: TINOS, italic: false },
-  arimo: { head: ARIMO, body: ARIMO, italic: false },
-  carlito: { head: CARLITO, body: CARLITO, italic: false },
+/** Heading, body and name fonts of a creative template. Only Noto Sans has an italic. */
+type Fonts = { head: string[]; body: string[]; italic: boolean; name: string[] };
+const PAIRS: Record<FontPairId, { head: string[]; body: string[] }> = {
+  display: { head: DISPLAY_PDF, body: SANS },
+  serif: { head: SERIF, body: SANS },
+  tinos: { head: TINOS, body: TINOS },
+  arimo: { head: ARIMO, body: ARIMO },
+  carlito: { head: CARLITO, body: CARLITO },
 };
-const fontsOf = (p: CvDocumentProps): Fonts => PAIRS[p.custom?.font ?? "display"] ?? PAIRS.display;
+/** The fonts the design editor (TextStyle) can choose. */
+const STACKS: Record<EditorFont, string[]> = { display: DISPLAY_PDF, serif: SERIF, sans: SANS, tinos: TINOS, arimo: ARIMO, carlito: CARLITO };
+const fontsOf = (p: CvDocumentProps): Fonts => {
+  const base = PAIRS[p.custom?.font ?? "display"] ?? PAIRS.display;
+  const t = p.aiStyle?.text;
+  const head = t?.headings?.font ? STACKS[t.headings.font] : base.head;
+  const body = t?.body?.font ? STACKS[t.body.font] : base.body;
+  return { head, body, italic: body === SANS, name: t?.name?.font ? STACKS[t.name.font] : head };
+};
+/** TextStyle: the name's size (a template's own limit for long names still applies), colour; headings' colour. */
+const nameSize = (p: CvDocumentProps, base: number, cap = Infinity) => (p.aiStyle?.text.name?.size ? Math.min(p.aiStyle.text.name.size, cap) : base);
+const nameColor = (p: CvDocumentProps, fallback: string = INK) => p.aiStyle?.text.name?.color ?? fallback;
+const headColor = (p: CvDocumentProps, fallback: string = INK) => p.aiStyle?.text.headings?.color ?? fallback;
 const flip = (p: CvDocumentProps) => p.custom?.side === "right";
 
 function BulletRow({ text, size, color = INK, font = SANS, indent = 0, lh = 1.4 }: { text: string; size: number; color?: string; font?: string[]; indent?: number; lh?: number }) {
@@ -699,7 +717,7 @@ function GridPage(props: CvDocumentProps) {
   const ah = aiHeadings(props, F.head);
   const label = (text: string) => (
     <View style={{ position: "absolute", left: -(L + 14), top: 0, width: L - 10 }}>
-      {ah ? ah(text, t.title) : <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.title, color: accent }}>{text}</Text>}
+      {ah ? ah(text, t.title) : <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.title, color: headColor(props, accent) }}>{text}</Text>}
     </View>
   );
   const row = (k: SectionKey) => (
@@ -713,13 +731,14 @@ function GridPage(props: CvDocumentProps) {
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, padding: 38 })}>
       <AiShapes p={props} />
+      <PlacedQr p={props} />
       <RunningHead p={props} />
       <View style={{ flexDirection: "row", borderBottomWidth: 0.6, borderBottomColor: rule, paddingBottom: 16 + 8 * t.k }}>
         <View style={{ flex: 1 }}>
           <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: 50 + 10 * t.k, letterSpacing: -1.8, lineHeight: 1 }}>
             Resume<Text style={{ color: accent }}>.</Text>
           </Text>
-          <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: 19 + 3 * t.k, marginTop: 10 }}>{profile.fullName}</Text>
+          <Text style={{ fontFamily: F.name, fontWeight: 700, fontSize: nameSize(props, 19 + 3 * t.k), marginTop: 10, color: nameColor(props) }}>{profile.fullName}</Text>
           {cv.headline ? <Text style={{ fontSize: t.title, color: MUTED, marginTop: 3 }}>{cv.headline}</Text> : null}
         </View>
         {wantsPhoto(props) ? <Photo src={profile.photo} w={84} h={112} style={{ borderWidth: 0.6, borderColor: rule }} /> : null}
@@ -759,7 +778,7 @@ function SidebarPhotoPage(props: CvDocumentProps) {
   const ah = aiHeadings(props, F.head);
   const mainHeading = (text: string) => ah ? <View style={{ marginTop: t.gap, marginBottom: t.gap * 0.45 }}>{ah(text, t.h)}</View> : (
     <View style={{ marginTop: t.gap, marginBottom: t.gap * 0.45, flexDirection: "row", alignItems: "center" }}>
-      <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h, letterSpacing: -0.2 }}>{text}</Text>
+      <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h, letterSpacing: -0.2, color: headColor(props) }}>{text}</Text>
       <View style={{ flex: 1, height: 0.6, backgroundColor: LINE, marginLeft: 10 }} />
     </View>
   );
@@ -768,12 +787,13 @@ function SidebarPhotoPage(props: CvDocumentProps) {
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, flexDirection: flip(props) ? "row-reverse" : "row", paddingTop: 28, paddingBottom: 32 })}>
       <AiShapes p={props} />
+      <PlacedQr p={props} />
       <RunningHead p={props} inset={flip(props) ? { left: 40, right: W + 30 } : { left: W + 30, right: 40 }} />
       <View fixed style={{ position: "absolute", top: 0, bottom: 0, width: W, backgroundColor: dark, ...(flip(props) ? { right: 0 } : { left: 0 }) }} />
       <View style={{ width: W }}>
         {wantsPhoto(props) ? <Photo src={profile.photo} w={W - 44} h={((W - 44) * 4) / 3} style={{ marginLeft: 22 }} /> : <View style={{ height: 2 }} />}
         <View style={{ paddingHorizontal: 22, paddingTop: 22, flexGrow: 1 }}>
-          <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: 22 + 4 * t.k, color: "#ffffff", lineHeight: 1.05, letterSpacing: -0.5 }}>{profile.fullName}</Text>
+          <Text style={{ fontFamily: F.name, fontWeight: 700, fontSize: nameSize(props, 22 + 4 * t.k, 150 / (0.6 * longestWord(profile.fullName))), color: nameColor(props, "#ffffff"), lineHeight: 1.05, letterSpacing: -0.5 }}>{profile.fullName}</Text>
           {cv.headline ? <Text style={{ fontFamily: F.head, fontWeight: 500, fontSize: t.body, color: soft, marginTop: 8, lineHeight: 1.3 }}>{cv.headline}</Text> : null}
           {contactLines(props).length ? sideHeading(labels.contact) : null}
           {contactLines(props).map((l) => (
@@ -819,12 +839,13 @@ function HighlightPage(props: CvDocumentProps) {
   const heading = (text: string) => ah ? <View style={{ marginTop: t.gap, marginBottom: t.gap * 0.4 }}>{ah(text, t.h)}</View> : (
     <View style={{ marginTop: t.gap, marginBottom: t.gap * 0.4, flexDirection: "row", alignItems: "center" }}>
       <View style={{ width: 8, height: 8, backgroundColor: accent, marginRight: 8 }} />
-      <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h }}>{text}</Text>
+      <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h, color: headColor(props) }}>{text}</Text>
     </View>
   );
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 46, paddingLeft: 50, paddingRight: 70 })}>
       <AiShapes p={props} />
+      <PlacedQr p={props} />
       <RunningHead p={props} />
       <View style={{ position: "absolute", top: 130, right: -12, transform: "rotate(90deg)" }}>
         <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: 12, letterSpacing: 6, color: tint(accent, 0.35) }}>RESUME</Text>
@@ -832,7 +853,7 @@ function HighlightPage(props: CvDocumentProps) {
       <View style={{ flexDirection: centred ? "column" : "row", alignItems: "center" }}>
         {wantsPhoto(props) ? <Photo src={profile.photo} w={60} h={80} radius={4} style={centred ? { marginBottom: 12 } : { marginRight: 18 }} /> : null}
         <View style={centred ? { alignItems: "center" } : { flex: 1 }}>
-          <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: 32 + 6 * t.k, letterSpacing: -1, lineHeight: 1.05, textAlign: centred ? "center" : "left" }}>{profile.fullName}</Text>
+          <Text style={{ fontFamily: F.name, fontWeight: 700, fontSize: nameSize(props, 32 + 6 * t.k), letterSpacing: -1, lineHeight: 1.05, textAlign: centred ? "center" : "left", color: nameColor(props) }}>{profile.fullName}</Text>
           {cv.headline ? (
             <View style={{ flexDirection: "row", marginTop: 8 }}>
               <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.title + 1.5, color: "#ffffff", backgroundColor: accent, paddingVertical: 4, paddingHorizontal: 10 }}>
@@ -898,17 +919,47 @@ function qrLink(profile: Profile) {
  * there is no portfolio-type link, or when the user chose "Hide" under Customize. `onDark` puts
  * it on a white tile (sidebar). Never in ATS templates.
  */
-function QrBlock({ p, size = 52, align = "flex-start", onDark = false, color = INK, style = {} }: { p: CvDocumentProps; size?: number; align?: "flex-start" | "center" | "flex-end"; onDark?: boolean; color?: string; style?: Record<string, unknown> }) {
-  const qr = p.custom?.qr === false || isAts(p.template) ? null : qrLink(p.profile);
+/** The QR code's link and label, or null when there is none (hidden, ATS, no portfolio link). */
+export function qrInfo(p: Pick<CvDocumentProps, "custom" | "template" | "profile">) {
+  return p.custom?.qr === false || isAts(p.template) ? null : qrLink(p.profile);
+}
+
+function QrBlock({ p, size = 52, align = "flex-start", onDark = false, color = INK, style = {}, placed = false }: { p: CvDocumentProps; size?: number; align?: "flex-start" | "center" | "flex-end"; onDark?: boolean; color?: string; style?: Record<string, unknown>; placed?: boolean }) {
+  // moved in the design editor (Place("qr", x, y)): drawn by PlacedQr, not in the template's flow
+  if (!placed && p.aiStyle?.places.qr) return null;
+  const qr = qrInfo(p);
   if (!qr) return null;
   return (
     <View wrap={false} style={{ alignItems: align, ...style }}>
-      <Text style={{ fontSize: 6.5, letterSpacing: 0.6, marginBottom: 3, color }}>{qr.label.toUpperCase()}</Text>
+      {/* bare (editor view): nothing is painted, but the label's line and the link box keep their size and place */}
+      <Text style={{ fontSize: 6.5, letterSpacing: 0.6, marginBottom: 3, color, ...(p.bare ? { opacity: 0 } : {}) }}>{p.bare ? " " : qr.label.toUpperCase()}</Text>
       <Link src={qr.href}>
-        <View style={onDark ? { backgroundColor: "#ffffff", padding: 4 } : {}}>
-          <QrCode url={qr.href} size={size} />
-        </View>
+        {p.bare ? (
+          <View style={{ width: size + (onDark ? 8 : 0), height: size + (onDark ? 8 : 0) }} />
+        ) : (
+          <View style={onDark ? { backgroundColor: "#ffffff", padding: 4 } : {}}>
+            <QrCode url={qr.href} size={size} />
+          </View>
+        )}
       </Link>
+    </View>
+  );
+}
+
+/**
+ * The QR code moved in the design editor: an absolute block on page 1 at the saved place (inside
+ * the margin). Drawn after the shapes and before the text, inside a 1 pt box at the page corner
+ * (see AiShapes) so react-pdf never paginates it.
+ */
+function PlacedQr({ p }: { p: CvDocumentProps }) {
+  const at = p.aiStyle?.places.qr;
+  if (!at || isAts(p.template)) return null;
+  const size = QR_SIZE[p.template] ?? 54;
+  return (
+    <View style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1 }}>
+      <View style={{ position: "absolute", left: at.x, top: at.y, width: size + (p.template === "sidebar" ? 8 : 0) }}>
+        <QrBlock p={p} size={size} placed onDark={p.template === "sidebar"} color={p.template === "sidebar" ? "#b9c3d1" : INK} />
+      </View>
     </View>
   );
 }
@@ -934,13 +985,14 @@ function MinimalPage(props: CvDocumentProps) {
     ah ? (
       <View style={{ marginTop: G, marginBottom: 2 }}>{ah(text, t.h, right ? "right" : "left")}</View>
     ) : (
-      <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h, marginTop: G, marginBottom: 2, textAlign: right ? "right" : "left" }}>{text}</Text>
+      <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h, marginTop: G, marginBottom: 2, textAlign: right ? "right" : "left", color: headColor(props) }}>{text}</Text>
     );
   const look: Look = { font: F.body, size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: 8 + 3 * t.k, gapTop: true, subBelow: true };
   const main = cv.order.filter((k) => !["education", "skills"].includes(k));
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 46, paddingHorizontal: 44 })}>
       <AiShapes p={props} />
+      <PlacedQr p={props} />
       <RunningHead p={props} />
       <View style={{ flexDirection: "row" }}>
         <View style={{ width: L, paddingRight: PADR, alignItems: "flex-end" }}>
@@ -949,7 +1001,7 @@ function MinimalPage(props: CvDocumentProps) {
           <View style={{ width: 34, height: 2.5, backgroundColor: accent, marginTop: 10 }} />
           {wantsPhoto(props) ? <Photo src={profile.photo} w={L - PADR} h={((L - PADR) * 4) / 3} style={{ marginTop: 24 }} /> : null}
           <View style={{ marginTop: 18, alignItems: "flex-end" }}>
-            {cv.headline.trim() ? <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.title, textAlign: "right", marginBottom: 4 }}>{profile.fullName}</Text> : null}
+            {cv.headline.trim() ? <Text style={{ fontFamily: F.name, fontWeight: 700, fontSize: nameSize(props, t.title, 120 / (0.6 * longestWord(profile.fullName))), textAlign: "right", marginBottom: 4, color: nameColor(props) }}>{profile.fullName}</Text> : null}
             {contactLines(props).map((l) => (
               <Text key={l.text} style={{ fontSize: t.meta + 0.5, color: INK, lineHeight: 1.65, textAlign: "right" }}>
                 {contactNode(l, INK, 0)}
@@ -1004,7 +1056,8 @@ function RunningHead({ p, inset = { left: 40, right: 40 } }: { p: CvDocumentProp
 function AiShapes({ p }: { p: CvDocumentProps }) {
   if (!p.aiStyle) return null;
   const drawn = drawStyle(p.aiStyle, p.paper ?? "a4", p.custom?.side === "right");
-  if (!drawn.length) return null;
+  const free = p.bare ? [] : (p.aiStyle.free ?? []);
+  if (!drawn.length && !free.length) return null;
   // Plain absolute Views inside a 1 pt box at the page corner: a shape that starts in the
   // bottom margin, placed on the page itself, is pushed to the next page again and again
   // (react-pdf never finishes); inside this box it is not paginated. An Svg as tall as the
@@ -1020,6 +1073,13 @@ function AiShapes({ p }: { p: CvDocumentProps }) {
           ),
         ),
       )}
+      {free.flatMap((f, i) => freePrims(f).map((x, j) =>
+        x.type === "rect" ? (
+          <View key={`f${i}-${j}`} style={{ position: "absolute", left: x.x, top: x.y, width: x.w, height: x.h, backgroundColor: x.fill, borderRadius: x.r ?? 0, opacity: f.opacity }} />
+        ) : (
+          <View key={`f${i}-${j}`} style={{ position: "absolute", left: x.cx - x.r, top: x.cy - x.r, width: x.r * 2, height: x.r * 2, borderRadius: x.r, backgroundColor: x.fill, opacity: f.opacity }} />
+        ),
+      ))}
     </View>
   );
 }
@@ -1030,7 +1090,7 @@ function AiShapes({ p }: { p: CvDocumentProps }) {
  */
 function aiHeadings(p: CvDocumentProps, font: string[]) {
   const s = p.aiStyle;
-  if (!s) return null;
+  if (!s || s.heading === "template") return null;
   // numbers follow the reading order of the page (columns left to right), not the order in
   // which the headings happen to be built
   const order = s.heading === "number" ? readingOrder(p) : [];
@@ -1038,7 +1098,7 @@ function aiHeadings(p: CvDocumentProps, font: string[]) {
   return function aiHeading(text: string, size: number, align: "left" | "right" = "left") {
     if (!text.trim()) return <Text style={{ fontSize: size }}> </Text>;
     const justify = align === "right" ? "flex-end" : "flex-start";
-    const head = { fontFamily: font, fontWeight: 700 as const, fontSize: size, color: INK };
+    const head = { fontFamily: font, fontWeight: 700 as const, fontSize: size, color: headColor(p) };
     if (s.heading === "pill")
       return (
         <View style={{ flexDirection: "row", justifyContent: justify }}>
@@ -1047,7 +1107,7 @@ function aiHeadings(p: CvDocumentProps, font: string[]) {
           </View>
         </View>
       );
-    if (s.heading === "caps") return <Text style={{ ...head, fontSize: size * 0.85, color: s.accent, letterSpacing: 0.6, textAlign: align }}>{text.toUpperCase()}</Text>;
+    if (s.heading === "caps") return <Text style={{ ...head, fontSize: size * 0.85, color: headColor(p, s.accent), letterSpacing: 0.6, textAlign: align }}>{text.toUpperCase()}</Text>;
     if (s.heading === "number") {
       if (!seen.has(text)) seen.set(text, order.includes(text) ? order.indexOf(text) + 1 : order.length + seen.size + 1);
       return (
@@ -1162,7 +1222,7 @@ function SwissCleanPage(props: CvDocumentProps) {
   const t = typo(cv, BODY_BASE.swissclean, props);
   const ah = aiHeadings(props, F.head);
   const heading = (text: string) =>
-    ah ? <View style={{ marginTop: t.gap * 1.15, marginBottom: 4 }}>{ah(text, t.h - 0.5)}</View> : <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h - 0.5, marginTop: t.gap * 1.15, marginBottom: 4 }}>{text.toUpperCase()}</Text>;
+    ah ? <View style={{ marginTop: t.gap * 1.15, marginBottom: 4 }}>{ah(text, t.h - 0.5)}</View> : <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h - 0.5, marginTop: t.gap * 1.15, marginBottom: 4, color: headColor(props) }}>{text.toUpperCase()}</Text>;
   const look: Look = { font: F.body, size: t.body, title: t.body + 0.3, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, stacked: true };
   const left = cv.order.filter((k) => ["skills", "projects", "activities", "extras"].includes(k));
   const right = cv.order.filter((k) => ["experience", "education"].includes(k));
@@ -1170,10 +1230,11 @@ function SwissCleanPage(props: CvDocumentProps) {
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 40, paddingHorizontal: 42 })}>
       <AiShapes p={props} />
+      <PlacedQr p={props} />
       <RunningHead p={props} />
       <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
         <View style={{ flex: 1, paddingRight: 24 }}>
-          <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: 15 + 2 * t.k, letterSpacing: 0.3 }}>{profile.fullName.toUpperCase()}</Text>
+          <Text style={{ fontFamily: F.name, fontWeight: 700, fontSize: nameSize(props, 15 + 2 * t.k), letterSpacing: 0.3, color: nameColor(props) }}>{profile.fullName.toUpperCase()}</Text>
           {cv.headline ? <Text style={{ fontSize: t.body + 0.5, marginTop: 2, color: accent }}>{cv.headline}</Text> : null}
           {contactLines(props).length ? heading(labels.contact) : null}
           {contactLines(props).map((l) => (
@@ -1215,13 +1276,14 @@ function AccentGridPage(props: CvDocumentProps) {
   const F = fontsOf(props);
   const t = typo(cv, BODY_BASE.accentgrid, props);
   const [first, rest] = splitName(profile.fullName);
-  const nameSize = Math.min(30 + 6 * t.k, 190 / (0.62 * longestWord(profile.fullName)));
+  const nameCap = 190 / (0.62 * longestWord(profile.fullName));
+  const nameSz = nameSize(props, Math.min(30 + 6 * t.k, nameCap), nameCap);
   const ah = aiHeadings(props, F.head);
   const heading = (text: string) =>
     ah ? (
       <View style={{ marginTop: t.gap * 1.3, marginBottom: t.gap * 0.55 }}>{ah(text, t.body + 0.5)}</View>
     ) : (
-      <Text style={{ fontFamily: F.head, fontSize: t.meta + 0.5, color: accent, letterSpacing: 0.8, marginTop: t.gap * 1.3, marginBottom: t.gap * 0.55 }}>{text.toUpperCase()}</Text>
+      <Text style={{ fontFamily: F.head, fontSize: t.meta + 0.5, color: headColor(props, accent), letterSpacing: 0.8, marginTop: t.gap * 1.3, marginBottom: t.gap * 0.55 }}>{text.toUpperCase()}</Text>
     );
   const look: Look = { font: F.body, size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, titleFont: F.head, metaTop: { color: accent, placeBelow: true } };
   // Skills, Languages, Certificates, Activities… in a two-column grid, balanced by height
@@ -1252,11 +1314,12 @@ function AccentGridPage(props: CvDocumentProps) {
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 38, paddingHorizontal: 40 })}>
       <AiShapes p={props} />
+      <PlacedQr p={props} />
       <RunningHead p={props} />
       <View style={{ flexDirection: "row", alignItems: "stretch" }}>
         <View style={{ flex: 1, justifyContent: "flex-end" }}>
-          <Text style={{ fontFamily: F.head, fontWeight: 500, fontSize: nameSize, lineHeight: 1, letterSpacing: -0.6 }}>{first.toUpperCase()}</Text>
-          {rest ? <Text style={{ fontFamily: F.head, fontWeight: 500, fontSize: nameSize, lineHeight: 1, letterSpacing: -0.6 }}>{rest.toUpperCase()}</Text> : null}
+          <Text style={{ fontFamily: F.name, fontWeight: 500, fontSize: nameSz, lineHeight: 1, letterSpacing: -0.6, color: nameColor(props) }}>{first.toUpperCase()}</Text>
+          {rest ? <Text style={{ fontFamily: F.name, fontWeight: 500, fontSize: nameSz, lineHeight: 1, letterSpacing: -0.6, color: nameColor(props) }}>{rest.toUpperCase()}</Text> : null}
           {cv.headline ? <Text style={{ fontSize: t.title, color: accent, marginTop: 6 }}>{cv.headline}</Text> : null}
         </View>
         {wantsPhoto(props) ? <Photo src={profile.photo} w={102} h={136} style={{ marginHorizontal: 18 }} /> : null}
@@ -1291,11 +1354,12 @@ function BoldNamePage(props: CvDocumentProps) {
   const F = fontsOf(props);
   const t = typo(cv, BODY_BASE.boldname, props);
   const [first, rest] = splitName(profile.fullName);
-  const size = Math.min(56 + 6 * t.k, 330 / (0.68 * longestWord(profile.fullName)));
+  const cap = 330 / (0.68 * longestWord(profile.fullName));
+  const size = nameSize(props, Math.min(56 + 6 * t.k, cap), cap);
   const ah = aiHeadings(props, F.head);
   const heading = (text: string) => ah ? <View style={{ marginTop: t.gap, marginBottom: t.gap * 0.45 }}>{ah(text, t.body + 0.5)}</View> : (
     <View style={{ marginTop: t.gap, marginBottom: t.gap * 0.45, paddingBottom: 2, borderBottomWidth: 0.8, borderBottomColor: "#8f8f8f" }}>
-      <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.body + 0.5, letterSpacing: 0.4 }}>{text.toUpperCase()}</Text>
+      <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.body + 0.5, letterSpacing: 0.4, color: headColor(props) }}>{text.toUpperCase()}</Text>
     </View>
   );
   const left = cv.order.filter((k) => ["summary", "education", "skills", "extras"].includes(k));
@@ -1318,10 +1382,11 @@ function BoldNamePage(props: CvDocumentProps) {
   }
   const leftCv = moved.length ? { ...cv, extras: cv.extras.filter((e) => !moved.includes(e)) } : cv;
   const top = cv.skills.slice(0, 4).map((s) => s.toUpperCase());
-  const nameStyle = { fontFamily: F.head, fontWeight: 700 as const, fontSize: size, lineHeight: 0.92, letterSpacing: -size * 0.035 };
+  const nameStyle = { fontFamily: F.name, fontWeight: 700 as const, fontSize: size, lineHeight: 0.92, letterSpacing: -size * 0.035, color: nameColor(props) };
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 40, paddingHorizontal: 42 })}>
       <AiShapes p={props} />
+      <PlacedQr p={props} />
       <RunningHead p={props} />
       <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
         <View style={{ flex: 1 }}>
@@ -1370,13 +1435,14 @@ function SideProfilePage(props: CvDocumentProps) {
   const F = fontsOf(props);
   const t = typo(cv, BODY_BASE.sideprofile, props);
   const [first, rest] = splitName(profile.fullName);
-  const size = Math.min(32 + 4 * t.k, 190 / (0.64 * longestWord(profile.fullName)));
+  const cap = 190 / (0.64 * longestWord(profile.fullName));
+  const size = nameSize(props, Math.min(32 + 4 * t.k, cap), cap);
   const GREY = "#9a9a9a";
   // one space between all sections of the right column (entries carry their gap above them)
   const G = 18 + 6 * t.k;
   const ah = aiHeadings(props, F.head);
   const heading = (text: string) =>
-    ah ? <View style={{ marginTop: G, marginBottom: 0 }}>{ah(text, t.body + 0.3)}</View> : <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.meta + 0.5, letterSpacing: 0.3, marginTop: G, marginBottom: 0 }}>{text.toUpperCase()}</Text>;
+    ah ? <View style={{ marginTop: G, marginBottom: 0 }}>{ah(text, t.body + 0.3)}</View> : <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.meta + 0.5, letterSpacing: 0.3, marginTop: G, marginBottom: 0, color: headColor(props) }}>{text.toUpperCase()}</Text>;
   // a list titled "Languages" / "Bahasa" sits beside the skills; the other lists stay below
   const langList = cv.extras.find((x) => (x.kind ?? "other") === "other" && /language|bahasa/i.test(x.title) && x.items.length);
   const rest2 = langList ? { ...cv, extras: cv.extras.filter((x) => x.id !== langList.id) } : cv;
@@ -1401,12 +1467,13 @@ function SideProfilePage(props: CvDocumentProps) {
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 44, paddingHorizontal: 44 })}>
       <AiShapes p={props} />
+      <PlacedQr p={props} />
       <RunningHead p={props} />
       <View style={{ flexDirection: flip(props) ? "row-reverse" : "row" }}>
         <View style={flip(props) ? { width: "40%", paddingLeft: 26 } : { width: "40%", paddingRight: 26 }}>
           {wantsPhoto(props) ? <Photo src={profile.photo} w={60} h={80} style={{ marginBottom: 22 }} /> : null}
-          <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: size, lineHeight: 1, letterSpacing: -0.6 }}>{first.toUpperCase()}</Text>
-          {rest ? <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: size, lineHeight: 1, letterSpacing: -0.6 }}>{rest.toUpperCase()}</Text> : null}
+          <Text style={{ fontFamily: F.name, fontWeight: 700, fontSize: size, lineHeight: 1, letterSpacing: -0.6, color: nameColor(props) }}>{first.toUpperCase()}</Text>
+          {rest ? <Text style={{ fontFamily: F.name, fontWeight: 700, fontSize: size, lineHeight: 1, letterSpacing: -0.6, color: nameColor(props) }}>{rest.toUpperCase()}</Text> : null}
           <View style={{ width: 26, height: 2.5, backgroundColor: accent, marginTop: 10 }} />
           {cv.headline ? <Text style={{ fontSize: t.body, marginTop: 10 }}>{cv.headline}</Text> : null}
           {profile.city ? <Text style={{ fontSize: t.body, color: GREY }}>{profile.city}</Text> : null}

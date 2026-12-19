@@ -11,6 +11,8 @@ import path from "node:path";
 
 import type { AICandidate } from "@/lib/ai-provider";
 import type { TaskInput } from "@/lib/ai-tasks";
+import { type EditorFont, type FreeKind, PAGE_PT, programFromStyle, SNAP, styleFromProgram } from "@/lib/ai-style";
+import { pageFacts } from "@/lib/design-ai-edit";
 import type { MockPlan } from "@/lib/stream-openui";
 
 export const mockMode = () => (["ok", "fallback", "quota"].includes(process.env.AI_MOCK ?? "") ? (process.env.AI_MOCK as "ok" | "fallback" | "quota") : null);
@@ -30,6 +32,7 @@ const q = JSON.stringify;
 
 /** Proactive screens built from the request's own data, so tests can use any CV or search. */
 function dynamicMock(input: TaskInput): string | null {
+  if (input.task === "style-edit") return styleEditMock(input);
   if (input.task === "dictation-fix") {
     // typical mis-hearings, plus one pair that adds new words (the page must hide it)
     const pairs: [string, string][] = [["sequel", "SQL"], ["power bee eye", "Power BI"], ["eksel", "Excel"], ["dash board", "dashboard"], ["pelanggan", "enterprise B2B clients"]];
@@ -212,4 +215,57 @@ export function mockFor(input: TaskInput): (c: AICandidate) => MockPlan {
     if (mode === "fallback" && n === 1) return { fail: MISSING };
     return { program };
   };
+}
+
+
+/**
+ * A stand-in for the design-edit AI: it reads the CURRENT PROGRAM, applies the few commands the
+ * tests use (QR corner, a coloured shape in a corner, a heading/name/body font, remove shapes) and
+ * writes the whole new program, as the real AI is asked to.
+ */
+function styleEditMock(input: Extract<TaskInput, { task: "style-edit" }>): string {
+  if (input.command.includes("!!invalid")) return 'root = Col([t])\nt = Title("not a design")'; // test: an answer the reader cannot use
+  // test: a real model once wrote a statement and forgot to list it in the card (a FreeShape is repaired; a Place is only reported)
+  if (input.command.includes("!!dangling")) return `${input.program}\nzz = Place("qr", 100, 100)`;
+  const cur = styleFromProgram(input.program, {}, { layout: input.template as never });
+  if (!cur) return input.program;
+  const { fixes, ...st } = cur;
+  void fixes;
+  const { w: W, h: H } = PAGE_PT.a4;
+  const f = pageFacts(st.layout);
+  // one clause at a time: "move the QR bottom right, add a green circle top left, headings in Noto Serif"
+  for (const w of input.command.toLowerCase().split(/[,;]|\bdan\b|\band\b|\blalu\b|\bthen\b/)) {
+    const corner = /kanan bawah|bottom[- ]right/.test(w) ? "br" : /kiri bawah|bottom[- ]left/.test(w) ? "bl" : /kanan atas|top[- ]right/.test(w) ? "tr" : /kiri atas|top[- ]left/.test(w) ? "tl" : null;
+    if (/\bqr\b/.test(w) && corner) {
+      const p = { tl: f.qr.topLeft, tr: f.qr.topRight, bl: f.qr.bottomLeft, br: f.qr.bottomRight }[corner];
+      st.places = { qr: { x: p[0], y: p[1] } };
+      continue;
+    }
+    const colour = /hijau|green/.test(w) ? "#2f6b3a" : /merah|red/.test(w) ? "#b3263e" : /ungu|purple/.test(w) ? "#5b3a8a" : /oranye|orange/.test(w) ? "#c25e12" : /kuning|yellow/.test(w) ? "#d4a017" : /biru|blue/.test(w) ? "#1f5fbf" : st.accent;
+    const kinds: [RegExp, FreeKind, number, number][] = [[/lingkaran|circle/, "circle", 80, 80], [/pita|ribbon|band/, "band", W, 24], [/garis|line/, "line", 200, 2], [/titik|dot/, "dot-grid", 100, 60], [/blok|block/, "corner-block", 120, 28]];
+    if (/hapus semua bentuk|remove all shapes|delete all shapes/.test(w)) {
+      st.free = [];
+      continue;
+    }
+    const kind = /tambah|add|buat|make/.test(w) ? kinds.find(([re]) => re.test(w)) : undefined;
+    if (kind) {
+      const [, k, bw, bh] = kind;
+      const at = { tl: [20, 20], tr: [W - bw - 20, 20], bl: [20, H - bh - 20], br: [W - bw - 20, H - bh - 20] }[corner ?? "tl"];
+      st.free = [...st.free, { kind: k, x: Math.round(at[0] / SNAP) * SNAP, y: Math.round(at[1] / SNAP) * SNAP, w: bw, h: bh, color: colour, opacity: 0.6 }];
+      continue;
+    }
+    const fonts: [RegExp, EditorFont][] = [[/noto serif|serif/, "serif"], [/noto sans/, "sans"], [/times|tinos/, "tinos"], [/arial|arimo/, "arimo"], [/calibri|carlito/, "carlito"], [/host grotesk|grotesk/, "display"]];
+    const font = fonts.find(([re]) => re.test(w))?.[1];
+    if (font) {
+      if (/judul|heading|title/.test(w)) st.text = { ...st.text, headings: { ...st.text.headings, font } };
+      else if (/nama|name/.test(w)) st.text = { ...st.text, name: { ...st.text.name, font } };
+      else if (/isi|body|teks/.test(w)) st.text = { ...st.text, body: { font } };
+    }
+  }
+  // test: a model that also changes things it was not asked to (as the real one did)
+  if (input.command.includes("!!extras")) {
+    st.text = { ...st.text, headings: { ...st.text.headings, color: "#8a2236" }, body: { font: "tinos" } };
+    st.free = [...st.free, ...(["band", "band", "band"] as const).map((kind, i) => ({ kind, x: 0, y: 700 + i * 24, w: PAGE_PT.a4.w, h: 16, color: "#1f5fbf", opacity: 1 }))];
+  }
+  return programFromStyle(st);
 }

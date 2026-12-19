@@ -8,6 +8,11 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { AiStylePanel } from "@/components/ai-style-panel";
 import { AppShell } from "@/components/app-shell";
 import { CustomizePanel } from "@/components/customize-panel";
+import { DesignEditor } from "@/components/design-editor";
+import { PageEditor } from "@/components/page-editor";
+import { isAts } from "@/lib/cv-style";
+import { useDownloadSlot } from "@/lib/design-download";
+import { qrInfo } from "@/components/pdf/cv-document";
 import type { FitInfo } from "@/components/pdf/pdf-preview";
 import { ProactivePanel } from "@/components/proactive-panel";
 import type { CvDocumentProps } from "@/components/pdf/cv-document";
@@ -63,6 +68,10 @@ function Design() {
   const setAccent = useApp((s) => s.setAccent);
   const setShowPhoto = useApp((s) => s.setShowPhoto);
   const [fit, setFit] = useState<FitInfo>({ fit: 1, pages: 1, onePageMissed: false });
+  // the design editor on the page: page 1 of the same PDF, with handles over it
+  const [onPage, setOnPage] = useState(true);
+  const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
   // A3: AI template advice, from the user's goal (format, job types, how they apply).
   const lang = useApp((s) => s.lang);
   const baseCv = useApp((s) => s.cv);
@@ -100,6 +109,7 @@ function Design() {
   const current = TEMPLATES.find((x) => x.id === template) ?? TEMPLATES[0];
   const styled = !!doc.aiStyle;
   const photoOn = showPhoto ?? format === "id";
+  const editMode = !isAts(doc.template) && onPage;
   const group = (ats: boolean) => (
     <div className="tpl-grid">
       {TEMPLATES.filter((x) => x.ats === ats).map((tpl) => (
@@ -126,8 +136,8 @@ function Design() {
 
   return (
     <main className="page" style={{ maxWidth: 1320 }}>
-      <div className="split-design">
-        <div className="stack gap-24">
+      <div className={`split-design ${editMode ? "edit-mode" : ""}`} data-testid="split-design">
+        <div className="stack gap-24 scroll-left" data-testid="left-column">
           <div>
             <Link href="/edit" className="back-link" data-testid="back-to-edit" style={{ marginBottom: 16 }}>
               ← {t("design.back")}
@@ -233,6 +243,8 @@ function Design() {
 
           <AiStylePanel names={Object.fromEntries(TEMPLATES.map((x) => [x.id, t(x.name)]))} jobTypes={[baseCv?.headline ?? "", ...(workRoles(baseCv?.experiences ?? []).slice(0, 3).map((e) => e.role) ?? [])].map((x) => x.replace(/\[[^\]]*\]/g, "").trim()).filter(Boolean)} />
 
+          <DesignEditor />
+
           <CustomizePanel template={doc.template} fit={fit} showOrder={!version} fontByAi={styled} />
 
           {!version && <CondenseOldJobs pages={fit.pages} />}
@@ -271,7 +283,18 @@ function Design() {
         </div>
 
         <div className="sticky">
-          <PdfPreview doc={doc} loadingLabel={t("design.previewLoading")} onFit={setFit} />
+          {!isAts(doc.template) && (
+            <div className="row gap-8" style={{ marginBottom: 8 }} role="group" aria-label={t("design.previewMode")}>
+              <button type="button" className={`chip ${onPage ? "on" : ""}`} onClick={() => (setPdfBlob(null), setOnPage(true))} data-testid="mode-edit-page">
+                ✎ {t("design.editOnPage")}
+              </button>
+              <button type="button" className={`chip ${!onPage ? "on" : ""}`} onClick={() => setOnPage(false)} data-testid="mode-all-pages">
+                {t("design.allPages")}
+              </button>
+            </div>
+          )}
+          {!isAts(doc.template) && onPage && <PageEditor blob={pdfBlob} busy={pdfBusy} busyLabel={t("design.previewUpdating")} qr={qrInfo(doc)} />}
+          <PdfPreview doc={doc} loadingLabel={t("design.previewLoading")} onFit={setFit} onBlob={setPdfBlob} onBusy={setPdfBusy} updatingLabel={t("design.previewUpdating")} hidden={!isAts(doc.template) && onPage} bare={!isAts(doc.template) && onPage} />
         </div>
       </div>
       <Link href="/edit" className="btn btn-ghost floating-back" data-testid="back-to-edit-floating">
@@ -289,6 +312,7 @@ function ExportSlot({ doc }: { doc: CvDocumentProps }) {
   const t = useT();
   const { cv, profile } = doc;
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
 
   const todo = findPlaceholders(cv, {
     headline: t("section.headline"),
@@ -298,8 +322,12 @@ function ExportSlot({ doc }: { doc: CvDocumentProps }) {
     skills: t("section.skills"),
   });
   const noName = !profile.fullName.trim();
+  const section = useRef<HTMLElement>(null);
+  const runRef = useRef<() => void>(() => {});
 
   async function download() {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     try {
       const { makeCvPdf } = await import("@/components/pdf/pdf-preview");
@@ -311,13 +339,33 @@ function ExportSlot({ doc }: { doc: CvDocumentProps }) {
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
+  // the header's "Download PDF" does the same as the button below; with no name, or [blanks] left,
+  // it shows this section instead (where the user decides) rather than downloading silently
+  const mustCheck = noName || todo.length > 0;
+  useEffect(() => {
+    runRef.current = () => {
+      if (mustCheck) {
+        section.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+        section.current?.classList.add("flash");
+        setTimeout(() => section.current?.classList.remove("flash"), 1600);
+        return;
+      }
+      void download();
+    };
+  });
+  useEffect(() => {
+    useDownloadSlot.getState().set(() => runRef.current());
+    return () => useDownloadSlot.getState().set(null);
+  }, []);
+
   if (noName) {
     return (
-      <section className="card stack gap-12" data-testid="export-blocked">
+      <section ref={section} className="card stack gap-12" data-testid="export-blocked">
         <div className="notice notice-warn small">{t("export.blocked")}</div>
         <ul className="stack gap-8" style={{ listStyle: "none" }}>
           <li className="row gap-12">
@@ -337,7 +385,7 @@ function ExportSlot({ doc }: { doc: CvDocumentProps }) {
   if (todo.length) {
     // [blanks] left: say so, link each one to Edit, but the user may still download
     return (
-      <section className="card stack gap-12" data-testid="export-todo">
+      <section ref={section} className="card stack gap-12" data-testid="export-todo">
         <div className="notice notice-warn small row gap-12" style={{ alignItems: "center" }}>
           <span className="grow">{t("export.todo")}</span>
           <Link className="btn btn-ghost btn-sm" href={todo[0].ref ? `/edit?focus=${encodeURIComponent(refKey(todo[0].ref))}` : "/edit"} data-testid="export-to-edit">
@@ -366,7 +414,7 @@ function ExportSlot({ doc }: { doc: CvDocumentProps }) {
   }
 
   return (
-    <section className="card stack gap-12" data-testid="export-ready">
+    <section ref={section} className="card stack gap-12" data-testid="export-ready">
       <p className="small muted">{t("export.ready")}</p>
       <button type="button" className="btn btn-accent" disabled={busy} onClick={download}>
         {t("export.download")}

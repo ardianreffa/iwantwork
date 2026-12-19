@@ -50,7 +50,7 @@ for (const layout of AI_LAYOUTS)
       for (const kind of SHAPE_KINDS)
         for (const position of SHAPE_POSITIONS)
           for (const size of ["s", "m", "l"] as const) {
-            const st: AiStyle = { layout, accent: "#2f6b3a", font: "display", heading: "caps", band: { edge: "top", thickness: "thick" }, shapes: [{ kind, position, tone: position === "behind-name" ? "soft" : "solid", size }], reason: "", fixes: [] };
+            const st: AiStyle = { layout, accent: "#2f6b3a", font: "display", heading: "caps", band: { edge: "top", thickness: "thick" }, shapes: [{ kind, position, tone: position === "behind-name" ? "soft" : "solid", size }], reason: "", text: {}, free: [], places: {}, fixes: [] };
             const { w: W, h: H } = PAGE_PT[paper];
             const pad = { ...LAYOUT_PAD[layout] };
             if (layout === "sidebar") {
