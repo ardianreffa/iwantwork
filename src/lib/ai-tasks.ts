@@ -361,7 +361,7 @@ export function buildPrompt(input: TaskInput): string {
       "Components, positional arguments, each as its own statement (the statements of the CURRENT PROGRAM show the form):",
       'card = StyleCard(reason, "#rrggbb" accent, layout, font, section, [Shape...], band or null, [TextStyle...], [FreeShape...], [Place...])',
       'layout = Layout("<id>"); font = FontPair("display"|"serif"|"tinos"|"arimo"); section = SectionStyle("underline"|"pill"|"caps"|"number"|"template"); band = AccentBand("top"|"bottom"|"left", "thin"|"thick")',
-      `TextStyle(target, font, size, color): target "name" | "headings" | "body"; font ${EDITOR_FONTS.join(" | ")} or null (display = Host Grotesk, serif = Noto Serif, sans = Noto Sans, tinos = Times, arimo = Arial, carlito = Calibri); size only for the name (${NAME_SIZE.min}-${NAME_SIZE.max}) else null; color "#rrggbb" or null (body has no colour).`,
+      `TextStyle(target, font, size, color, align, weight): target "name" | "headings" | "body"; font ${EDITOR_FONTS.join(" | ")} or null (display = Host Grotesk, serif = Noto Serif, sans = Noto Sans, tinos = Times, arimo = Arial, carlito = Calibri); size only for the name (${NAME_SIZE.min}-${NAME_SIZE.max}) else null; color "#rrggbb" or null (body has no colour); align (optional) "left" | "center" | "right" for name and headings, "left" | "justify" for body; weight (optional) "bold" | "regular" for name and headings. A layout that cannot do an alignment ignores it.`,
       `FreeShape(kind, x, y, w, h, color, opacity): kind ${FREE_KINDS.join(" | ")}; x, y = top-left corner in points from the top-left of page 1; opacity 0.05-1.`,
       'Place("qr", x, y): where the portfolio QR code goes (its top-left corner, in points).',
       "RULES:",

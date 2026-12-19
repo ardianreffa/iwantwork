@@ -9,7 +9,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 
-import { EDITOR_FONTS, type EditorFont, NAME_SIZE, type TextStyles } from "@/lib/ai-style";
+import { ALIGN_SUPPORT, ALIGN_WHY, type Align, BODY_ALIGNS, EDITOR_FONTS, type EditorFont, NAME_SIZE, type TextStyles, type Weight } from "@/lib/ai-style";
 import { type CvCustom, DEFAULT_FONT, DEFAULT_NAME_ALIGN, DENSITIES, FONT_CHOICES, isAts, NAME_TEMPLATES, paperFor, PAPERS, SIDE_TEMPLATES, SIZES } from "@/lib/cv-style";
 import { commit, useEditable } from "@/lib/design-edit";
 import { type I18nKey, useT } from "@/lib/i18n";
@@ -136,7 +136,7 @@ export function FormatToolbar({ template, fit }: { template: TemplateId; fit: Fi
     const text: TextStyles = shown.text;
     const cur = text[target] ?? {};
     const setText = (fn: (x: TextStyles) => TextStyles, wait = 0) => commit({ ...shown, text: fn({ ...shown.text }) }, wait);
-    const patch = (p: Partial<{ font: EditorFont | undefined; size: number | undefined; color: string | undefined }>) =>
+    const patch = (p: Partial<{ font: EditorFont | undefined; size: number | undefined; color: string | undefined; align: string | undefined; weight: Weight | undefined }>) =>
       setText((x) => {
         let v = { ...(x[target] ?? {}) } as Record<string, unknown>;
         for (const [k, val] of Object.entries(p)) {
@@ -146,6 +146,8 @@ export function FormatToolbar({ template, fit }: { template: TemplateId; fit: Fi
         return { ...x, [target]: Object.keys(v).length ? v : undefined };
       }, "color" in p && p.color ? 300 : 0);
     const nameSize = (cur as { size?: number }).size;
+    // pressed = bold now: what was chosen, else the template's own look (accentgrid draws light type)
+    const bold = (cur as { weight?: Weight }).weight ? (cur as { weight?: Weight }).weight === "bold" : shown.layout !== "accentgrid";
     body = (
       <>
         <select className="input tb-select" value={cur.font ?? ""} onChange={(e) => patch({ font: (e.target.value || undefined) as EditorFont | undefined })} aria-label={L("Font", "Huruf")} data-testid="tb-font" title={L("Font", "Huruf")}>
@@ -182,6 +184,26 @@ export function FormatToolbar({ template, fit }: { template: TemplateId; fit: Fi
         ) : (
           <span className="small muted">{L("ink (fixed)", "tinta (tetap)")}</span>
         )}
+        {target !== "body" && (
+          <button type="button" className={`chip tb-bold ${bold ? "on" : ""}`} aria-pressed={bold} onClick={() => patch({ weight: bold ? "regular" : "bold" })} title={L("Bold", "Tebal")} aria-label={L("Bold", "Tebal")} data-testid="tb-bold">
+            <b>B</b>
+          </button>
+        )}
+        <span className="seg" role="radiogroup" aria-label={L("Alignment", "Perataan")} data-testid="tb-align">
+          {(target === "body" ? BODY_ALIGNS : ALIGN_SUPPORT[shown.layout][target]).map((a) => (
+            <button key={a} type="button" role="radio" aria-checked={(cur.align ?? (target === "body" ? "left" : null)) === a} className={(cur.align ?? (target === "body" ? "left" : null)) === a ? "on" : ""} data-value={a} onClick={() => patch({ align: cur.align === a || (target === "body" && a === "left") ? undefined : a })} data-testid={`tb-align-${a}`} title={L(a === "justify" ? "Justified" : `Align ${a}`, a === "justify" ? "Rata kiri-kanan" : a === "left" ? "Rata kiri" : a === "center" ? "Rata tengah" : "Rata kanan")}>
+              {a === "left" ? "⇤" : a === "center" ? "↔" : a === "right" ? "⇥" : "☰"}
+            </button>
+          ))}
+          {target !== "body" &&
+            (["left", "center", "right"] as Align[])
+              .filter((a) => !ALIGN_SUPPORT[shown.layout][target].includes(a))
+              .map((a) => (
+                <button key={`off-${a}`} type="button" role="radio" aria-checked={false} disabled data-testid={`tb-align-${a}`} data-value={a} title={`${L("Not possible in this design", "Tidak bisa di desain ini")}: ${ALIGN_WHY[shown.layout][target]?.[lang === "en" ? 0 : 1] ?? ""}`}>
+                  {a === "left" ? "⇤" : a === "center" ? "↔" : "⇥"}
+                </button>
+              ))}
+        </span>
         <span className="tb-color" title={L("Accent: rules, dates and shapes", "Aksen: garis, tanggal, dan bentuk")}>
           <span className="small muted">{L("Accent", "Aksen")}</span>
           <input type="color" value={shown.accent} onChange={(e) => commit({ ...shown, accent: e.target.value }, 300)} aria-label={L("Accent colour", "Warna aksen")} data-testid="tb-accent" />

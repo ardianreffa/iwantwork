@@ -267,6 +267,18 @@ function styleEditMock(input: Extract<TaskInput, { task: "style-edit" }>): strin
     }
     const fonts: [RegExp, EditorFont][] = [[/noto serif|serif/, "serif"], [/noto sans/, "sans"], [/times|tinos/, "tinos"], [/arial|arimo/, "arimo"], [/calibri|carlito/, "carlito"], [/host grotesk|grotesk/, "display"]];
     const font = fonts.find(([re]) => re.test(w))?.[1];
+    const al = /kiri-kanan|justif/.test(w) ? "justify" : /tengah|center|centre/.test(w) ? "center" : /kanan|right/.test(w) ? "right" : /kiri|left/.test(w) ? "left" : null;
+    if (al && /rata|align|perataan/.test(w)) {
+      if (/nama|name/.test(w) && al !== "justify") st.text = { ...st.text, name: { ...st.text.name, align: al as never } };
+      else if (/judul|heading/.test(w) && al !== "justify") st.text = { ...st.text, headings: { ...st.text.headings, align: al as never } };
+      else if (/isi|body|teks/.test(w) && (al === "justify" || al === "left")) st.text = { ...st.text, body: { ...st.text.body, align: al as never } };
+      continue;
+    }
+    if (/tebal|bold/.test(w) && /nama|name|judul|heading/.test(w)) {
+      const tgt = /nama|name/.test(w) ? "name" : "headings";
+      st.text = { ...st.text, [tgt]: { ...(st.text as Record<string, object>)[tgt], weight: "bold" } };
+      continue;
+    }
     if (font) {
       if (/judul|heading|title/.test(w)) st.text = { ...st.text, headings: { ...st.text.headings, font } };
       else if (/nama|name/.test(w)) st.text = { ...st.text, name: { ...st.text.name, font } };
@@ -275,7 +287,7 @@ function styleEditMock(input: Extract<TaskInput, { task: "style-edit" }>): strin
   }
   // test: a model that also changes things it was not asked to (as the real one did)
   if (input.command.includes("!!extras")) {
-    st.text = { ...st.text, headings: { ...st.text.headings, color: "#8a2236" }, body: { font: "tinos" } };
+    st.text = { ...st.text, headings: { ...st.text.headings, color: "#8a2236" }, body: { ...st.text.body, font: "tinos" } };
     st.free = [...st.free, ...(["band", "band", "band"] as const).map((kind, i) => ({ kind, x: 0, y: 700 + i * 24, w: PAGE_PT.a4.w, h: 16, color: "#1f5fbf", opacity: 1 }))];
   }
   return programFromStyle(st);
