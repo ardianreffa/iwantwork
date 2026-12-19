@@ -133,6 +133,10 @@ Browser tests live in `scripts/` (Puppeteer against a running app, `BASE_URL` de
 `node scripts/test-quota.mjs`, `node scripts/test-today.mjs`, `node scripts/test-lang.mjs`,
 `npm run test:pdf`. Run them with `AI_MOCK=ok` to avoid real AI calls.
 
+## Supported browsers
+
+Best on a laptop with Google Chrome or Microsoft Edge. Voice dictation (the interview's "Speak" option) works only in Chrome and Edge, because it uses the browser's Google speech service; Brave blocks that service and Firefox has no speech recognition, so there the interview uses Type automatically. Everything else (CV, design editor, PDF, job search, the spoken interviewer) runs in any modern browser.
+
 ## Honest limitations
 
 - Laptop only: small screens show a "please open on a laptop" message.
