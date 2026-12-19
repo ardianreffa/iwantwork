@@ -253,6 +253,10 @@
       "signature": "CvDraft(headline: string, summary: string, experiences: CvExperience[], education: CvEducation[], skills: string[], missingInfo: string[], extras?: CvExtra[], skillGroups?: CvSkillGroup[])",
       "description": "A CV draft for the user to review. The app shows each sentence with a 'Use' button and the skills as unticked checkboxes. headline: short target role. summary: 2-3 sentences. skills: short skill names. missingInfo: what the user's text lacks. Never put personal data or tokens like [NAMA] in it."
     },
+    "CvResult": {
+      "signature": "CvResult(draft: CvDraft, template: string, reason?: string)",
+      "description": "The one-click CV screen: the CV draft and the CV template recommended for it. The app draws the whole screen (PDF preview, identity check, numbers, skills, next steps) from it. template: one template id. reason: one short sentence (at most 14 words) why that template fits the user's field."
+    },
     "CvExperience": {
       "signature": "CvExperience(role: string, organization: string, period: string, bullets: string[], location?: string)",
       "description": "One job, internship or organisation role inside CvDraft. period like '2021 - 2023' or [periode] if unknown. bullets: 1-5 duty/result sentences."
@@ -934,6 +938,9 @@
       "CvDraft": {
         "$ref": "#/$defs/CvDraft"
       },
+      "CvResult": {
+        "$ref": "#/$defs/CvResult"
+      },
       "CvExperience": {
         "$ref": "#/$defs/CvExperience"
       },
@@ -1116,6 +1123,7 @@
       "InterviewTransition",
       "InterviewSummary",
       "CvDraft",
+      "CvResult",
       "CvExperience",
       "CvEducation",
       "CvExtra",
@@ -3291,6 +3299,26 @@
         ],
         "additionalProperties": false,
         "description": "A category of skills inside CvDraft.skillGroups, e.g. name 'Iklan digital' / 'Digital ads', skills ['Meta Ads', 'Google Ads']. Use the same skill names as in skills."
+      },
+      "CvResult": {
+        "type": "object",
+        "properties": {
+          "draft": {
+            "$ref": "#/$defs/CvDraft"
+          },
+          "template": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "draft",
+          "template"
+        ],
+        "additionalProperties": false,
+        "description": "The one-click CV screen: the CV draft and the CV template recommended for it. The app draws the whole screen (PDF preview, identity check, numbers, skills, next steps) from it. template: one template id. reason: one short sentence (at most 14 words) why that template fits the user's field."
       },
       "RewriteOption": {
         "type": "object",

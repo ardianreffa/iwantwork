@@ -6,7 +6,7 @@
  * renderer shows it as a style card with "Use this style", "Try another style" and "Back to the
  * original template". The PDF preview reads the SAME saved program with styleFromProgram.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { AiScreenView } from "@/components/ai-screen";
 import { AiStyleContext } from "@/components/genui/ai-style";
@@ -36,6 +36,10 @@ export function AiStylePanel({ names, jobTypes }: { names: Record<string, string
   const [wish, setWish] = useState(saved?.wish ?? "");
   const [avoid, setAvoid] = useState<string[]>([]);
   const ats = isAts(template as TemplateId);
+  // "AI Style" on the one-click CV screen opens /design#ai-style
+  useEffect(() => {
+    if (window.location.hash === "#ai-style") setTimeout(() => document.getElementById("ai-style")?.scrollIntoView({ block: "start" }), 300);
+  }, []);
 
   // The layout follows the user's template unless the wish asks for another one.
   const asked = wish.trim() || saved?.wish || "";
@@ -65,7 +69,7 @@ export function AiStylePanel({ names, jobTypes }: { names: Record<string, string
 
   if (ats && !saved) {
     return (
-      <section className="card stack gap-8" data-testid="ai-style">
+      <section className="card stack gap-8" data-testid="ai-style" id="ai-style" style={{ scrollMarginTop: 96 }}>
         <div className="mono-label">
           <span aria-hidden>✦</span> {L("AI Style", "Gaya AI")}
         </div>
@@ -98,7 +102,7 @@ export function AiStylePanel({ names, jobTypes }: { names: Record<string, string
   };
 
   return (
-    <section className="card stack gap-12" data-testid="ai-style" data-active={saved ? "1" : "0"}>
+    <section className="card stack gap-12" data-testid="ai-style" data-active={saved ? "1" : "0"} id="ai-style" style={{ scrollMarginTop: 96 }}>
       <div className="row gap-8" style={{ justifyContent: "space-between", alignItems: "baseline" }}>
         <div className="mono-label">
           <span aria-hidden>✦</span> {L("AI Style", "Gaya AI")}

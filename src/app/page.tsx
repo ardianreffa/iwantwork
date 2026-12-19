@@ -2,14 +2,17 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { AppShell, Toast } from "@/components/app-shell";
 import { BackupPanel } from "@/components/backup-panel";
 import { Glow } from "@/components/glow";
 import { Reveal } from "@/components/reveal";
+import { EMPTY_PROFILE } from "@/lib/cv";
 import { useT } from "@/lib/i18n";
-import { useApp, wipeAllData } from "@/lib/store";
+import { detectIdentity } from "@/lib/identity";
+import { SAMPLE_STORY } from "@/lib/sample-story";
+import { type CvFormat, type Lang, useApp, useDraft, wipeAllData } from "@/lib/store";
 
 export default function LandingPage() {
   return (
@@ -47,9 +50,9 @@ function Landing() {
     router.push(hasCv ? "/edit" : "/story");
   }
 
-  function goToConsent() {
-    if (consentAt) start();
-    else document.getElementById("privasi")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  function goToStory() {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    setTimeout(() => document.getElementById("hero-story")?.focus(), 400);
   }
 
   function wipe() {
@@ -62,27 +65,18 @@ function Landing() {
 
   return (
     <main className="landing">
-      <section className="hero">
+      <section className="hero hero-story">
         <Glow follow />
         <div className="mono-label">{t("landing.kicker")}</div>
         <h1 className="hero-title">
-          <span>{t("landing.titleA")}</span>
-          <br />
-          <em>{t("landing.titleB")}</em>
+          <span>{t("landing.titleA")}</span> <em>{t("landing.titleB")}</em>
         </h1>
-        <p className="hero-sub">{t("landing.sub")}</p>
-        <div className="hero-actions">
-          <button type="button" className="btn btn-primary btn-lg" onClick={goToConsent}>
-            {t("landing.cta")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-white btn-lg"
-            onClick={() => document.getElementById("cara")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-          >
-            {t("landing.how")}
-          </button>
-        </div>
+        <p className="hero-sub">
+          {lang === "en"
+            ? "Tell your story once, press one button: your CV appears as a screen, ready to check and download."
+            : "Ceritakan dirimu sekali, tekan satu tombol: CV-mu langsung jadi sebagai layar, siap dicek dan diunduh."}
+        </p>
+        <StoryBox agreed={agreed} setAgreed={setAgreed} />
       </section>
 
       <section className="steps-intro" id="cara">
@@ -204,12 +198,163 @@ function Landing() {
         <Reveal dissolve>
           <p className="ribbon-text">{t("landing.ribbon")}</p>
         </Reveal>
-        <button type="button" className="btn btn-white btn-lg" onClick={goToConsent} style={{ position: "relative" }}>
+        <button type="button" className="btn btn-white btn-lg" onClick={goToStory} style={{ position: "relative" }}>
           {t("landing.cta")}
         </button>
       </section>
       <Toast text={toast} />
     </main>
+  );
+}
+
+/**
+ * The hero's story box: one story, one click. Name, email, phone, city and links are found in
+ * the story in this browser (lib/identity) and hidden from the AI (lib/pii). If no name is found,
+ * one small field asks for it. The privacy consent is the same one as below (never pre-ticked).
+ */
+function StoryBox({ agreed, setAgreed }: { agreed: boolean; setAgreed: (v: boolean) => void }) {
+  const router = useRouter();
+  const lang = useApp((s) => s.lang);
+  const L = (en: string, id: string) => (lang === "en" ? en : id);
+  const consentAt = useApp((s) => s.consentAt);
+  const hasCv = useApp((s) => !!s.cv);
+  const t = useT();
+  // the story and choices of an earlier visit (AppShell renders the page once the browser data is loaded)
+  const [text, setText] = useState(() => useApp.getState().storyDraft);
+  const [nameIn, setNameIn] = useState("");
+  const [cvLang, setCvLang] = useState<Lang>(() => useApp.getState().cvLang ?? useApp.getState().lang);
+  const [format, setFormat] = useState<CvFormat>(() => useApp.getState().format);
+  const found = useMemo(() => detectIdentity(text), [text]);
+  const name = found.fullName || nameIn.trim();
+  const long = text.trim().length >= 40;
+  const askName = long && !found.fullName;
+  const can = long && name.length >= 2 && (!!consentAt || agreed);
+
+  function go() {
+    if (!can) return;
+    const app = useApp.getState();
+    if (!app.consentAt) app.giveConsent();
+    // the same person keeps what the profile already holds (photo, address); someone else starts empty
+    const cur = app.profile;
+    const same = !cur.fullName.trim() || cur.fullName.trim().toLowerCase() === name.toLowerCase();
+    const base = same ? cur : { ...EMPTY_PROFILE };
+    app.setProfile({
+      ...base,
+      fullName: name,
+      email: found.email || base.email,
+      phone: found.phone || base.phone,
+      city: found.city || base.city,
+      links: { ...(base.links ?? {}), ...found.links },
+    });
+    app.setStoryDraft(text);
+    app.setCvLang(cvLang);
+    app.setFormat(format);
+    app.setAiStyle(null);
+    app.setQuickProgram("");
+    app.setDraftProgram("");
+    useDraft.getState().reset();
+    router.push("/result?new=1");
+  }
+
+  const chips = [
+    found.fullName && L("name", "nama"),
+    found.email && "email",
+    found.phone && L("phone", "HP"),
+    found.city && L("city", "kota"),
+    Object.keys(found.links).length && `${Object.keys(found.links).length} ${L("link(s)", "tautan")}`,
+  ].filter(Boolean) as string[];
+
+  return (
+    <div className="story-box" data-testid="story-box">
+      <label htmlFor="hero-story" className="sr-only">
+        {L("Your story", "Ceritamu")}
+      </label>
+      <textarea
+        id="hero-story"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        data-testid="hero-story"
+        placeholder={L(
+          "Tell us about yourself: name, contact, education, experience, skills…\n\ne.g. “My name is Rina Wijaya, email rina@mail.com, 0812 3456 7890, I live in Bandung. I studied Management at Unpad (GPA 3.45). I interned as customer service at Bank BJB for 3 months and served about 40 customers a day. I can use Excel and Canva, and my English is good.”",
+          "Ceritakan tentang dirimu: nama, kontak, pendidikan, pengalaman, keahlian…\n\nmis. “Nama saya Rina Wijaya, email rina@mail.com, 0812 3456 7890, tinggal di Bandung. Saya lulusan S1 Manajemen Unpad (IPK 3,45). Saya magang customer service di Bank BJB 3 bulan dan melayani sekitar 40 nasabah per hari. Saya bisa Excel dan Canva, bahasa Inggris saya cukup baik.”",
+        )}
+      />
+      {chips.length > 0 && (
+        <div className="story-box-row" data-testid="story-found">
+          <span>{L("Found in your story (stays in this browser):", "Ditemukan di ceritamu (tetap di browser ini):")}</span>
+          <span className="story-box-found">
+            {chips.map((c) => (
+              <span key={c}>{c}</span>
+            ))}
+          </span>
+        </div>
+      )}
+      {askName && (
+        <div className="story-box-row name-ask" data-testid="name-ask">
+          <label htmlFor="hero-name">{L("What is your full name?", "Siapa nama lengkapmu?")}</label>
+          <input id="hero-name" value={nameIn} onChange={(e) => setNameIn(e.target.value)} autoComplete="name" data-testid="hero-name" />
+        </div>
+      )}
+      <div className="story-box-row">
+        <span>{L("CV language", "Bahasa CV")}</span>
+        <span className="seg" role="group" aria-label={L("CV language", "Bahasa CV")}>
+          {(["en", "id"] as const).map((l) => (
+            <button key={l} type="button" aria-pressed={cvLang === l} onClick={() => setCvLang(l)} data-testid={`cvlang-${l}`}>
+              {l === "en" ? "English" : "Indonesia"}
+            </button>
+          ))}
+        </span>
+        <span>{L("Format", "Format")}</span>
+        <span className="seg" role="group" aria-label={L("CV format", "Format CV")}>
+          {(["id", "intl"] as const).map((f) => (
+            <button key={f} type="button" aria-pressed={format === f} onClick={() => setFormat(f)} data-testid={`format-${f}`}>
+              {f === "id" ? L("Indonesia", "Indonesia") : L("International", "Internasional")}
+            </button>
+          ))}
+        </span>
+      </div>
+      <div className="story-box-row small">
+        <span aria-hidden>🔒</span>
+        <span className="grow">
+          {L(
+            "Your data stays in this browser. Your name, email, phone and links are hidden before anything goes to the AI.",
+            "Datamu tetap di browser ini. Nama, email, HP, dan tautanmu disembunyikan sebelum apa pun dikirim ke AI.",
+          )}{" "}
+          <Link href="/privacy">{L("Privacy", "Privasi")}</Link>
+        </span>
+      </div>
+      {!consentAt && (
+        <div className="story-box-row">
+          <label className="check">
+            <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} data-testid="hero-consent" />
+            <span>{t("privacy.consent")}</span>
+          </label>
+        </div>
+      )}
+      <div className="story-box-row" style={{ marginTop: 18 }}>
+        <button type="button" className="btn btn-primary btn-lg" disabled={!can} onClick={go} data-testid="hero-make">
+          {L("Make my CV", "Buat CV saya")}
+        </button>
+        <button
+          type="button"
+          className="btn btn-white btn-lg"
+          onClick={() => {
+            setText(SAMPLE_STORY[cvLang]);
+            setNameIn("");
+          }}
+          data-testid="hero-example"
+        >
+          {L("Try an example", "Coba contoh")}
+        </button>
+        <span className="grow" />
+        <Link href="/story" className="small" data-testid="hero-detail" onClick={() => text.trim() && useApp.getState().consentAt && useApp.getState().setStoryDraft(text)}>
+          {L("Fill in more detail →", "Isi lebih detail →")}
+        </Link>
+      </div>
+      {!long && text.trim() && <p className="story-box-row small">{L("A few more sentences, please (at least 40 characters).", "Tambah beberapa kalimat lagi ya (minimal 40 karakter).")}</p>}
+      {hasCv && long && <p className="story-box-row small">{L("This replaces the CV saved in this browser (you can download a backup below first).", "Ini mengganti CV yang tersimpan di browser ini (kamu bisa unduh cadangan di bawah dulu).")}</p>}
+      {!consentAt && long && !agreed && <p className="story-box-row small">{L("Tick the consent above to start.", "Centang persetujuan di atas untuk mulai.")}</p>}
+    </div>
   );
 }
 

@@ -480,7 +480,7 @@ function draftRules(lang: AiLang): string[] {
   const input = { lang };
   return [
     "Rules:",
-    "- Use only facts in the user's text. Personal data appears as tokens like [NAMA], [HP], [EMAIL], [ALAMAT], [LINK]; never put these tokens in the CV.",
+    "- Use only facts in the user's text. Personal data appears as tokens like [NAMA], [HP], [EMAIL], [ALAMAT], [KOTA], [LINK]; never put these tokens in the CV.",
     "- KEEP EVERY FACT. Every number, percentage, amount of money, team size, result, duty, role, employer, period, GPA/IPK, test score (TOEFL, IELTS…), certificate, organisation role and language in the user's text MUST appear in the CV, in the section it belongs to. Never summarise a fact away, never merge two jobs, never drop a job, study or activity. A job the user describes gets one bullet per duty or result they mention (no limit of bullets when they gave more).",
     "- Write numbers exactly as given (you may translate the words around them: 'Rp150 juta' → 'IDR 150 million' in English). GPA/IPK goes in that study's details (e.g. 'GPA 3.75').",
     "- A [placeholder] is ONLY for information the text really does not contain. Never replace a fact the user gave with a placeholder.",

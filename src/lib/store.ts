@@ -77,7 +77,7 @@ type State = {
   aiStyle: AiStyleSaved | null;
   /** Language the CV is written in (home page choice); null = the app language. */
   cvLang: Lang | null;
-  /** OpenUI Lang of the one-click CV screen (home page → /cv), personal data as tokens. */
+  /** OpenUI Lang of the one-click CV screen (home page → /result), personal data as tokens. */
   quickProgram: string;
 };
 
@@ -233,6 +233,9 @@ type DraftState = {
   /** Facts from the story the user added with "Add" (code only, see lib/story-facts), in order. */
   adds: { fact: StoryFact; to: FactTarget }[];
   addFact: (fact: StoryFact, to: FactTarget, key: string) => void;
+  /** One-click CV: the program whose sentences and skills were already preselected (once). */
+  presetFor: string | null;
+  preset: (program: string, used: string[], skills: string[]) => void;
   setData: (data: DraftData, base?: DraftData) => void;
   toggleUsed: (key: string) => void;
   markUsed: (keys: string[]) => void;
@@ -249,6 +252,9 @@ export const useDraft = create<DraftState>()(
       used: {},
       skills: {},
       adds: [],
+      presetFor: null,
+      preset: (program, keys, skills) =>
+        set((s) => ({ presetFor: program, used: { ...s.used, ...Object.fromEntries(keys.map((k) => [k, true])) }, skills: { ...s.skills, ...Object.fromEntries(skills.map((k) => [k, true])) } })),
       // the added line is the user's own words: it is used in the CV right away
       addFact: (fact, to, key) => set((s) => ({ adds: [...s.adds, { fact, to }], used: { ...s.used, [key]: true } })),
       setData: (data, base) => set(base ? { data, base } : { data }),
@@ -256,7 +262,7 @@ export const useDraft = create<DraftState>()(
       toggleUsed: (key) => set((s) => ({ used: { ...s.used, [key]: !s.used[key] } })),
       markUsed: (keys) => set((s) => ({ used: { ...s.used, ...Object.fromEntries(keys.map((k) => [k, true])) } })),
       toggleSkill: (skill) => set((s) => ({ skills: { ...s.skills, [skill]: !s.skills[skill] } })),
-      reset: () => set({ data: null, base: null, fills: {}, used: {}, skills: {}, adds: [] }),
+      reset: () => set({ data: null, base: null, fills: {}, used: {}, skills: {}, adds: [], presetFor: null }),
     }),
     {
       name: "iwantwork-draft",

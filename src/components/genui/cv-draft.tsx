@@ -121,19 +121,10 @@ export function normalizeDraft(p: Obj): DraftData {
 
 /* ---------------- the review screen ---------------- */
 
-function CvDraftView({ raw }: { raw: Obj }) {
-  const lang = useApp((s) => s.lang);
-  const t = (k: I18nKey) => translate(lang, k);
-  const sources = useHonestySources();
-  const streaming = useIsStreaming();
+/** The draft the user sees: the AI's draft, its [blanks] filled from the form, plus the facts
+ *  the user added from their story. Kept in the draft store (Save, Edit, the one-click CV). */
+export function useDraftData(raw: Obj): DraftData {
   const setData = useDraft((s) => s.setData);
-  const used = useDraft((s) => s.used);
-  const ticked = useDraft((s) => s.skills);
-  const toggleUsed = useDraft((s) => s.toggleUsed);
-  const markUsed = useDraft((s) => s.markUsed);
-  const toggleSkill = useDraft((s) => s.toggleSkill);
-
-  // The user's answers in the "missing info" form fill the [blanks] (code only, see lib/slots).
   const fills = useDraft((s) => s.fills);
   const adds = useDraft((s) => s.adds);
   const lang0 = useApp((s) => s.cvLang ?? s.lang);
@@ -145,6 +136,22 @@ function CvDraftView({ raw }: { raw: Obj }) {
   useEffect(() => {
     setData(JSON.parse(signature), JSON.parse(baseSignature));
   }, [signature, baseSignature, setData]);
+  return data;
+}
+
+export function CvDraftView({ raw, hideSkills, title, hint }: { raw: Obj; hideSkills?: boolean; title?: string; hint?: string }) {
+  const lang = useApp((s) => s.lang);
+  const t = (k: I18nKey) => translate(lang, k);
+  const sources = useHonestySources();
+  const streaming = useIsStreaming();
+  const used = useDraft((s) => s.used);
+  const ticked = useDraft((s) => s.skills);
+  const toggleUsed = useDraft((s) => s.toggleUsed);
+  const markUsed = useDraft((s) => s.markUsed);
+  const toggleSkill = useDraft((s) => s.toggleSkill);
+
+  // The user's answers in the "missing info" form fill the [blanks] (code only, see lib/slots).
+  const data = useDraftData(raw);
 
   const clean = draftSentences(data).filter((s) => !hasFlags(s.text, sources));
 
@@ -164,9 +171,9 @@ function CvDraftView({ raw }: { raw: Obj }) {
       <div className="row gap-12" style={{ justifyContent: "space-between" }}>
         <div>
           <div className="h2" style={{ marginBottom: 2 }}>
-            {t("draft.title")}
+            {title ?? t("draft.title")}
           </div>
-          <div className="small muted">{t("draft.pickHint")}</div>
+          <div className="small muted">{hint ?? t("draft.pickHint")}</div>
         </div>
         <button
           type="button"
@@ -244,7 +251,7 @@ function CvDraftView({ raw }: { raw: Obj }) {
         </Block>
       ))}
 
-      {data.skills.length > 0 && (
+      {data.skills.length > 0 && !hideSkills && (
         <Block title={t("draft.skills")}>
           {!streaming && !data.skills.some((s) => ticked[s]) && (
             <div className="notice notice-warn small" style={{ margin: "0 12px" }} data-testid="skills-none">

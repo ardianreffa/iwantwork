@@ -10,11 +10,13 @@ import { AppShell } from "@/components/app-shell";
 import { LinksFields } from "@/components/links-fields";
 import { MissingFacts } from "@/components/missing-facts";
 import { ProactivePanel } from "@/components/proactive-panel";
-import { classifyExtra, type Cv, emptyCv, newId, type Profile } from "@/lib/cv";
+import { type Profile } from "@/lib/cv";
+import { buildCvFromDraft } from "@/lib/draft-cv";
 import { useT } from "@/lib/i18n";
 import { type Links, suggestLinks } from "@/lib/links";
-import { redact, restore } from "@/lib/pii";
-import { type DraftData, useApp, useDraft } from "@/lib/store";
+import { detectIdentity, type Identity } from "@/lib/identity";
+import { redact } from "@/lib/pii";
+import { useApp, useDraft } from "@/lib/store";
 import { slotsOf } from "@/lib/slots";
 import { useAiScreen } from "@/lib/use-ai-screen";
 
@@ -74,6 +76,31 @@ function Create() {
     return { task: "missing-form", lang, data: { slots: slots.map((x) => ({ id: x.id, placeholder: x.placeholder, sentence: x.text })), missing: base.missing, links } };
   }, [draftDone, base, slots, lang, suggestedLinks]);
 
+  // Name, email, phone, city and links found in the story fill the profile (in this browser): a
+  // field the user left empty, or one the story filled before (so "Bi…" becomes "Bima Pratama").
+  const autoRef = useRef<Identity | null>(null);
+  function onStory(text: string) {
+    setStory(text);
+    const found = detectIdentity(text);
+    const prev = autoRef.current;
+    const cur = useApp.getState().profile;
+    const patch: Partial<Profile> = {};
+    for (const k of ["fullName", "email", "phone", "city"] as const) {
+      if (found[k] && (!cur[k].trim() || cur[k] === prev?.[k])) patch[k] = found[k];
+    }
+    const links: Links = { ...(cur.links ?? {}) };
+    let linksChanged = false;
+    for (const [k, v] of Object.entries(found.links) as [keyof Links, string][]) {
+      if (!(links[k] ?? "").trim() || links[k] === prev?.links[k]) {
+        if (links[k] !== v) linksChanged = true;
+        links[k] = v;
+      }
+    }
+    if (linksChanged) patch.links = links;
+    autoRef.current = found;
+    if (Object.keys(patch).length) setProfile(patch);
+  }
+
   const sentText = useMemo(() => redact(story, profile), [story, profile]);
   const canGenerate = profile.fullName.trim().length >= 2 && story.trim().length >= 40 && !ai.streaming;
 
@@ -129,7 +156,7 @@ function Create() {
             style={{ minHeight: 220 }}
             value={story}
             placeholder={t("create.storyPlaceholder")}
-            onChange={(e) => setStory(e.target.value)}
+            onChange={(e) => onStory(e.target.value)}
           />
         </div>
         {!profile.fullName.trim() && <p className="small muted">{t("create.needName")}</p>}
@@ -233,48 +260,6 @@ function ProfileField(props: {
       />
     </div>
   );
-}
-
-/** Turns the reviewed draft into the structured CV: only used sentences and ticked skills. */
-function buildCvFromDraft(
-  data: DraftData,
-  used: Record<string, boolean>,
-  skills: Record<string, boolean>,
-  profile: Profile,
-): Cv {
-  const r = (s: string) => restore(s, profile);
-  const cv = emptyCv();
-  cv.headline = used.headline ? r(data.headline) : "";
-  cv.summary = data.summary
-    .filter((_, i) => used[`sum.${i}`])
-    .map(r)
-    .join(" ");
-  cv.experiences = data.experiences.map((e, i) => ({
-    id: newId(),
-    role: r(e.role),
-    organization: r(e.organization),
-    period: r(e.period),
-    location: r(e.location),
-    bullets: e.bullets.filter((_, j) => used[`exp.${i}.b.${j}`]).map(r),
-  }));
-  cv.education = data.education.map((e, i) => ({
-    id: newId(),
-    degree: r(e.degree),
-    school: r(e.school),
-    period: r(e.period),
-    details: e.details.filter((_, j) => used[`edu.${i}.d.${j}`]).map(r),
-  }));
-  cv.skills = data.skills.filter((s) => skills[s]).map(r);
-  if (data.skillCats) cv.skillCats = Object.fromEntries(data.skills.filter((s) => skills[s] && data.skillCats![s]).map((s) => [r(s), data.skillCats![s]]));
-  cv.extras = data.extras
-    .map((x, i) => ({
-      id: newId(),
-      title: r(x.title),
-      kind: classifyExtra(x.title),
-      items: x.items.filter((_, k) => used[`ext.${i}.${k}`]).map(r),
-    }))
-    .filter((x) => x.items.length);
-  return cv;
 }
 
 function ConfirmBar(props: {

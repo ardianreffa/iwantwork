@@ -133,7 +133,9 @@ export function mockFor(input: TaskInput): (c: AICandidate) => MockPlan {
   const mode = mockMode()!;
   const f = fixtures();
   const key = input.task === "ask" ? `ask:${input.page}` : input.task;
-  const program = dynamicMock(input) ?? f[key] ?? f[input.task] ?? `root = Col([HonestNote("ai", "Mock screen for ${key}.")])`;
+  // cv-quick for any other story: the cv-draft fixture inside a CvResult
+  const quick = input.task === "cv-quick" && f["cv-draft"] ? f["cv-draft"].replace("root = Col([draft])", 'root = Col([result])\nresult = CvResult(draft, "modern", "Clean and ATS-friendly for service roles.")') : null;
+  const program = dynamicMock(input) ?? quick ?? f[key] ?? f[input.task] ?? `root = Col([HonestNote("ai", "Mock screen for ${key}.")])`;
   let i = 0;
   return () => {
     const n = i++;

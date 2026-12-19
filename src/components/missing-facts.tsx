@@ -8,7 +8,7 @@
 import { useMemo, useState } from "react";
 
 import { redact } from "@/lib/pii";
-import { useApp, useDraft } from "@/lib/store";
+import { type DraftData, useApp, useDraft } from "@/lib/store";
 import {
   addFact,
   type FactTarget,
@@ -20,7 +20,20 @@ import {
 const keyOf = (t: FactTarget) =>
   "index" in t ? `${t.kind}:${t.index}` : t.kind;
 
-export function MissingFacts({ story }: { story: string }) {
+/** Only the sentences in use (one-click CV: the CV is what is used, a sentence waiting for its
+ *  honesty check is not in it yet). */
+function usedPart(d: DraftData, used: Record<string, boolean>): DraftData {
+  return {
+    ...d,
+    headline: used.headline ? d.headline : "",
+    summary: d.summary.filter((_, i) => used[`sum.${i}`]),
+    experiences: d.experiences.map((e, i) => ({ ...e, bullets: e.bullets.filter((_, j) => used[`exp.${i}.b.${j}`]) })),
+    education: d.education.map((e, i) => ({ ...e, details: e.details.filter((_, j) => used[`edu.${i}.d.${j}`]) })),
+    extras: d.extras.map((x, i) => ({ ...x, items: x.items.filter((_, k) => used[`ext.${i}.${k}`]) })),
+  };
+}
+
+export function MissingFacts({ story, usedOnly }: { story: string; usedOnly?: boolean }) {
   const lang = useApp((s) => s.lang);
   const cvLang = useApp((s) => s.cvLang ?? s.lang);
   const profile = useApp((s) => s.profile);
@@ -29,10 +42,8 @@ export function MissingFacts({ story }: { story: string }) {
   const add = useDraft((s) => s.addFact);
   // the facts come from the story without personal data (a phone number is not a CV fact)
   const clean = useMemo(() => redact(story, profile), [story, profile]);
-  const missing = useMemo(
-    () => (data ? missingFacts(clean, data, cvLang) : []),
-    [clean, data, cvLang],
-  );
+  const used = useDraft((s) => s.used);
+  const missing = useMemo(() => (data ? missingFacts(clean, usedOnly ? usedPart(data, used) : data, cvLang) : []), [clean, data, cvLang, usedOnly, used]);
   const [choice, setChoice] = useState<Record<string, string>>({});
   if (!data || !missing.length) return null;
 

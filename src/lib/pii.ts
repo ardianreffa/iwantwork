@@ -12,22 +12,24 @@ export const PII_TOKENS = {
   address: "[ALAMAT]",
   birthDate: "[TGL_LAHIR]",
   link: "[LINK]",
+  city: "[KOTA]",
 } as const;
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const EMAIL_RE = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+export const EMAIL_RE = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 // Profile links (LinkedIn, GitHub, Behance, Dribbble…) say who someone is: never sent to the AI.
 const PROFILE_URL_RE = /\b(?:https?:\/\/)?(?:www\.)?(?:linkedin\.com|github\.com|gitlab\.com|behance\.net|dribbble\.com|medium\.com|instagram\.com)\/[^\s,;)]+/gi;
 // 9+ digits, optionally with +, spaces, dots, dashes or brackets: Indonesian and international numbers.
-const PHONE_RE = /(?:\+|\b)\d[\d\s().-]{7,}\d\b/g;
+export const PHONE_RE = /(?:\+|\b)\d[\d\s().-]{7,}\d\b/g;
 
 /** Only emails and phone numbers: also run on the server as a second safety net. */
 export function redactContactPatterns(text: string): string {
   return text
     .replace(PROFILE_URL_RE, PII_TOKENS.link)
     .replace(EMAIL_RE, PII_TOKENS.email)
-    .replace(PHONE_RE, (m) => (m.replace(/\D/g, "").length >= 9 ? PII_TOKENS.phone : m));
+    // not an amount of money ("Rp 150.000.000")
+    .replace(PHONE_RE, (m, at: number, all: string) => (m.replace(/\D/g, "").length >= 9 && !/(?:rp\.?|idr|usd|\$)\s*$/i.test(all.slice(Math.max(0, at - 5), at)) ? PII_TOKENS.phone : m));
 }
 
 export function redact(text: string, profile: Profile): string {
@@ -38,6 +40,7 @@ export function redact(text: string, profile: Profile): string {
     [profile.phone, PII_TOKENS.phone],
     [profile.birthDate, PII_TOKENS.birthDate],
     [profile.fullName, PII_TOKENS.name],
+    [profile.city, PII_TOKENS.city],
   ];
   // the user's own links, with or without https:// and www.
   for (const l of filledLinks(profile.links)) {
@@ -76,6 +79,7 @@ export function restore(text: string, profile: Profile, inProgram = false): stri
     [PII_TOKENS.email, profile.email],
     [PII_TOKENS.address, profile.address || profile.city],
     [PII_TOKENS.birthDate, profile.birthDate],
+    [PII_TOKENS.city, profile.city],
   ];
   let out = text;
   for (const [token, v] of map) if (v?.trim()) out = out.split(token).join(value(v.trim()));
@@ -93,27 +97,45 @@ const NAME_WORD = /^(?:\[NAMA\]|[\p{L}][\p{L}'’.-]*)$/u;
  * Name parts found in a text: the words after "nama saya / my name is / perkenalkan …" (up to 4),
  * and words between two parts already replaced ("[NAMA] Aditya [NAMA]").
  */
+const INTRO_RE = /(?:nama\s+(?:saya|aku|lengkap(?:\s+saya)?)|namaku|my\s+(?:full\s+)?name\s+is|my\s+name's|perkenalkan,?\s+(?:nama\s+)?(?:saya|aku)|dipanggil|call\s+me)\s*(?:adalah|is|:)?\s+([^\n]{1,80})/giu;
+const GREETING_RE = /(?:^\s*|(?:halo|hai|hi|hello|hey)[,!.]?\s+)(?:i\s+am|i'm|i’m|saya|aku)\s+(\p{Lu}[^\n]{0,60})/giu;
+
+/** Up to 4 name words at the start of `words` (stops at "dan", "28", a full stop…). */
+function takeName(words: string[], capitalOnly: boolean): string[] {
+  const out: string[] = [];
+  for (const w of words.slice(0, 4)) {
+    const bare = w.replace(/[.,;:!?)]+$/, "");
+    if (!bare || !NAME_WORD.test(bare) || NOT_NAME.has(bare.toLowerCase())) break;
+    if (bare !== PII_TOKENS.name) {
+      if (capitalOnly && !/^\p{Lu}/u.test(bare)) break;
+      if (bare.length >= 2) out.push(bare.replace(/\.$/, ""));
+    }
+    if (/[.,;:!?)]$/.test(w)) break;
+  }
+  return out;
+}
+
+/** The full name a story introduces ("Perkenalkan, saya Bima Aditya Pratama, 28 tahun" →
+ *  "Bima Aditya Pratama"), or "". "My name is …" wins over "I'm …". */
+export function storyName(text: string): string {
+  for (const m of text.matchAll(INTRO_RE)) {
+    const w = takeName(m[1].split(/\s+/), false);
+    if (w.length) return w.map((x) => (/^\p{Ll}/u.test(x) ? x[0].toUpperCase() + x.slice(1) : x)).join(" ");
+  }
+  for (const m of text.matchAll(GREETING_RE)) {
+    const w = takeName(m[1].split(/\s+/), true);
+    if (w.length) return w.join(" ");
+  }
+  return "";
+}
+
 function storyNameParts(text: string): string[] {
   const parts = new Set<string>();
-  const take = (words: string[], capitalOnly: boolean) => {
-    for (const w of words.slice(0, 4)) {
-      const bare = w.replace(/[.,;:!?)]+$/, "");
-      if (!bare || !NAME_WORD.test(bare) || NOT_NAME.has(bare.toLowerCase())) break;
-      if (bare !== PII_TOKENS.name) {
-        if (capitalOnly && !/^\p{Lu}/u.test(bare)) break;
-        if (bare.length >= 2) parts.add(bare.replace(/\.$/, ""));
-      }
-      if (/[.,;:!?)]$/.test(w)) break;
-    }
-  };
+  const take = (words: string[], capitalOnly: boolean) => takeName(words, capitalOnly).forEach((w) => parts.add(w));
   // introductions where the next words are surely the name, any capitalisation
-  for (const m of text.matchAll(/(?:nama\s+(?:saya|aku|lengkap(?:\s+saya)?)|namaku|my\s+(?:full\s+)?name\s+is|my\s+name's|perkenalkan,?\s+(?:nama\s+)?(?:saya|aku)|dipanggil|call\s+me)\s*(?:adalah|is|:)?\s+([^\n]{1,80})/giu)) {
-    take(m[1].split(/\s+/), false);
-  }
+  for (const m of text.matchAll(INTRO_RE)) take(m[1].split(/\s+/), false);
   // "Halo, saya Bima …" / "Hi, I'm Bima …" (at the start or after a greeting), capitalised words only
-  for (const m of text.matchAll(/(?:^\s*|(?:halo|hai|hi|hello|hey)[,!.]?\s+)(?:i\s+am|i'm|i’m|saya|aku)\s+(\p{Lu}[^\n]{0,60})/giu)) {
-    take(m[1].split(/\s+/), true);
-  }
+  for (const m of text.matchAll(GREETING_RE)) take(m[1].split(/\s+/), true);
   // a word or two between two name parts
   for (const m of text.matchAll(/\[NAMA\]((?:\s+[\p{L}][\p{L}'’-]*){1,2})\s+\[NAMA\]/gu)) {
     for (const w of m[1].trim().split(/\s+/)) if (!NOT_NAME.has(w.toLowerCase()) && w.length >= 2) parts.add(w);
