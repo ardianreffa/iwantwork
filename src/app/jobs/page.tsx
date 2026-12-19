@@ -8,10 +8,13 @@ import { type SearchIdeaInput } from "@/components/genui/proactive";
 import { ProactivePanel } from "@/components/proactive-panel";
 import { type I18nKey, useT } from "@/lib/i18n";
 import { useJobs } from "@/lib/job-store";
-import { cvProfile, type Job, type JobCountry, jobLabels, type JobSearch, type JobSearchResult, matchJob, suggestKeywords } from "@/lib/jobs";
+import { placeFromCv } from "@/lib/job-place";
+import { cvProfile, type Job, type JobCountry, JOB_COUNTRIES, jobLabels, type JobSearch, type JobSearchResult, matchJob, suggestKeywords } from "@/lib/jobs";
 import { workRoles } from "@/lib/organisation";
 import { redact } from "@/lib/pii";
 import { useApp } from "@/lib/store";
+
+const COUNTRY_KEY = { id: "jobs.countryId", us: "jobs.countryUs", ph: "jobs.countryPh", my: "jobs.countryMy", sg: "jobs.countrySg" } as const;
 
 export default function JobsPage() {
   return (
@@ -36,8 +39,12 @@ function Jobs() {
   const [chips, setChips] = useState<string[]>(() => [...new Set([...(last?.keywords ?? []), ...suggested])]);
   const [picked, setPicked] = useState<string[]>(() => last?.keywords ?? suggested.slice(0, 1));
   const [extra, setExtra] = useState("");
-  const [country, setCountry] = useState<JobCountry>(last?.country ?? "id");
-  const [location, setLocation] = useState(last?.location ?? city ?? "");
+  // Country and Location come from the CV (city, address, format) unless a search was run before
+  const profileAddress = useApp((s) => s.profile.address);
+  const cvFormat = useApp((s) => s.format);
+  const auto = placeFromCv({ city, address: profileAddress }, cvFormat);
+  const [country, setCountry] = useState<JobCountry>(last?.country ?? auto.country);
+  const [location, setLocation] = useState(last?.location ?? auto.location);
   const [busy, setBusy] = useState(false);
   const [fromCache, setFromCache] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -181,7 +188,7 @@ function Jobs() {
               <div className="field">
                 <label>{t("jobs.country")}</label>
                 <div className="row gap-4">
-                  {(["id", "us"] as const).map((c) => (
+                  {JOB_COUNTRIES.map((c) => (
                     <button
                       key={c}
                       type="button"
@@ -189,10 +196,12 @@ function Jobs() {
                       aria-pressed={country === c}
                       onClick={() => {
                         setCountry(c);
-                        if (c === "us" && location === city) setLocation("");
+                        // the place from the CV only goes with the CV's own country
+                        if (location === auto.location && c !== auto.country) setLocation("");
+                        else if (!location.trim() && c === auto.country) setLocation(auto.location);
                       }}
                     >
-                      {t(c === "id" ? "jobs.countryId" : "jobs.countryUs")}
+                      {t(COUNTRY_KEY[c])}
                     </button>
                   ))}
                 </div>

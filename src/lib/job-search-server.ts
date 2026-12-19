@@ -4,7 +4,7 @@
  * The browser sends only keywords, country and location — never name, email or phone.
  * Identical searches are cached for 6 hours to save quota; JSearch asks for 1 page only.
  */
-import { type Job, type JobCountry, type JobSearchResult, mergeJobs, plain } from "@/lib/jobs";
+import { COUNTRY_NAME, type Job, type JobCountry, JOB_COUNTRIES, type JobSearchResult, mergeJobs, plain } from "@/lib/jobs";
 import { redactContactPatterns } from "@/lib/pii";
 
 const TTL = 6 * 60 * 60 * 1000;
@@ -118,7 +118,7 @@ export function cleanSearch(body: Record<string, unknown>): SearchInput | null {
     .filter(Boolean)
     .slice(0, 3);
   if (!keywords.length) return null;
-  return { keywords, country: body.country === "us" ? "us" : "id", location: clean(body.location, 60) };
+  return { keywords, country: (JOB_COUNTRIES as readonly unknown[]).includes(body.country) ? (body.country as JobCountry) : "id", location: clean(body.location, 60) };
 }
 
 /** Cached search (6 h). `by` only labels the log line ("page" or "ai"). */
@@ -130,7 +130,7 @@ export async function searchJobs({ keywords, country, location }: SearchInput, b
     return { ...hit.result, cached: true };
   }
   const q = keywords.join(" ");
-  const where = location || (country === "id" ? "Indonesia" : "USA");
+  const where = location || COUNTRY_NAME[country];
   const signal = AbortSignal.timeout(15000);
   const [a, b] = await Promise.allSettled([jsearch(`${q} jobs in ${where}`, country, signal), jooble(q, location, country, signal)]);
   const notices: Notice[] = [];

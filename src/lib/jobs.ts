@@ -5,7 +5,10 @@
 import { type Cv, cvToPlainText } from "./cv";
 import { workRoles } from "./organisation";
 
-export type JobCountry = "id" | "us";
+/** Countries the search offers (JSearch takes the ISO code; Jooble only covers the US). */
+export const JOB_COUNTRIES = ["id", "us", "ph", "my", "sg"] as const;
+export type JobCountry = (typeof JOB_COUNTRIES)[number];
+export const COUNTRY_NAME: Record<JobCountry, string> = { id: "Indonesia", us: "USA", ph: "Philippines", my: "Malaysia", sg: "Singapore" };
 
 export type Job = {
   id: string;
