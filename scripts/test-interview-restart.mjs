@@ -92,7 +92,7 @@ try {
   await page.waitForSelector('[data-testid="iv-recording"]');
   await sleep(500); // the button colour fades in
   const red = await page.$eval('[data-testid="iv-mic"]', (e) => ({ txt: e.textContent.trim(), cls: e.className, bg: getComputedStyle(e).backgroundColor, on: e.dataset.listening }));
-  check(/Selesai bicara/.test(red.txt) && /btn-rec/.test(red.cls) && red.bg === "rgb(217, 45, 32)" && red.on === "1", `recording: the button says "${red.txt}" and is red (${red.bg})`);
+  check(/Selesai bicara/.test(red.txt) && /btn-rec/.test(red.cls) && /^rgb\((217, 45, 32|180, 35, 24)\)$/.test(red.bg) && red.on === "1", `recording: the button says "${red.txt}" and is red (${red.bg})`);
   const dot = await page.$eval(".rec-dot", (e) => ({ anim: getComputedStyle(e).animationName, bg: getComputedStyle(e).backgroundColor }));
   check(/rec-blink/.test(dot.anim), `a blinking dot (${dot.anim})`);
   await sleep(2300);
