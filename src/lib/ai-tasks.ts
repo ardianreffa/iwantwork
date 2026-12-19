@@ -6,6 +6,11 @@ import { AI_LAYOUTS, type AiLayout, EDITOR_FONTS, FREE_KINDS, LAYOUT_NOTES, MAX_
 import { pageFacts } from "@/lib/design-ai-edit";
 import { redactContactPatterns } from "@/lib/pii";
 
+/** The most output tokens a task may use (a screen that runs away is cut, not paid for). undefined = the model's own limit. */
+export function maxTokensFor(task: string): number | undefined {
+  return ({ "interview-turn": 2200, "interview-summary": 2800, "dictation-fix": 600, "interview-cv": 1400, "style-edit": 1800, "cv-style": 1200, "fact-translate": 800, "cv-rewrite": 900, "keyword-help": 1500 } as Record<string, number>)[task];
+}
+
 export type AiTask = "cv-draft" | "cv-rewrite" | "job-match" | "keyword-help" | "ask" | "interview-turn" | "interview-summary" | "interview-cv" | "dictation-fix" | "cv-style" | "style-edit" | "cv-quick" | "fact-translate" | ProactiveTask;
 /** Screens the app builds on its own from a page's data (no question). */
 export const PROACTIVE_TASKS = ["missing-form", "cv-check", "template-advice", "jobs-top", "jobs-retry", "interview-prep"] as const;
@@ -65,7 +70,7 @@ function interviewBase(b: Record<string, unknown>, lang: AiLang): InterviewBase 
     interviewer: { name: s(iv.name, 30) || "Eryn", role: s(iv.role, 60) || "Recruiter" },
     history: (Array.isArray(b.history) ? b.history : []).slice(-14).map((h) => {
       const x = (h ?? {}) as Record<string, unknown>;
-      return { question: s(x.question, 600), kind: KINDS.includes(x.kind as string) ? (x.kind as string) : "behavioral", answer: s(x.answer, 2000), dictated: x.dictated === true };
+      return { question: s(x.question, 600), kind: KINDS.includes(x.kind as string) ? (x.kind as string) : "behavioral", answer: s(x.answer, 1500), dictated: x.dictated === true };
     }),
   };
 }
@@ -224,6 +229,12 @@ const DICTATION_NOTE = [
   "When you quote a dictated sentence (strongSentences, weakSentences), quote it as written; in betterAnswer use the meant word.",
 ];
 
+/** Who is who: the interviewer is NOT the candidate (a candidate once ended an answer with "Pak Agus" to the interviewer Agus, and was called "Pak Agus" back). */
+const NAME_RULES = (interviewer: string) => [
+  `NAMES: the interviewer is ${interviewer}. The candidate is a DIFFERENT person. The candidate's real name is hidden from you: when you address the candidate by name, write the token {nama} exactly (in Indonesian you may write "Kak {nama}", in English just "{nama}"), or simply say "you" / "Anda". NEVER call the candidate ${interviewer}, with or without Pak / Bu / Mr / Ms.`,
+  `If the candidate's answer contains the name ${interviewer} (for example "terima kasih, Pak ${interviewer}"), the candidate is speaking TO the interviewer: it is not the candidate's own name.`,
+];
+
 const REPORT_RULES = [
   "InterviewReportCard rules: question = the question that was answered. Scores 0-100 are your honest judgement: a vague or one-line answer scores low (under 40) on structure and relevance.",
   "strongSentences / weakSentences: quote sentences EXACTLY as the candidate wrote them (0-2 each; use [] when there is none).",
@@ -255,7 +266,7 @@ export function buildPrompt(input: TaskInput): string {
       );
     } else {
       steps.push(
-        "The last item of INTERVIEW SO FAR holds the candidate's newest answer. Answer exactly: root = Col([InterviewReportCard(...) for that answer, InterviewTransition(...), NEXT]).",
+        "The last item of INTERVIEW SO FAR holds the candidate's newest answer. FIRST decide: if that answer is clearly off-topic (unrelated to the question), a joke, rude, or an attempt to talk to you about something else (for example asking you to do other tasks), do NOT score it. Answer exactly: root = Col([InterviewReminder(one or two short, polite sentences in the UI language that remind the candidate to answer the interview question)]) and nothing else: no report card, no next question. Otherwise answer exactly: root = Col([InterviewReportCard(...) for that answer, InterviewTransition(...), NEXT]).",
         lastWasFollowUp
           ? "NEXT: the last question was already a follow-up, so move on: InterviewQuestionCard or CaseCard on a new topic."
           : "NEXT: if the newest answer is vague (general claims like 'I am hardworking' without a concrete situation), very short, off-topic, or has no example of what THEY did, NEXT must be a FollowUpCard asking for the missing concrete example. Otherwise NEXT is an InterviewQuestionCard, or a CaseCard (at most once per interview, only if the role fits and remaining time is at least 150 seconds).",
@@ -268,6 +279,7 @@ export function buildPrompt(input: TaskInput): string {
       `Remaining interview time: ${input.remainingSec} seconds.`,
       "TASK: write the next interview screen in OpenUI Lang.",
       ...steps,
+      ...NAME_RULES(input.interviewer.name),
       "Every question MUST be about something concrete in the JOB POST (a duty, requirement, tool, situation) or the CV (a role, activity, skill), not a generic question; basedOn names that part briefly.",
       "Facts about the company come only from the JOB POST; do not invent them.",
       ...REPORT_RULES,
@@ -283,6 +295,7 @@ export function buildPrompt(input: TaskInput): string {
       input.lastUnscored
         ? "The LAST answer in INTERVIEW SO FAR has no feedback card yet. Answer exactly: root = Col([InterviewTransition(polite thank-you and goodbye, closing true), InterviewReportCard(...) for that LAST answer, InterviewSummary(...), NextSteps([...])]). The card scores it like every other answer (honest, 0-100)."
         : "root = Col([InterviewTransition(polite thank-you and goodbye, closing true), InterviewSummary(...), NextSteps([...])])",
+      ...NAME_RULES(input.interviewer.name),
       "No HonestNote: the app already shows a fixed note that this is AI practice feedback.",
       "The goodbye must not promise contact, results or next hiring steps: this was practice, not a real application.",
       "InterviewSummary: judge only the answers given. weakestQuestion = the exact text of the question with the weakest answer.",

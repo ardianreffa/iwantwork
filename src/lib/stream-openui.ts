@@ -28,7 +28,7 @@ function canTryNext(message: string) {
 /** Test mode only (AI_MOCK set when the server starts): canned screens instead of real models. */
 export type MockPlan = { fail?: string; program?: string };
 
-export function streamOpenUI(candidates: AICandidate[], prompt: string, signal: AbortSignal, tools?: ToolSet, mock?: (c: AICandidate) => MockPlan): Response {
+export function streamOpenUI(candidates: AICandidate[], prompt: string, signal: AbortSignal, tools?: ToolSet, mock?: (c: AICandidate) => MockPlan, maxTokens?: number): Response {
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -61,6 +61,7 @@ export function streamOpenUI(candidates: AICandidate[], prompt: string, signal: 
             abortSignal: signal,
             // Refusals are handled by trying the next model, not by waiting and retrying.
             maxRetries: 0,
+            ...(maxTokens ? { maxOutputTokens: maxTokens } : {}),
             ...(tools ? { tools, stopWhen: stepCountIs(3) } : {}),
           });
           let steps = 0;

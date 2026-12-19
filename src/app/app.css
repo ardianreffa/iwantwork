@@ -2505,3 +2505,34 @@ body:has(.landing) {
 .btn-rec:hover:not(:disabled) {
   background: #b42318;
 }
+
+/* The interview report arrives softly; its numbers count up; a small pop when the overall score lands */
+@media (prefers-reduced-motion: no-preference) {
+  .iv-report-in {
+    animation: iv-report-in 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  .iv-score-pop {
+    animation: iv-score-pop 0.55s ease-out;
+  }
+}
+@keyframes iv-report-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes iv-score-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}

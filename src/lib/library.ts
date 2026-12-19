@@ -29,7 +29,7 @@ import { CvResult } from "@/components/genui/cv-result";
 import { FactLines } from "@/components/genui/fact-lines";
 import { DictationChange, DictationReview } from "@/components/genui/dictation-review";
 import { RewriteOption } from "@/components/genui/rewrite-option";
-import { CaseCard, CaseFact, FollowUpCard, InterviewQuestionCard, InterviewSummary, InterviewTransition } from "@/components/genui/interview";
+import { CaseCard, CaseFact, FollowUpCard, InterviewQuestionCard, InterviewReminder, InterviewSummary, InterviewTransition } from "@/components/genui/interview";
 import { InterviewReportCard } from "@/components/genui/interview-report-card";
 import { JobMatchCard } from "@/components/genui/job-match-card";
 import { KeywordSuggestion, SkillGapAdvice } from "@/components/genui/keyword-help";
@@ -66,6 +66,7 @@ export const library = baseLibrary.extend!({
       CaseCard,
       CaseFact,
       InterviewTransition,
+      InterviewReminder,
       InterviewSummary,
       CvDraft,
       CvResult,

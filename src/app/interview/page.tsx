@@ -19,6 +19,7 @@ import { useAiScreen } from "@/lib/use-ai-screen";
 import { DictationContext } from "@/components/genui/dictation-review";
 import { applyFixes } from "@/lib/dictation";
 import { closeMedia, openMedia, stopAllMedia, stopMediaOnPageExit } from "@/lib/media";
+import { answerProblem, answerProblemText, fixInterviewerNameInProgram, isReminder, MAX_ANSWER, MAX_REMINDERS, reminderText, sessionCallLimit } from "@/lib/interview-guard";
 import { DICTATION_SILENT, dictationErrorText, dictationSupport, prefetchSpeech, say, type SpeakOpts, stopSpeaking, useDictation } from "@/lib/voice";
 
 export default function InterviewPage() {
@@ -459,12 +460,20 @@ function Room({ id, viewOnly, startInSummary, onExit, onRestart }: { id: string;
     [session, lang, who, update],
   );
   const greeting = useMemo(() => (session ? greetingOf(who.id, lang, session.minutes) : ""), [session, who, lang]);
+  /** The AI sometimes calls the candidate by the interviewer's own name: the code puts {nama} there. */
+  const fixIv = useCallback((program: string) => fixInterviewerNameInProgram(program, who.name), [who.name]);
+  // off-topic answers: the reminder on screen, how many in a row, and why the session ended
+  const [reminder, setReminder] = useState("");
+  const nudges = useRef(0);
+  const [endedWhy, setEndedWhy] = useState<"offtopic" | "limit" | null>(null);
+  // a note under the answer box ("answer in full sentences"), nothing was sent
+  const [answerNote, setAnswerNote] = useState("");
 
   // dictated: this answer holds dictated text (reset when it is sent)
   const dictated = useRef(false);
   const dictation = useDictation(lang, (t) => {
     dictated.current = true;
-    setAnswer((a) => `${a}${a && !a.endsWith(" ") ? " " : ""}${t}`);
+    setAnswer((a) => `${a}${a && !a.endsWith(" ") ? " " : ""}${t}`.slice(0, MAX_ANSWER));
   });
   useEffect(() => {
     if (!dictation.listening) return;
@@ -543,22 +552,40 @@ function Room({ id, viewOnly, startInSummary, onExit, onRestart }: { id: string;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per room
   }, []);
 
+  const finishRef = useRef<((reason: "time" | "ended", closingSaid?: boolean) => Promise<void>) | null>(null);
   const runTurn = useCallback(
     async (turns: Turn[], mode: "next" | "retry") => {
       if (!session) return;
       const remainingSec = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
       spokenTransitions.current.clear();
+      update(session.id, (x) => ({ ...x, aiCalls: (x.aiCalls ?? 0) + 1 }));
       const res = await turnAi.run(
         { task: "interview-turn", mode, remainingSec, ...baseBody(turns) },
         turns.length ? L("Feedback and next question", "Masukan dan pertanyaan berikutnya") : L("Start the interview", "Mulai wawancara"),
       );
       if (!res) return;
+      // an off-topic answer: a short reminder, no score and no new question; the same question stays open
+      if (mode === "next" && turns.length && isReminder(res.program)) {
+        nudges.current++;
+        const text = fixIv(reminderText(res.program));
+        setReminder(text);
+        update(session.id, (x) => ({ ...x, turns: turns.map((t, i) => (i === turns.length - 1 ? { ...t, answer: "", dictated: false } : t)) }));
+        void talk(restore(text, profile));
+        // three in a row: the session ends politely, with the report of what was answered
+        if (nudges.current >= MAX_REMINDERS) {
+          setEndedWhy("offtopic");
+          void finishRef.current?.("ended");
+        }
+        return;
+      }
+      nudges.current = 0;
+      setReminder("");
       // the question card may already have said what it asks
       const c = useLiveInterview.getState().current;
       const q = c && !c.closing ? c : null;
-      update(session.id, (s) => ({ ...s, turns: [...turns, { program: res.program, meta: res.meta, question: q?.question ?? "", kind: q?.kind ?? "behavioral", answer: "", retry: mode === "retry" }] }));
+      update(session.id, (s) => ({ ...s, turns: [...turns, { program: fixIv(res.program), meta: res.meta, question: q?.question ?? "", kind: q?.kind ?? "behavioral", answer: "", retry: mode === "retry" }] }));
     },
-    [session, endsAt, turnAi, baseBody, update, L],
+    [session, endsAt, turnAi, baseBody, update, L, fixIv, talk, profile],
   );
 
   const finish = useCallback(
@@ -587,6 +614,7 @@ function Room({ id, viewOnly, startInSummary, onExit, onRestart }: { id: string;
       let res = await ask();
       // the AI left the last answer's card out: ask once more
       if (res && lastUnscored && !reportCards(res.program).length) res = (await ask()) ?? res;
+      if (res) res = { ...res, program: fixIv(res.program) };
       if (res) {
         // the overall scores are the mean of the per-answer scores, so they agree with the weakest answer
         const fresh = useInterviews.getState().sessions.find((x) => x.id === session.id)?.turns ?? turns;
@@ -596,8 +624,11 @@ function Room({ id, viewOnly, startInSummary, onExit, onRestart }: { id: string;
         if (bye && !closingSaid) void talk(restore(unquote(bye[1]), profile));
       }
     },
-    [session, answer, dictation, update, summaryAi, baseBody, L, talk, profile],
+    [session, answer, dictation, update, summaryAi, baseBody, L, talk, profile, fixIv],
   );
+  useEffect(() => {
+    finishRef.current = finish;
+  }, [finish]);
 
   // first question
   useEffect(() => {
@@ -655,14 +686,14 @@ function Room({ id, viewOnly, startInSummary, onExit, onRestart }: { id: string;
   // is fetched in parallel); the question follows when its card is complete.
   useEffect(() => {
     if (stage !== "interview" || viewOnly || !turnAi.streaming || voiceRef.current === "off") return;
-    for (const m of turnAi.program.matchAll(/InterviewTransition\(\s*("(?:[^"\\]|\\.)*")\s*(?:,\s*(true|false)\s*)?\)/g)) {
+    for (const m of fixIv(turnAi.program).matchAll(/InterviewTransition\(\s*("(?:[^"\\]|\\.)*")\s*(?:,\s*(true|false)\s*)?\)/g)) {
       if (m[2] === "true") continue;
       const text = restore(unquote(m[1]), profile);
       if (spokenTransitions.current.has(text)) continue;
       spokenTransitions.current.add(text);
       void talk(text);
     }
-  }, [turnAi.program, turnAi.streaming, stage, viewOnly, talk, profile]);
+  }, [turnAi.program, turnAi.streaming, stage, viewOnly, talk, profile, fixIv]);
 
   // The weakest answer is chosen by code (lowest average of its three scores), not by the AI.
   const summaryProgram = summaryAi.program || session?.summary || "";
@@ -697,6 +728,20 @@ function Room({ id, viewOnly, startInSummary, onExit, onRestart }: { id: string;
 
   async function send() {
     if (!session || !answer.trim() || turnAi.streaming) return;
+    // checked here, without the AI: a real answer of a few words, not random keys
+    const problem = answerProblem(answer);
+    if (problem !== "ok") {
+      setAnswerNote(answerProblemText(problem, L));
+      return;
+    }
+    setAnswerNote("");
+    setReminder("");
+    // the session's AI budget: at the limit the interview ends with the report of what was answered
+    if (stage !== "retry" && (session.aiCalls ?? 0) >= sessionCallLimit(session.minutes)) {
+      setEndedWhy("limit");
+      await finish("ended");
+      return;
+    }
     dictation.stop();
     stopSpeaking();
     const text = answer.trim();
@@ -709,8 +754,9 @@ function Room({ id, viewOnly, startInSummary, onExit, onRestart }: { id: string;
       const earlier = session.turns.filter((t) => t.question === q);
       const turns: Turn[] = [...earlier, { program: retryProgram ?? "", meta: null, question: q, kind: live.current?.kind ?? "behavioral", answer: text, retry: true, dictated: wasDictated }];
       live.setCurrent(null);
+      update(session.id, (x) => ({ ...x, aiCalls: (x.aiCalls ?? 0) + 1 }));
       const res = await turnAi.run({ task: "interview-turn", mode: "retry", remainingSec: 600, ...baseBody(turns) }, L("Feedback on my new answer", "Masukan untuk jawaban baruku"));
-      if (res) update(session.id, (s) => ({ ...s, turns: [...s.turns, { program: res.program, meta: res.meta, question: q, kind: "behavioral", answer: text, retry: true, dictated: wasDictated }] }));
+      if (res) update(session.id, (s) => ({ ...s, turns: [...s.turns, { program: fixIv(res.program), meta: res.meta, question: q, kind: "behavioral", answer: text, retry: true, dictated: wasDictated }] }));
       return;
     }
     const turns = session.turns.map((t, i) => (i === session.turns.length - 1 ? { ...t, answer: text, dictated: wasDictated } : t));
@@ -773,6 +819,9 @@ function Room({ id, viewOnly, startInSummary, onExit, onRestart }: { id: string;
     const stopped = wasListening.current && !dictation.listening;
     wasListening.current = dictation.listening;
     if (!stopped || !dictated.current || !session || !live.current || live.current.closing || turnAi.streaming || answer.trim().split(/\s+/).length < 3) return;
+    // the check is one more AI call: not past the session's budget
+    if ((session.aiCalls ?? 0) >= sessionCallLimit(session.minutes)) return;
+    update(session.id, (x) => ({ ...x, aiCalls: (x.aiCalls ?? 0) + 1 }));
     void fixAi.run(
       {
         task: "dictation-fix",
@@ -919,7 +968,7 @@ function Room({ id, viewOnly, startInSummary, onExit, onRestart }: { id: string;
                 </div>
               )}
               <AiScreenView
-                program={viewTurn !== null ? (shownTurn?.program ?? "") : turnAi.streaming || !lastTurn ? turnAi.program : lastTurn.program}
+                program={fixIv(viewTurn !== null ? (shownTurn?.program ?? "") : turnAi.streaming || !lastTurn ? turnAi.program : lastTurn.program)}
                 streaming={viewTurn === null && turnAi.streaming}
                 error={turnAi.error}
                 meta={viewTurn !== null ? (shownTurn?.meta ?? null) : turnAi.streaming || !lastTurn ? turnAi.meta : lastTurn.meta}
@@ -929,7 +978,7 @@ function Room({ id, viewOnly, startInSummary, onExit, onRestart }: { id: string;
           )}
           {stage === "retry" && (
             <>
-              <AiScreenView program={turnAi.streaming || turnAi.program ? turnAi.program : (retryProgram ?? "")} streaming={turnAi.streaming} error={turnAi.error} meta={turnAi.program ? turnAi.meta : null} testid="iv-screen" />
+              <AiScreenView program={fixIv(turnAi.streaming || turnAi.program ? turnAi.program : (retryProgram ?? ""))} streaming={turnAi.streaming} error={turnAi.error} meta={turnAi.program ? turnAi.meta : null} testid="iv-screen" />
               {turnAi.program && !turnAi.streaming && <AiScreenView program={retryProgram ?? ""} streaming={false} meta={null} />}
             </>
           )}
@@ -972,11 +1021,25 @@ function Room({ id, viewOnly, startInSummary, onExit, onRestart }: { id: string;
                 className="input"
                 rows={5}
                 value={answer + (dictation.interim ? (answer ? " " : "") + dictation.interim : "")}
-                onChange={(e) => setAnswer(e.target.value)}
+                onChange={(e) => (setAnswer(e.target.value.slice(0, MAX_ANSWER)), setAnswerNote(""))}
                 placeholder={canAnswer ? L("Answer as you would in the real interview…", "Jawab seperti di wawancara sungguhan…") : L("Wait for the question…", "Tunggu pertanyaannya…")}
                 disabled={!canAnswer}
                 data-testid="iv-answer"
+                maxLength={MAX_ANSWER}
               />
+              <div className="row gap-8 small" style={{ justifyContent: "space-between" }}>
+                <span className={answerNote ? "notice-danger" : "muted"} role="status" data-testid="iv-answer-note">
+                  {answerNote}
+                </span>
+                <span className={answer.length >= MAX_ANSWER - 100 ? "mono warn" : "mono muted"} data-testid="iv-count">
+                  {answer.length}/{MAX_ANSWER}
+                </span>
+              </div>
+              {reminder && (
+                <div className="notice notice-warn small" data-testid="iv-reminder">
+                  {restore(reminder, profile)}
+                </div>
+              )}
               {(fixAi.program || fixAi.streaming) && !dictation.listening && (
                 <DictationContext.Provider value={{ answer, sources: fixSources, apply: (fixes) => (setAnswer((a) => applyFixes(a, fixes)), fixAi.reset()), dismiss: () => fixAi.reset() }}>
                   <AiScreenView program={fixAi.program} streaming={fixAi.streaming} error={fixAi.error} meta={fixAi.meta} testid="iv-dictation-review" />
@@ -992,7 +1055,14 @@ function Room({ id, viewOnly, startInSummary, onExit, onRestart }: { id: string;
           )}
 
           {stage === "summary" && (
-            <>
+            <div className="iv-report-in stack gap-16" data-testid="iv-report">
+              {endedWhy && (
+                <div className="notice notice-warn small" data-testid="iv-ended-why" data-why={endedWhy}>
+                  {endedWhy === "offtopic"
+                    ? L("The interview ended politely because three answers in a row were off-topic. Here is the report of what you answered.", "Wawancara diakhiri dengan sopan karena tiga jawaban berturut-turut di luar topik. Ini rapor dari yang sudah kamu jawab.")
+                    : L("This session reached its limit of AI calls, so the interview ended here. Here is your report.", "Sesi ini mencapai batas panggilan AI, jadi wawancara berakhir di sini. Ini rapormu.")}
+                </div>
+              )}
               {!viewOnly && (
                 <div className="row gap-8" style={{ alignItems: "center" }}>
                   <button type="button" className="btn btn-primary" onClick={() => onRestart(false)} data-testid="iv-repeat">
@@ -1001,7 +1071,7 @@ function Room({ id, viewOnly, startInSummary, onExit, onRestart }: { id: string;
                   <span className="small muted">{L("Same settings, new questions.", "Pengaturan sama, pertanyaan baru.")}</span>
                 </div>
               )}
-              <AiScreenView program={summaryAi.program || session.summary || ""} streaming={summaryAi.streaming} error={summaryAi.error} meta={summaryAi.meta ?? session.summaryMeta} onAction={(e) => void onSummaryAction(e)} testid="iv-summary" />
+              <AiScreenView program={fixIv(summaryAi.program || session.summary || "")} streaming={summaryAi.streaming} error={summaryAi.error} meta={summaryAi.meta ?? session.summaryMeta} onAction={(e) => void onSummaryAction(e)} testid="iv-summary" />
               {!summaryAi.streaming && !session.summary && !summaryAi.program && !answered.length && (
                 <p className="muted">{L("No answers were given, so there is no report.", "Belum ada jawaban, jadi tidak ada rapor.")}</p>
               )}
@@ -1046,7 +1116,7 @@ function Room({ id, viewOnly, startInSummary, onExit, onRestart }: { id: string;
                   {L("Practise again with new questions", "Latihan lagi dengan pertanyaan baru")}
                 </button>
               </div>
-            </>
+            </div>
           )}
         </section>
       </div>

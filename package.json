@@ -29,6 +29,8 @@
     "test:ai-cache": "node scripts/test-ai-cache.mjs",
     "test:home-round": "node scripts/test-home-round.mjs",
     "test:interview-restart": "node scripts/test-interview-restart.mjs",
+    "test:interview-guard": "esbuild scripts/test-interview-guard.ts --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-build/tig.mjs --log-level=error && node .test-build/tig.mjs",
+    "test:interview-guard-ui": "node scripts/test-interview-guard-ui.mjs",
     "test:interview-voice": "node scripts/test-interview-voice.mjs",
     "test:interview-report": "node scripts/test-interview-report.mjs",
     "test:editor": "esbuild scripts/test-editor.tsx --bundle --platform=node --format=esm --jsx=automatic --packages=external --alias:@=./src --outfile=.test-build/test-editor.mjs --log-level=error && node .test-build/test-editor.mjs",

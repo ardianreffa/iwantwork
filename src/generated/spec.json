@@ -245,6 +245,10 @@
       "signature": "InterviewTransition(text: string, closing?: boolean)",
       "description": "What the interviewer says between questions, in one or two short spoken sentences ('Thanks, let's move on to…'). closing: true only for the polite goodbye when the interview ends (then no new question follows)."
     },
+    "InterviewReminder": {
+      "signature": "InterviewReminder(message: string)",
+      "description": "A short, polite reminder from the interviewer when the candidate's newest answer is off-topic, a joke, rude or unrelated to the question. message: one or two short sentences in the UI language asking the candidate to answer the interview question. Use it INSTEAD of a report card and a next question; the same question stays open."
+    },
     "InterviewSummary": {
       "signature": "InterviewSummary(overall: number, structure: number, relevance: number, clarity: number, strengths: string[], toPractice: string[], weakestQuestion: string, weakestWhy: string)",
       "description": "End-of-interview summary. overall, structure, relevance, clarity: integers 0-100 (AI judgement of the answers given). strengths: exactly 3 short points; toPractice: exactly 3 short points; weakestQuestion: the exact text of the question answered weakest; weakestWhy: one line why. It shows a 'Practice again' button for the weakest question."
@@ -948,6 +952,9 @@
       "InterviewTransition": {
         "$ref": "#/$defs/InterviewTransition"
       },
+      "InterviewReminder": {
+        "$ref": "#/$defs/InterviewReminder"
+      },
       "InterviewSummary": {
         "$ref": "#/$defs/InterviewSummary"
       },
@@ -1149,6 +1156,7 @@
       "CaseCard",
       "CaseFact",
       "InterviewTransition",
+      "InterviewReminder",
       "InterviewSummary",
       "CvDraft",
       "CvResult",
@@ -3129,6 +3137,19 @@
         ],
         "additionalProperties": false,
         "description": "What the interviewer says between questions, in one or two short spoken sentences ('Thanks, let's move on to…'). closing: true only for the polite goodbye when the interview ends (then no new question follows)."
+      },
+      "InterviewReminder": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "additionalProperties": false,
+        "description": "A short, polite reminder from the interviewer when the candidate's newest answer is off-topic, a joke, rude or unrelated to the question. message: one or two short sentences in the UI language asking the candidate to answer the interview question. Use it INSTEAD of a report card and a next question; the same question stays open."
       },
       "InterviewSummary": {
         "type": "object",

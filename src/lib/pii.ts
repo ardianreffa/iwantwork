@@ -15,6 +15,12 @@ export const PII_TOKENS = {
   city: "[KOTA]",
 } as const;
 
+/** What the AI writes where it speaks to the candidate: the browser puts the first name there (never sent to the AI). */
+export const NAME_TOKEN = "{nama}";
+
+/** The name the interviewer uses for the candidate: the first word of the full name ("" without a name). */
+export const firstName = (profile: Pick<Profile, "fullName">) => profile.fullName.trim().split(/\s+/)[0] ?? "";
+
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export const EMAIL_RE = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
@@ -83,6 +89,9 @@ export function restore(text: string, profile: Profile, inProgram = false): stri
   ];
   let out = text;
   for (const [token, v] of map) if (v?.trim()) out = out.split(token).join(value(v.trim()));
+  // {nama}: the first name, also in the words that are read aloud; with no name the token (and its comma) just goes
+  const first = firstName(profile);
+  out = first ? out.replace(/\{(?:nama|name)\}/gi, value(first)) : out.replace(/(?:,\s*|\s+)\{(?:nama|name)\}/gi, "").replace(/\{(?:nama|name)\}\s*,?\s*/gi, "");
   return out;
 }
 

@@ -186,6 +186,18 @@ function TransitionView({ text, closing }: { text: string; closing: boolean }) {
   );
 }
 
+export const InterviewReminder = defineComponent({
+  name: "InterviewReminder",
+  description:
+    "A short, polite reminder from the interviewer when the candidate's newest answer is off-topic, a joke, rude or unrelated to the question. message: one or two short sentences in the UI language asking the candidate to answer the interview question. Use it INSTEAD of a report card and a next question; the same question stays open.",
+  props: z.object({ message: z.string() }),
+  component: ({ props }) => (
+    <div style={{ fontSize: 16, lineHeight: 1.5, color: "#7a4b00", background: "#fff7e6", border: "1px solid #f3d9a6", borderRadius: 12, padding: "10px 14px" }} data-component="InterviewReminder" data-reminder>
+      {String(props.message ?? "")}
+    </div>
+  ),
+});
+
 export const InterviewSummary = defineComponent({
   name: "InterviewSummary",
   description:
@@ -203,11 +215,39 @@ export const InterviewSummary = defineComponent({
   component: ({ props }) => <SummaryView {...props} />,
 });
 
-function Score({ label, value, big = false }: { label: string; value: number; big?: boolean }) {
+/**
+ * A number that counts up to its value when a report has just been written (not for a saved one, and
+ * not when the person prefers reduced motion). `data-value` always holds the final number.
+ */
+function useCountUp(target: number, play: boolean) {
+  const [n, setN] = useState(play ? 0 : target);
+  const [done, setDone] = useState(!play);
+  useEffect(() => {
+    const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (!play || reduce) {
+      const t = setTimeout(() => (setN(target), setDone(true)), 0);
+      return () => clearTimeout(t);
+    }
+    let raf = 0;
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - t0) / 1000);
+      setN(Math.round(target * (1 - Math.pow(1 - p, 3))));
+      if (p < 1) raf = requestAnimationFrame(tick);
+      else setDone(true);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, play]);
+  return { n, done };
+}
+
+function Score({ label, value, big = false, animate = false }: { label: string; value: number; big?: boolean; animate?: boolean }) {
   const v = Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
+  const { n, done } = useCountUp(v, animate);
   return (
-    <div style={{ background: "#f4f5f7", borderRadius: 16, padding: big ? "16px 18px" : "12px 14px" }} data-score={label}>
-      <div style={{ fontSize: big ? 44 : 28, fontWeight: 500, letterSpacing: "-0.04em", lineHeight: 1, color: big ? BLUE : "#0a0a0b" }}>{v}</div>
+    <div style={{ background: "#f4f5f7", borderRadius: 16, padding: big ? "16px 18px" : "12px 14px" }} data-score={label} data-value={v}>
+      <div className={big && done && animate ? "iv-score-pop" : undefined} style={{ fontSize: big ? 44 : 28, fontWeight: 500, letterSpacing: "-0.04em", lineHeight: 1, color: big ? BLUE : "#0a0a0b", display: "inline-block" }}>{n}</div>
       <div style={{ fontSize: 13, color: "#3a3d44", marginTop: 6 }}>{label}</div>
     </div>
   );
@@ -225,6 +265,15 @@ function SummaryView(props: {
 }) {
   const L = useL();
   const streaming = useIsStreaming();
+  // count the numbers up only when this report was written just now (it streamed in front of the person)
+  const [wasStreaming, setWasStreaming] = useState(false);
+  useEffect(() => {
+    if (streaming) {
+      const t = setTimeout(() => setWasStreaming(true), 0);
+      return () => clearTimeout(t);
+    }
+  }, [streaming]);
+  const live = !streaming && wasStreaming;
   const practiceAgain = useLiveInterview((s) => s.practiceAgain);
   // The weakest answer is chosen by code from the scores of each answer; the AI's pick is only
   // shown when no answer has a score (a single answer, ended before any feedback).
@@ -245,10 +294,10 @@ function SummaryView(props: {
         </span>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr 1fr 1fr", gap: 10, margin: "14px 0" }}>
-        <Score big label={L("Overall", "Keseluruhan")} value={mean?.overall ?? props.overall} />
-        <Score label={L("Structure", "Struktur")} value={mean?.structure ?? props.structure} />
-        <Score label={L("Relevance", "Relevansi")} value={mean?.relevance ?? props.relevance} />
-        <Score label={L("Clarity", "Kejelasan")} value={mean?.clarity ?? props.clarity} />
+        <Score big animate={live} label={L("Overall", "Keseluruhan")} value={mean?.overall ?? props.overall} />
+        <Score animate={live} label={L("Structure", "Struktur")} value={mean?.structure ?? props.structure} />
+        <Score animate={live} label={L("Relevance", "Relevansi")} value={mean?.relevance ?? props.relevance} />
+        <Score animate={live} label={L("Clarity", "Kejelasan")} value={mean?.clarity ?? props.clarity} />
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
         <Points title={L("3 strengths", "3 kekuatan")} items={list(props.strengths)} color="#17663a" bg="#e7f6ec" />

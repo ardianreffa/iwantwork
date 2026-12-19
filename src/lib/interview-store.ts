@@ -76,6 +76,8 @@ export type Session = InterviewSettings & {
   scores: { overall: number; structure: number; relevance: number; clarity: number } | null;
   /** characters sent to ElevenLabs in this session */
   ttsChars: number;
+  /** AI calls this session made (questions, retries, dictation checks); see sessionCallLimit */
+  aiCalls?: number;
 };
 
 /** The question the current AI screen is asking (set by the question cards when they render). */

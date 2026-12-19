@@ -32,6 +32,17 @@ const q = JSON.stringify;
 
 /** Proactive screens built from the request's own data, so tests can use any CV or search. */
 function dynamicMock(input: TaskInput): string | null {
+  if (input.task === "interview-turn" && input.mode === "next") {
+    const said = input.history.at(-1)?.answer ?? "";
+    const en = input.lang === "en";
+    // test: an off-topic answer gets a reminder only, no report card
+    if (/!!offtopic/.test(said)) return `root = Col([r])\nr = InterviewReminder(${q(en ? "Let's stay on the interview: please answer the question I asked." : "Mari kembali ke wawancara: tolong jawab pertanyaan yang saya ajukan.")})`;
+    // test: the AI calls the candidate by the interviewer's own name (the code must fix it)
+    if (/!!name/.test(said) && fixtures()["interview-turn"]) {
+      const n = input.interviewer.name;
+      return fixtures()["interview-turn"].replace(/transition = InterviewTransition\("[^"]*"\)/, `transition = InterviewTransition(${q(en ? `Thank you, Mr ${n}. That was a clear answer. I am ${n}, by the way.` : `Terima kasih, Pak ${n}. Jawaban yang jelas. Saya ${n}, omong-omong.`)})`);
+    }
+  }
   if (input.task === "style-edit") return styleEditMock(input);
   if (input.task === "dictation-fix") {
     // typical mis-hearings, plus one pair that adds new words (the page must hide it)
