@@ -2,13 +2,13 @@
 
 import { type ActionEvent, Renderer } from "@openuidev/react-lang";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { IwwTheme } from "@/components/genui/theme";
 import { library } from "@/lib/library";
 import { restore } from "@/lib/pii";
 import { useApp } from "@/lib/store";
-import { LIMIT_ERROR, QUOTA_ERROR, type ScreenMeta } from "@/lib/use-ai-screen";
+import { BROKEN_EVENT, LIMIT_ERROR, purgeCachedProgram, QUOTA_ERROR, type ScreenMeta } from "@/lib/use-ai-screen";
 
 const NAMES = new Set(Object.keys(library.components));
 
@@ -50,6 +50,29 @@ export function AiScreenView(props: {
   const L = (en: string, id: string) => (lang === "en" ? en : id);
   const [errors, setErrors] = useState<string[]>([]);
   const count = countComponents(codeOf(props.program));
+  // A finished screen that shows nothing (an old saved copy that no longer fits the component
+  // library, or an unreadable program): forget the copy and ask for the screen to be built again
+  // (use-ai-screen does that once); if it is still empty, say so instead of leaving a blank panel.
+  const rendered = useRef<HTMLDivElement>(null);
+  const [empty, setEmpty] = useState(false);
+  const settledProgram = !props.streaming && !props.error ? props.program : "";
+  useEffect(() => {
+    if (!settledProgram) {
+      const t = setTimeout(() => setEmpty(false), 0);
+      return () => clearTimeout(t);
+    }
+    const t = setTimeout(() => {
+      // nothing visible: no text and nothing drawn or clickable inside (an empty wrapper counts too)
+      const el = rendered.current;
+      const blank = !!el && !el.innerText.trim() && !el.querySelector("svg, img, canvas, input, button, select, textarea, a, iframe, video");
+      setEmpty(blank);
+      if (blank) {
+        purgeCachedProgram(settledProgram);
+        window.dispatchEvent(new CustomEvent(BROKEN_EVENT, { detail: { program: settledProgram } }));
+      }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [settledProgram]);
   const showLabel = props.streaming || (!!props.program && !props.error);
   return (
     <div className="ai-screen stack gap-8" data-testid={props.testid} data-streaming={props.streaming ? "1" : "0"} data-components={componentsIn(props.program).join(",")} data-cache={props.meta?.fromCache ? "1" : "0"}>
@@ -71,7 +94,16 @@ export function AiScreenView(props: {
             : L("You've used today's AI screens. Your data and saved screens are still here; please come back tomorrow.", "Jatah layar AI hari ini sudah terpakai. Data dan layar yang tersimpan tetap ada; silakan kembali besok.")}
         </div>
       ) : props.error ? <div className="notice notice-danger">{L("The AI could not build this screen. Please try again in a moment.", "AI belum bisa menyusun layar ini. Coba lagi sebentar lagi.")}</div> : null}
+      {empty && !props.streaming && (
+        <div className="notice small row gap-8" style={{ alignItems: "center" }} data-testid="ai-screen-empty">
+          <span className="grow">{L("This screen could not be shown.", "Layar ini tidak bisa ditampilkan.")}</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => window.dispatchEvent(new CustomEvent(BROKEN_EVENT, { detail: { program: props.program, force: true } }))} data-testid="ai-screen-rebuild">
+            {L("Build it again", "Susun ulang")}
+          </button>
+        </div>
+      )}
       {props.program && (
+        <div ref={rendered} style={{ display: "contents" }}>
         <IwwTheme>
           <Renderer
             response={restore(props.program, profile, true)}
@@ -81,6 +113,7 @@ export function AiScreenView(props: {
             onError={(list) => setErrors(list.filter((e) => e.severity !== "warning").map((e) => e.message))}
           />
         </IwwTheme>
+        </div>
       )}
       {props.streaming && !props.error && <Skeleton filled={count} />}
       {(props.program || props.streaming || props.error) && <BuiltWith program={props.program} streaming={props.streaming} meta={props.meta ?? null} errors={props.streaming ? [] : errors} />}

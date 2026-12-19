@@ -39,7 +39,9 @@ const CACHE_KEY = "iwantwork-ai-cache";
 const CACHE_MAX = 80;
 /** Tasks whose answer must be new each time (a new interview question). */
 const NO_CACHE = new Set(["interview-turn"]);
-type CacheEntry = { program: string; meta: ScreenMeta; at: string };
+/** The library version the saved screens were made for (see next.config.ts); older copies are dropped. */
+export const CACHE_VERSION = process.env.NEXT_PUBLIC_AI_CACHE_VERSION ?? "dev";
+type CacheEntry = { program: string; meta: ScreenMeta; at: string; v?: string };
 
 function hash(text: string) {
   let a = 0x811c9dc5;
@@ -63,11 +65,34 @@ export const cacheKeyOf = (body: Record<string, unknown>) => {
 
 function readCache(): Record<string, CacheEntry> {
   try {
-    return JSON.parse(localStorage.getItem(CACHE_KEY) || "{}");
+    const all = JSON.parse(localStorage.getItem(CACHE_KEY) || "{}") as Record<string, CacheEntry>;
+    // copies from another library version (or from before versions existed) are thrown away
+    const keep = Object.fromEntries(Object.entries(all).filter(([, e]) => e && e.v === CACHE_VERSION && typeof e.program === "string"));
+    if (Object.keys(keep).length !== Object.keys(all).length) localStorage.setItem(CACHE_KEY, JSON.stringify(keep));
+    return keep;
   } catch {
+    try {
+      localStorage.removeItem(CACHE_KEY); // unreadable: start again
+    } catch {
+      /* nothing to do */
+    }
     return {};
   }
 }
+
+/** Forgets every saved copy of this exact program (it could not be shown). */
+export function purgeCachedProgram(program: string) {
+  try {
+    const all = readCache();
+    const keep = Object.fromEntries(Object.entries(all).filter(([, e]) => e.program !== program));
+    localStorage.setItem(CACHE_KEY, JSON.stringify(keep));
+  } catch {
+    /* nothing to do */
+  }
+}
+
+/** Window event: a screen showed nothing. detail = its program; force = the user asked to build it again. */
+export const BROKEN_EVENT = "iww-ai-broken";
 
 export function cachedScreen(body: Record<string, unknown>): CacheEntry | null {
   if (typeof localStorage === "undefined") return null;
@@ -76,7 +101,7 @@ export function cachedScreen(body: Record<string, unknown>): CacheEntry | null {
 
 function writeCache(key: string, entry: CacheEntry) {
   const all = readCache();
-  all[key] = entry;
+  all[key] = { ...entry, v: CACHE_VERSION };
   const keys = Object.keys(all).sort((x, y) => all[y].at.localeCompare(all[x].at));
   for (const k of keys.slice(CACHE_MAX)) delete all[k];
   try {
@@ -142,15 +167,38 @@ export function useAiScreen(initialProgram = "", initialMeta: ScreenMeta | null 
   const [error, setError] = useState<string | null>(null);
   const [meta, setMeta] = useState<ScreenMeta | null>(initialMeta);
   const abortRef = useRef<AbortController | null>(null);
+  const lastRun = useRef<{ body: Record<string, unknown>; question?: string } | null>(null);
+  const programRef = useRef(initialProgram);
+  const rebuilt = useRef(new Set<string>());
   const jobsRef = useRef(onJobs);
   useEffect(() => {
     jobsRef.current = onJobs;
   });
 
   useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(() => {
+    programRef.current = program;
+  }, [program]);
+
+  // A screen showed nothing (an old copy no longer fits the component library): the copy is already
+  // forgotten, so build this screen again, once. A person pressing "build again" is always obeyed.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ program: string; force?: boolean }>).detail;
+      if (!d || d.program !== programRef.current || !lastRun.current) return;
+      // once per request, so a screen that stays unreadable can never loop into AI calls
+      const k = cacheKeyOf(lastRun.current.body);
+      if (!d.force && rebuilt.current.has(k)) return;
+      rebuilt.current.add(k);
+      void runRef.current?.(lastRun.current.body, lastRun.current.question, { fresh: true });
+    };
+    window.addEventListener(BROKEN_EVENT, on);
+    return () => window.removeEventListener(BROKEN_EVENT, on);
+  }, []);
 
   const run = useCallback(async (body: Record<string, unknown>, question?: string, opts?: { fresh?: boolean }) => {
     abortRef.current?.abort();
+    lastRun.current = { body, question };
     const key = cacheKeyOf(body);
     const useCache = !NO_CACHE.has(String(body.task));
     const hit = useCache && !opts?.fresh ? readCache()[key] : undefined;
@@ -248,6 +296,11 @@ export function useAiScreen(initialProgram = "", initialMeta: ScreenMeta | null 
       return null;
     }
   }, []);
+
+  const runRef = useRef<AiScreen["run"] | null>(null);
+  useEffect(() => {
+    runRef.current = run;
+  }, [run]);
 
   const reset = useCallback(() => {
     abortRef.current?.abort();
