@@ -74,11 +74,36 @@ function profileSentence(d: DraftData, years: number, lang: CvLang): string {
   return "";
 }
 
+/** Facts the story gave, as plain sentences the code can write: the main skills, the degree. */
+function factSentences(d: DraftData, lang: CvLang): string[] {
+  const out: string[] = [];
+  const skills = d.skills.map((x) => x.trim()).filter(Boolean).slice(0, 4);
+  if (skills.length >= 2) out.push(lang === "en" ? `Key skills: ${skills.join(", ")}.` : `Keahlian utama: ${skills.join(", ")}.`);
+  const e = d.education.find((x) => x.degree.trim() && x.school.trim());
+  if (e) out.push(lang === "en" ? `Holds a ${e.degree.trim()} from ${e.school.trim()}.` : `Lulusan ${e.degree.trim()} ${e.school.trim()}.`);
+  return out;
+}
+
 /**
  * The summary as one paragraph of 2-3 sentences: points joined, years counted by code, a profile
- * sentence first when the AI sent only achievements. Achievements stay in their jobs.
+ * sentence first when the AI sent only achievements. Achievements stay in their jobs. When the AI's
+ * sentences are too few, or the honesty check flags so many that fewer than 2 would stay in the CV,
+ * the code completes the summary from facts of the story (the main skills, the degree).
  */
 export function shapeSummary(d: DraftData, lang: CvLang, clean?: (sentence: string) => boolean): DraftData {
+  if (!d.summary.length) return d;
+  const shaped = shapeAi(d, lang, clean);
+  const ok = (s: string) => !clean || clean(s);
+  const good = shaped.summary.filter(ok);
+  if (good.length >= 2) return shaped;
+  const known = new Set(shaped.summary);
+  const extras = factSentences(d, lang).filter((x) => !known.has(x) && ok(x)).slice(0, 2 - good.length);
+  if (!extras.length) return shaped;
+  // clean sentences first (the profile stays first), the facts the code added, then the flagged ones for the user to review
+  return { ...shaped, summary: [...good, ...extras, ...shaped.summary.filter((x) => !ok(x))].slice(0, 3) };
+}
+
+function shapeAi(d: DraftData, lang: CvLang, clean?: (sentence: string) => boolean): DraftData {
   if (!d.summary.length) return d;
   const years = experienceYears(d).years;
   const sentences = d.summary

@@ -42,6 +42,7 @@ const NEUTRAL = new Set(
   baru new kerja job jobs karier career profesional professional lingkungan environment
   terbiasa accustomed sebanyak kebutuhan needs need langsung directly direct secara aktif active
   berbagai seputar mengenai regarding terkait relevant setiap regularly rutin harian
+  holds hold holding earned obtained memegang meraih memperoleh mendapat
   dll etc serta along together dengan alongside menggunakan memanfaatkan utilizing utilising
 `
     .split(/\s+/)
@@ -70,6 +71,7 @@ cabang branch branches
 bank banking perbankan
 penjualan sales jual menjual selling sold sell
 pemasaran marketing
+pertumbuhan growth
 keuangan finance financial finansial
 akuntansi accounting
 manajemen management manage manager manajer

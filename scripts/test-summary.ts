@@ -85,5 +85,30 @@ check(s[0] === "Accounting Graduate with a Bachelor of Accounting from Universit
 s = shapeSummary({ ...aisyah, summary: [`Product designer with 4 years of experience building flows nobody wrote.`, "Skilled in Figma and research.", "Raised payments by 18%."] }, "en", (x) => !/nobody/.test(x)).summary;
 check(s.length === 3 && s[0] === `Senior Product Designer with ${Y} years of experience.` && !s.some((x) => /nobody/.test(x)), `flagged profile sentence replaced by the code-made one: ${s.join(" | ")}`);
 check(JSON.stringify(shapeSummary(aisyah, "en")) === JSON.stringify(aisyah), "no summary → unchanged");
+
+// ---- round: a one-sentence summary is completed from facts of the story (at least 2 clean sentences)
+{
+  const bima = draft({ headline: "Senior Growth Marketer", skills: ["Google Ads", "SEO", "A/B testing", "Looker Studio", "Excel"], education: [{ degree: "Master of Management", school: "Universitas Indonesia", period: "", details: [] }] });
+  let t = shapeSummary({ ...bima, summary: ["Senior Growth Marketer with 7 years of experience."] }, "en").summary;
+  check(t.length === 2 && t[1] === "Key skills: Google Ads, SEO, A/B testing, Looker Studio." , `one AI sentence → completed with the main skills: ${t.join(" | ")}`);
+  t = shapeSummary({ ...bima, summary: ["Senior Growth Marketer dengan pengalaman 7 tahun."] }, "id").summary;
+  check(t.length === 2 && /^Keahlian utama: Google Ads/.test(t[1]), `Indonesian: ${t.join(" | ")}`);
+  // the AI's other sentences are flagged by the honesty check: they are kept for review, the facts complete the CV part
+  const flagged = (x: string) => !/\b(synergy|visionary)\b/.test(x);
+  t = shapeSummary({ ...bima, summary: ["Senior Growth Marketer with 7 years of experience.", "A visionary of synergy.", "Also visionary."] }, "en", flagged).summary;
+  check(t.length === 3 && t.filter(flagged).length === 2 && t[0].includes("Senior Growth Marketer") && t[1] === "Key skills: Google Ads, SEO, A/B testing, Looker Studio.", `flagged sentences do not leave a 1-sentence CV: ${t.join(" | ")}`);
+  // no skills: the degree
+  t = shapeSummary({ ...bima, skills: ["Excel"], summary: ["Senior Growth Marketer with 7 years of experience."] }, "en").summary;
+  check(t.length === 2 && t[1] === "Holds a Master of Management from Universitas Indonesia.", `no skills → the degree: ${t[1]}`);
+  // two clean sentences already: untouched
+  const two = [`Senior Growth Marketer with ${Y} years of experience.`, "Cut CAC by 30%."];
+  check(JSON.stringify(shapeSummary({ ...bima, summary: two }, "en").summary) === JSON.stringify(two), "two clean sentences are left as they are");
+  // harmless words are not flags: "Holds", "pertumbuhan" / "growth"
+  const src = ["Saya Senior Growth Marketer, lulusan Master of Management. GPA 3,89."];
+  check(checkHonesty("Holds a Master of Management with a GPA of 3.89.", src).flagged.length === 0, "'Holds a Master of Management…' is not flagged");
+  check(checkHonesty("Berpengalaman di pertumbuhan.", ["Growth Marketer di PT Kilat"]).flagged.length === 0, "'pertumbuhan' is the story's 'growth'");
+  check(checkHonesty("Holds a PhD in physics.", src).flagged.length > 0, "…but a degree the story does not have is still flagged");
+}
+
 console.log(fails ? `${fails} FAILED` : "ALL PASS");
 process.exit(fails ? 1 : 0);
