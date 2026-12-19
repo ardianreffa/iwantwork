@@ -65,7 +65,9 @@ function dynamicMock(input: TaskInput): string | null {
       { layout: "accentgrid", font: "serif", heading: "number", band: `AccentBand("left", "thick")`, shapes: [`"corner-block", "top-right", "solid", "m"`, `"circle", "bottom", "soft", "l"`, `"dot-grid", "top-left", "solid", "m"`] },
       { layout: "sideprofile", font: "arimo", heading: "caps", band: null, shapes: [`"band", "bottom", "solid", "m"`, `"circle", "behind-name", "soft", "l"`, `"dot-grid", "top-right", "soft", "s"`, `"line", "top-left", "solid", "m"`, `"corner-block", "side-left", "soft", "s"`] },
     ];
-    const p = presets[input.avoid.length % presets.length];
+    const p0 = presets[input.avoid.length % presets.length];
+    // the layout stays the user's template unless the wish asks for another one
+    const p = input.layoutFree ? p0 : { ...p0, layout: input.current.template };
     const en = input.lang === "en";
     const reason = [en ? "Bold green accents and strong headings make your marketing CV stand out." : "Aksen hijau tegas dan judul kuat membuat CV pemasaranmu menonjol.", en ? "Numbered sections and a serif voice feel organised yet creative." : "Bagian bernomor dan huruf serif terasa rapi sekaligus kreatif.", en ? "Quiet capitals and soft shapes keep the page calm and readable." : "Kapital tenang dan bentuk lembut menjaga halaman tetap nyaman dibaca."][input.avoid.length % 3];
     return [

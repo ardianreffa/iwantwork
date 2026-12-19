@@ -148,7 +148,17 @@ function findCard(node: unknown, depth = 0): ElementNode | null {
  * Reads an AI Style program (OpenUI Lang) into a checked style, or null when it holds no
  * StyleCard. `fallback` is used for a missing or forbidden layout / accent.
  */
-export function styleFromProgram(program: string, fallback: { layout?: TemplateId; accent?: string } = {}): AiStyle | null {
+/** The wish asks for another layout ("ganti tata letak", "a different layout", "two columns"):
+ *  only then may the AI change the user's template. */
+export const wishChangesLayout = (wish: string) =>
+  /\b(tata\s*letak|layout|susunan|ganti\s+template|template\s+lain|kolom|columns?|sidebar|arrangement|rearrange|struktur|structure)\b/i.test(wish);
+
+/**
+ * The style in a program. `opts.layout` (a creative template) is the template the user picked:
+ * the style then uses that layout whatever the program says (the AI picks colour, fonts,
+ * headings and shapes; the layout follows the user unless their wish asked for another).
+ */
+export function styleFromProgram(program: string, fallback: { layout?: TemplateId; accent?: string } = {}, opts: { layout?: TemplateId } = {}): AiStyle | null {
   if (!program || !/StyleCard\s*\(/.test(program)) return null;
   let root: ElementNode | null = null;
   try {
@@ -167,6 +177,7 @@ export function styleFromProgram(program: string, fallback: { layout?: TemplateI
     layout = fallback.layout && isAiLayout(fallback.layout) ? fallback.layout : "boldname";
     fixes.push(typeof rawLayout === "string" && rawLayout ? `layout "${rawLayout}" is not a creative template → ${layout}` : `no layout → ${layout}`);
   }
+  if (opts.layout && isAiLayout(opts.layout)) layout = opts.layout;
 
   let accent = normHex(p.accent);
   if (!accent) {

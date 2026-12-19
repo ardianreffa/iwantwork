@@ -98,7 +98,7 @@ try {
   const prev2 = await previewSrc();
   await page.click('[data-testid="style-use"]');
   await waitPreviewChange(prev2);
-  check("second style applied", /Layout\("accentgrid"\)/.test((await state()).aiStyle.program));
+  check("second style applied, the layout still the chosen template", /SectionStyle\("number"\)/.test((await state()).aiStyle.program) && (await state()).template === "boldname" && c2.layout === "boldname");
 
   // 5. reload keeps it
   await page.reload({ waitUntil: "networkidle0" });
@@ -133,13 +133,34 @@ try {
   await sleep(2000);
   await page.goto(BASE + "/design", { waitUntil: "networkidle0" });
   await page.waitForSelector('[data-testid="ai-style"]', { timeout: 30000 });
-  check("after restoring the backup the style is back", (await page.$eval('[data-testid="ai-style"]', (e) => e.dataset.active)) === "1" && /accentgrid/.test((await state()).aiStyle?.program ?? ""));
+  check("after restoring the backup the style is back", (await page.$eval('[data-testid="ai-style"]', (e) => e.dataset.active)) === "1" && /SectionStyle\("number"\)/.test((await state()).aiStyle?.program ?? ""));
+
+  // 7b. another template while the style is on: the same colour, fonts and shapes move to it
+  const prev7 = await previewSrc();
+  await page.click('[data-template="minimal"]');
+  const after7 = await waitPreviewChange(prev7);
+  const s7 = await state();
+  const c7 = await page.$eval('[data-component="StyleCard"]', (e) => ({ ...e.dataset })).catch(() => ({}));
+  check("template change keeps the AI style and moves it to the new template", s7.template === "minimal" && !!s7.aiStyle && c7.layout === "minimal" && c7.heading === "number" && !!after7, `${s7.template} ${c7.layout}/${c7.heading}`);
+  check("'Back to the original template' still offered", !!(await page.$('[data-testid="style-back-top"]')) && !!(await page.$('[data-testid="style-back"]')));
+  await sleep(4000);
+  await page.screenshot({ path: `${out}/ai-style-moved.png` });
+  // the same wish again → a new request for the new template, not the cached one
+  const sent = [];
+  const onReq = (r) => r.url().endsWith("/api/ai") && r.method() === "POST" && sent.push(JSON.parse(r.postData() || "{}"));
+  page.on("request", onReq);
+  await page.click('[data-testid="style-make"]');
+  await sleep(300);
+  await cardDone();
+  page.off("request", onReq);
+  const c7b = await page.$eval('[data-component="StyleCard"]', (e) => ({ ...e.dataset }));
+  check("'Make a style' with the same words after a template change follows the new template", sent.length === 1 && sent[0].current.template === "minimal" && c7b.layout === "minimal", `${sent.length} request(s), ${sent[0]?.current?.template}, card ${c7b.layout}`);
 
   // 8. back to the original template
   await page.click('[data-testid="style-back"]');
   await sleep(400);
   const s8 = await state();
-  check("'Back to the original template' removes the style, keeps the template", s8.aiStyle === null && s8.template === "boldname" && !!(await page.$("button[data-accent]")));
+  check("'Back to the original template' removes the style, keeps the template", s8.aiStyle === null && s8.template === "minimal" && !!(await page.$("button[data-accent]")));
 
   // 9. an ATS template never keeps a style
   await page.click('[data-testid="style-use"]');

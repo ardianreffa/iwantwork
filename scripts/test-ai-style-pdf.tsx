@@ -38,7 +38,7 @@ const check = (label: string, ok: boolean, extra = "") => {
 const styles: { name: string; style: AiStyle; program?: string }[] = [];
 process.env.AI_MOCK = "ok";
 for (let n = 0; n < 3; n++) {
-  const plan = mockFor({ task: "cv-style", lang: "id", wish: "lebih berani, nuansa hijau", current: { template: "boldname", accent: "#1f5fbf", font: "display" }, jobTypes: [], avoid: Array.from({ length: n }, () => "x") })({} as never);
+  const plan = mockFor({ task: "cv-style", lang: "id", wish: "lebih berani, nuansa hijau", current: { template: "boldname", accent: "#1f5fbf", font: "display" }, jobTypes: [], avoid: Array.from({ length: n }, () => "x"), layoutFree: true })({} as never);
   styles.push({ name: `mock${n + 1}`, style: styleFromProgram(plan.program!)!, program: plan.program });
 }
 AI_LAYOUTS.forEach((layout, i) =>

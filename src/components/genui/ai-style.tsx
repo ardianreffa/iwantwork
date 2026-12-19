@@ -23,7 +23,7 @@ import {
   styleCardProps,
   styleFromProgram,
 } from "@/lib/ai-style";
-import { useApp } from "@/lib/store";
+import { type TemplateId, useApp } from "@/lib/store";
 
 import { card, muted, titleText } from "./styles";
 
@@ -40,6 +40,8 @@ export type AiStyleActions = {
   back?: () => void;
   /** An AI style is applied (so "Back to the original template" does something). */
   active: boolean;
+  /** The layout the style must use (the user's template), unless their wish asked for another. */
+  layout?: TemplateId;
 };
 export const AiStyleContext = createContext<AiStyleActions | null>(null);
 
@@ -94,7 +96,7 @@ function StyleCardView() {
   const streaming = useIsStreaming();
   const ctx = useContext(AiStyleContext);
   // The card shows what the PDF will get: the program read by the same reader.
-  const style = ctx ? styleFromProgram(ctx.program) : null;
+  const style = ctx ? styleFromProgram(ctx.program, {}, { layout: ctx.layout }) : null;
   if (!style) return <div style={card}>{L("Preparing the style…", "Menyiapkan gaya…")}</div>;
   const f = FONT_CSS[style.font];
   return (

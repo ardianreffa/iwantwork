@@ -55,7 +55,7 @@ function useDocProps(versionId: string | null): CvDocumentProps | null {
   // reader's rules (also for a program restored from a backup)
   const aiProgram = useApp((s) => s.aiStyle?.program ?? "");
   const aiCustoms = useApp((s) => s.customs);
-  const style = useMemo(() => (aiProgram ? styleFromProgram(aiProgram, { layout: template, accent }) : null), [aiProgram, template, accent]);
+  const style = useMemo(() => (aiProgram ? styleFromProgram(aiProgram, { layout: template, accent }, { layout: template }) : null), [aiProgram, template, accent]);
   if (!cv) return null;
   const base: CvDocumentProps = { cv, profile, template, format, labels, accent, showPhoto: showPhoto ?? format === "id", custom, paper };
   // the style's layout keeps that layout's own Customize choices (size, spacing, side)
@@ -244,7 +244,7 @@ function Design() {
             </div>
             {!current.ats && styled && (
               <div className="small muted" data-testid="accent-by-ai">
-                {lang === "en" ? "Colour, fonts and layout come from your AI Style." : "Warna, huruf, dan layout diatur oleh Gaya AI-mu."}
+                {lang === "en" ? "Colour, fonts, headings and shapes come from your AI Style; the layout is the template you picked." : "Warna, huruf, judul, dan bentuk diatur oleh Gaya AI-mu; tata letaknya mengikuti template pilihanmu."}
               </div>
             )}
             {!current.ats && !styled && (

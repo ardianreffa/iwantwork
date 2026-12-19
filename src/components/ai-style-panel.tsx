@@ -10,10 +10,17 @@ import { useState } from "react";
 
 import { AiScreenView } from "@/components/ai-screen";
 import { AiStyleContext } from "@/components/genui/ai-style";
-import { styleFromProgram, styleSummary } from "@/lib/ai-style";
+import { styleFromProgram, styleSummary, wishChangesLayout } from "@/lib/ai-style";
 import { DEFAULT_FONT, isAts } from "@/lib/cv-style";
 import { type TemplateId, useApp } from "@/lib/store";
 import { useAiScreen } from "@/lib/use-ai-screen";
+
+/** A short signature of a string (FNV-1a), for cache keys only. */
+function sig(text: string) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+}
 
 export function AiStylePanel({ names, jobTypes }: { names: Record<string, string>; jobTypes: string[] }) {
   const lang = useApp((s) => s.lang);
@@ -23,12 +30,19 @@ export function AiStylePanel({ names, jobTypes }: { names: Record<string, string
   const font = useApp((s) => s.customs[s.template]?.font ?? DEFAULT_FONT[s.template]);
   const saved = useApp((s) => s.aiStyle);
   const setAiStyle = useApp((s) => s.setAiStyle);
+  const setTemplate = useApp((s) => s.setTemplate);
+  const cv = useApp((s) => s.cv);
   const ai = useAiScreen(saved?.program ?? "");
   const [wish, setWish] = useState(saved?.wish ?? "");
   const [avoid, setAvoid] = useState<string[]>([]);
   const ats = isAts(template as TemplateId);
 
-  const body = (wishText: string, avoidList: string[]) => ({ task: "cv-style", lang, wish: wishText, current: { template, accent, font }, jobTypes, avoid: avoidList });
+  // The layout follows the user's template unless the wish asks for another one.
+  const asked = wish.trim() || saved?.wish || "";
+  const force = wishChangesLayout(asked) ? undefined : (template as TemplateId);
+  // cvKey: only for the screen cache (a new template or a changed CV is a new request); the server ignores it
+  const cvKey = sig(JSON.stringify([cv?.headline, cv?.experiences.map((e) => e.role), cv?.skills.length]));
+  const body = (wishText: string, avoidList: string[]) => ({ task: "cv-style", lang, wish: wishText, current: { template, accent, font }, jobTypes, avoid: avoidList, cvKey });
   const make = () => {
     const w = wish.trim();
     if (!w || ai.streaming) return;
@@ -42,6 +56,12 @@ export function AiStylePanel({ names, jobTypes }: { names: Record<string, string
     const w = wish.trim() || saved?.wish || "";
     if (w) void ai.run(body(w, next), w);
   };
+
+  function back() {
+    const from = saved?.from;
+    setAiStyle(null);
+    if (from && from !== template) setTemplate(from);
+  }
 
   if (ats && !saved) {
     return (
@@ -62,13 +82,19 @@ export function AiStylePanel({ names, jobTypes }: { names: Record<string, string
   const ctx = {
     program: ai.program,
     names,
+    layout: force,
     applied: !!saved && saved.program === ai.program,
     active: !!saved,
     use: () => {
-      if (styleFromProgram(ai.program)) setAiStyle({ program: ai.program, wish: wish.trim() || saved?.wish || "", at: new Date().toISOString() });
+      const st = styleFromProgram(ai.program, {}, { layout: force });
+      if (!st) return;
+      const from = saved?.from ?? (template as TemplateId);
+      // a wish that asked for another layout moves the CV to it; "Back" returns to `from`
+      if (st.layout !== template) setTemplate(st.layout);
+      setAiStyle({ program: ai.program, wish: asked, at: new Date().toISOString(), from });
     },
     another,
-    back: () => setAiStyle(null),
+    back,
   };
 
   return (
@@ -78,15 +104,15 @@ export function AiStylePanel({ names, jobTypes }: { names: Record<string, string
           <span aria-hidden>✦</span> {L("AI Style", "Gaya AI")}
         </div>
         {saved && (
-          <button type="button" className="link-btn small" onClick={() => setAiStyle(null)} data-testid="style-back-top">
+          <button type="button" className="link-btn small" onClick={back} data-testid="style-back-top">
             {L("Back to the original template", "Kembali ke template asli")}
           </button>
         )}
       </div>
       <p className="small muted" style={{ marginTop: -6 }}>
         {L(
-          "Describe the look you want. The AI picks a layout, fonts, colour and shapes; your text stays exactly as it is.",
-          "Ceritakan tampilan yang kamu mau. AI memilih layout, huruf, warna, dan bentuk; teks CV-mu tidak berubah sama sekali.",
+          "Describe the look you want. The AI picks fonts, colour, headings and shapes for the template you chose (it changes the layout only if you ask, e.g. \"another layout\"); your text stays exactly as it is.",
+          "Ceritakan tampilan yang kamu mau. AI memilih huruf, warna, judul, dan bentuk untuk template pilihanmu (tata letak hanya berubah kalau kamu memintanya, mis. \"ganti tata letak\"); teks CV-mu tidak berubah sama sekali.",
         )}
       </p>
       <form

@@ -5,7 +5,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
-import { type CvCustom, cleanCustom, type PaperId } from "./cv-style";
+import { type CvCustom, cleanCustom, isAts, type PaperId } from "./cv-style";
 import type { FactTarget, StoryFact } from "./story-facts";
 import { type Cv, EMPTY_PROFILE, normalizeCv, type Profile, type SentenceRef, setSentence } from "./cv";
 
@@ -81,7 +81,9 @@ type State = {
   quickProgram: string;
 };
 
-export type AiStyleSaved = { program: string; wish: string; at: string };
+/** `from`: the template to go back to with "Back to the original template" (the one the user
+ *  had picked when the style was used, or picked later while the style was on). */
+export type AiStyleSaved = { program: string; wish: string; at: string; from?: TemplateId };
 
 export type TailoredCv = {
   id: string;
@@ -153,7 +155,8 @@ export const useApp = create<State & Actions>()(
       updateCv: (fn) => set((s) => (s.cv ? { cv: fn(s.cv) } : s)),
       replaceSentence: (ref, text) => set((s) => (s.cv ? { cv: setSentence(s.cv, ref, text) } : s)),
       // picking a template by hand leaves the AI Style
-      setTemplate: (template) => set({ template, aiStyle: null }),
+      // an AI style moves to the new template (its colour, fonts and shapes stay); ATS templates stay plain
+      setTemplate: (template) => set((s) => ({ template, aiStyle: s.aiStyle && !isAts(template) ? { ...s.aiStyle, from: template } : null })),
       setFormat: (format) => set({ format, showPhoto: null }),
       setAccent: (accent) => set({ accent }),
       setShowPhoto: (showPhoto) => set({ showPhoto }),
@@ -161,7 +164,7 @@ export const useApp = create<State & Actions>()(
       setPaper: (paper) => set({ paper }),
       saveTailored: (t) => set((s) => ({ tailored: [t, ...s.tailored.filter((x) => x.id !== t.id)].slice(0, 30) })),
       deleteTailored: (id) => set((s) => ({ tailored: s.tailored.filter((x) => x.id !== id) })),
-      setAiStyle: (aiStyle) => set({ aiStyle: aiStyle && aiStyle.program.length <= 8000 ? { program: aiStyle.program, wish: aiStyle.wish.slice(0, 300), at: aiStyle.at } : null }),
+      setAiStyle: (aiStyle) => set({ aiStyle: aiStyle && aiStyle.program.length <= 8000 ? { program: aiStyle.program, wish: aiStyle.wish.slice(0, 300), at: aiStyle.at, ...(aiStyle.from ? { from: aiStyle.from } : {}) } : null }),
       setCvLang: (cvLang) => set({ cvLang }),
       setQuickProgram: (quickProgram) => set({ quickProgram }),
       wipeAll: () => set({ ...initial }),

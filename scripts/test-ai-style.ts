@@ -1,6 +1,7 @@
 // AI Style reader (no AI calls): styleFromProgram keeps every rule whatever the AI wrote, and
 // drawStyle keeps solid shapes inside the page margin for every layout, kind, position and size.
 // Usage: npm run test:ai-style
+import { wishChangesLayout } from "@/lib/ai-style";
 import { AI_LAYOUTS, contrast, drawStyle, LAYOUT_PAD, MAX_SHAPES, PAGE_PT, SHAPE_KINDS, SHAPE_POSITIONS, softFill, styleFromProgram, TEXT_INK, type AiStyle } from "@/lib/ai-style";
 import { buildPrompt, parseTaskInput } from "@/lib/ai-tasks";
 import { mockFor } from "@/lib/ai-mock";
@@ -93,10 +94,27 @@ if (typeof input !== "string") {
     process.env.AI_MOCK = "ok";
     const plan = mockFor(inp)({ model: "m", provider: "openui" } as never);
     const st = plan.program ? styleFromProgram(plan.program) : null;
-    if (st) seen.add(st.layout);
+    if (st) seen.add(`${st.heading} ${st.shapes.length}`);
     check(`mock style ${n + 1} reads cleanly`, !!st && st.fixes.length === 0 && st.accent === "#2f6b3a", st ? `${st.layout} ${st.shapes.length} shapes ${st.fixes.join(";")}` : "null");
   }
   check("three mock styles differ", seen.size === 3, [...seen].join(", "));
+
+  // the layout follows the user's template unless the wish asks for another
+  check("prompt: layout locked to the chosen template", prompt.includes('layout = Layout("boldname")   (exactly this') && !prompt.includes("pick one of"));
+  for (const w of ["ganti tata letak, lebih hijau", "a different layout please", "pakai dua kolom"]) check(`wish asks for a layout: "${w}"`, wishChangesLayout(w));
+  for (const w of ["lebih berani, nuansa hijau", "elegant and calm", "seperti desainer muda"]) check(`wish keeps the layout: "${w}"`, !wishChangesLayout(w));
+  const free = parseTaskInput({ ...input, wish: "ganti tata letak, nuansa hijau" });
+  check("layout-change wish: the prompt lets the AI pick a layout", typeof free !== "string" && free.task === "cv-style" && free.layoutFree && buildPrompt(free).includes("pick one of"));
+  for (const tpl of ["minimal", "sideprofile", "swissclean"]) {
+    const inp = parseTaskInput({ ...input, current: { template: tpl, accent: "#1f5fbf", font: "display" } });
+    const plan = typeof inp === "string" ? null : mockFor(inp)({ model: "m", provider: "openui" } as never);
+    const st = plan?.program ? styleFromProgram(plan.program) : null;
+    check(`template ${tpl} chosen → the style uses ${tpl}`, st?.layout === tpl, st?.layout);
+  }
+  const prog = mockFor(input)({ model: "m", provider: "openui" } as never).program!;
+  const moved = styleFromProgram(prog, {}, { layout: "sidebar" });
+  check("a style moved to another template keeps colour, font, headings", moved?.layout === "sidebar" && moved.accent === "#2f6b3a" && moved.heading === styleFromProgram(prog)!.heading);
+  check("moved to sidebar: shapes under the sidebar dropped", !!moved && !moved.shapes.some((x) => x.position === "side-left" || x.position === "behind-name"));
 }
 
 console.log(fails ? `\n${fails} FAILED` : "\nall passed");

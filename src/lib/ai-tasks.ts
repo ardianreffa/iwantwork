@@ -2,7 +2,7 @@
  * Server-only: the fixed instructions for each AI task. The browser sends only the task name,
  * the language and the (already anonymised) user text; it can never change these instructions.
  */
-import { AI_LAYOUTS, LAYOUT_NOTES, MAX_REASON_WORDS, MAX_SHAPES, isAiLayout } from "@/lib/ai-style";
+import { AI_LAYOUTS, type AiLayout, LAYOUT_NOTES, MAX_REASON_WORDS, MAX_SHAPES, isAiLayout, wishChangesLayout } from "@/lib/ai-style";
 import { redactContactPatterns } from "@/lib/pii";
 
 export type AiTask = "cv-draft" | "cv-rewrite" | "job-match" | "keyword-help" | "ask" | "interview-turn" | "interview-summary" | "interview-cv" | "dictation-fix" | "cv-style" | "cv-quick" | ProactiveTask;
@@ -37,7 +37,7 @@ export type TaskInput =
   | ({ task: "interview-summary"; reason: "time" | "ended" } & InterviewBase)
   | ({ task: "interview-cv"; experiences: string[]; activities: string[] } & InterviewBase)
   | { task: "dictation-fix"; lang: AiLang; answer: string; question: string; cv: string; job: string }
-  | { task: "cv-style"; lang: AiLang; wish: string; current: { template: string; accent: string; font: string }; jobTypes: string[]; avoid: string[] }
+  | { task: "cv-style"; lang: AiLang; wish: string; current: { template: string; accent: string; font: string }; jobTypes: string[]; avoid: string[]; layoutFree: boolean }
   | { task: ProactiveTask; lang: AiLang; data: string };
 
 type InterviewBase = {
@@ -162,7 +162,8 @@ export function parseTaskInput(body: unknown): TaskInput | string {
     const template = s(c.template, 20);
     // AI Style is only for creative templates (ATS templates must stay plain)
     if (!isAiLayout(template)) return "AI Style is only for creative templates";
-    return { task: "cv-style", lang, wish, current: { template, accent: s(c.accent, 9), font: s(c.font, 10) }, jobTypes: list(b.jobTypes, 6), avoid: (Array.isArray(b.avoid) ? b.avoid : []).filter((x): x is string => typeof x === "string").slice(-4).map((x) => x.slice(0, 300)) };
+    // the layout stays the user's template unless the wish asks for another one (code decides)
+    return { task: "cv-style", lang, wish, current: { template, accent: s(c.accent, 9), font: s(c.font, 10) }, jobTypes: list(b.jobTypes, 6), avoid: (Array.isArray(b.avoid) ? b.avoid : []).filter((x): x is string => typeof x === "string").slice(-4).map((x) => x.slice(0, 300)), layoutFree: wishChangesLayout(wish) };
   }
   if (PROACTIVE_TASKS.includes(b.task as ProactiveTask)) {
     // The browser's data, already anonymised there; capped so one request stays small.
@@ -297,18 +298,20 @@ export function buildPrompt(input: TaskInput): string {
       "Answer exactly this shape and nothing else (one statement per line, parts as their own statements):",
       "root = Col([card])",
       'card = StyleCard("<reason as a quoted string>", "#rrggbb", layout, font, section, [s1, s2, ...], band)',
-      'layout = Layout("<template id>")',
+      input.layoutFree ? 'layout = Layout("<template id>")' : `layout = Layout("${input.current.template}")   (exactly this: the user picked this template; you choose only colour, fonts, headings, band and shapes)`,
       'font = FontPair("display" | "serif" | "tinos" | "arimo")',
       'section = SectionStyle("underline" | "pill" | "caps" | "number")',
       'band = AccentBand("top" | "bottom" | "left", "thin" | "thick")   (optional: leave band out of StyleCard when there is none)',
       's1 = Shape(kind, position, tone, size)',
-      `- Layout: one of ${AI_LAYOUTS.map((id) => `${id} (${LAYOUT_NOTES[id]})`).join("; ")}.`,
+      input.layoutFree
+        ? `- Layout: the wish asks for another layout; pick one of ${AI_LAYOUTS.map((id) => `${id} (${LAYOUT_NOTES[id]})`).join("; ")}.`
+        : `- Layout: keep ${input.current.template} (${LAYOUT_NOTES[input.current.template as AiLayout] ?? ""}). Never change it: the user did not ask for another layout.`,
       "- accent: one #rrggbb colour for the wish (e.g. green → a deep green). It is used for text and headings on white, so it must be dark enough: contrast with white at least 4.5:1.",
       `- 0-${MAX_SHAPES} Shape. kind: circle, corner-block, band, line, dot-grid. position: top-left, top-right, side-left, bottom, behind-name. tone solid (strong, only at page edges, stays in the margin) or soft (very pale, may sit behind text; behind-name is always soft). size s, m, l.`,
       "- Match the wish's mood: bolder / braver → 3-5 shapes, solid edges, a thick AccentBand, pill or number headings; calm / elegant / professional → 0-2 soft shapes, thin or no band, underline or caps headings.",
       `- reason: at most ${MAX_REASON_WORDS} words in the UI language: why this style fits the wish${input.jobTypes.length ? " and the job" : ""}.`,
       "- Shapes are decoration only, always behind the text. Never use other components.",
-      ...(input.avoid.length ? ["EARLIER STYLES the user already saw (make this one clearly different: another layout, heading style or shapes):", ...input.avoid.map((a) => `- ${a}`)] : []),
+      ...(input.avoid.length ? [`EARLIER STYLES the user already saw (make this one clearly different: ${input.layoutFree ? "another layout, " : ""}another colour, heading style or shapes):`, ...input.avoid.map((a) => `- ${a}`)] : []),
       `CURRENT: template ${input.current.template}, accent ${input.current.accent || "-"}, font ${input.current.font || "-"}.`,
       ...(input.jobTypes.length ? [`JOB TYPES from the CV: ${input.jobTypes.join(", ")}.`] : []),
       "WISH (the user's own words):",
