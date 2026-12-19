@@ -58,7 +58,7 @@ function InterviewReportCardView(props: {
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 16 }}>
         <SentenceList title={en ? "Strong sentences" : "Kalimat kuat"} items={props.strongSentences} color="#17663a" bg="#e7f6ec" />
-        <SentenceList title={en ? "Weak sentences" : "Kalimat lemah"} items={props.weakSentences} color="#6b4a00" bg="#fff3c4" />
+        <SentenceList title={en ? "Weak sentences" : "Kalimat lemah"} items={props.weakSentences} color="#6b4a00" bg="#fff3c4" empty={en ? "No weak sentences in this answer." : "Tidak ada kalimat lemah di jawaban ini."} />
       </div>
 
       {props.betterAnswer && (
@@ -92,17 +92,17 @@ function ScoreBar({ label, value }: { label: string; value: number }) {
   );
 }
 
-function SentenceList({ title, items, color, bg }: { title: string; items: string[]; color: string; bg: string }) {
+function SentenceList({ title, items, color, bg, empty = "—" }: { title: string; items: string[]; color: string; bg: string; empty?: string }) {
   const list = Array.isArray(items) ? items : [];
   return (
     <div style={{ background: bg, borderRadius: 10, padding: 12 }}>
       <div style={{ fontWeight: 600, fontSize: 13, color, marginBottom: 6 }}>{title}</div>
       {list.length === 0 ? (
-        <div style={muted}>—</div>
+        <div style={muted}>{empty}</div>
       ) : (
         <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, lineHeight: 1.5 }}>
           {list.map((s, i) => (
-            <li key={i}>&ldquo;{s}&rdquo;</li>
+            <li key={i}>&ldquo;{String(s).trim().replace(/^[“”"‘’']+|[“”"‘’']+$/g, "")}&rdquo;</li>
           ))}
         </ul>
       )}

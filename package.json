@@ -22,6 +22,7 @@
     "test:qr-ui": "node scripts/test-qr-ui.mjs .test-build",
     "test:interview-weakest": "esbuild scripts/test-interview-weakest.ts --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-build/tiw.mjs --log-level=error && node .test-build/tiw.mjs",
     "test:interview-voice": "node scripts/test-interview-voice.mjs",
+    "test:interview-report": "node scripts/test-interview-report.mjs",
     "test:pdf-layout": "esbuild scripts/test-pdf-layout.tsx --bundle --platform=node --format=esm --jsx=automatic --packages=external --alias:@=./src --outfile=.test-build/test-pdf-layout.mjs --log-level=error && node .test-build/test-pdf-layout.mjs",
     "test:honesty-forms": "esbuild scripts/test-honesty-forms.ts --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-build/thf.mjs --log-level=error && node .test-build/thf.mjs",
     "test:dictation": "esbuild scripts/test-dictation-fixes.ts --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-build/tdf.mjs --log-level=error && node .test-build/tdf.mjs",

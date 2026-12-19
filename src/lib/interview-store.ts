@@ -125,10 +125,13 @@ export const useLiveInterview = create<{
   setPracticeAgain: (fn: ((question: string) => void) | null) => void;
   /** The weakest answer of the session on screen, chosen by code (answerScores). */
   weakest: AnswerScore | null;
-  setWeakest: (w: AnswerScore | null) => void;
+  /** The overall scores computed from the per-answer scores (null until every answer has one). */
+  scores: Session["scores"];
+  setWeakest: (w: AnswerScore | null, scores?: Session["scores"]) => void;
 }>()((set) => ({
   weakest: null,
-  setWeakest: (weakest) => set({ weakest }),
+  scores: null,
+  setWeakest: (weakest, scores = null) => set({ weakest, scores }),
   active: false,
   setActive: (active) => set({ active }),
   current: null,
@@ -170,13 +173,18 @@ export function reportCards(program: string) {
  * is the report card in turn i+1 (feedback comes with the next question); an answer without a card
  * (the last one, when the interview ended) has no score and cannot be picked as the weakest.
  */
-export function answerScores(turns: Turn[]): AnswerScore[] {
+export function answerScores(turns: Turn[], summary = ""): AnswerScore[] {
   const out: AnswerScore[] = [];
   turns.forEach((t, i) => {
     if (!t.question || !t.answer.trim() || t.retry) return;
     // a "practise again" turn carries the feedback on its own answer, not on the one before it
     const next = turns[i + 1];
-    const card = next && !next.retry ? reportCards(next.program).at(-1) : undefined;
+    let card = next && !next.retry ? reportCards(next.program).at(-1) : undefined;
+    // the last answer has no next screen: its card comes with the final report (same rules, same scores)
+    if (!card && !turns.slice(i + 1).some((x) => !x.retry && x.question && x.answer.trim())) {
+      const cards = reportCards(summary);
+      card = cards.find((c) => c.question.trim() === t.question.trim()) ?? cards.at(-1);
+    }
     if (!card) return;
     out.push({ turn: i, question: t.question, answer: t.answer, structure: card.structure, relevance: card.relevance, clarity: card.clarity, average: (card.structure + card.relevance + card.clarity) / 3, weakSentences: card.weakSentences });
   });
@@ -184,8 +192,8 @@ export function answerScores(turns: Turn[]): AnswerScore[] {
 }
 
 /** The lowest average (the first one when tied), or null when no answer has a score. */
-export function weakestAnswer(turns: Turn[]): AnswerScore | null {
-  return answerScores(turns).reduce<AnswerScore | null>((w, a) => (!w || a.average < w.average ? a : w), null);
+export function weakestAnswer(turns: Turn[], summary = ""): AnswerScore | null {
+  return answerScores(turns, summary).reduce<AnswerScore | null>((w, a) => (!w || a.average < w.average ? a : w), null);
 }
 
 /** What the interviewer says before the first question (fixed text, so its audio can be made early). */
@@ -195,3 +203,20 @@ export function greetingOf(id: InterviewerId, lang: "en" | "id", minutes: number
     ? `Hi, I'm ${p.name}, a ${p.role.en.toLowerCase()}. This is a ${minutes}-minute practice interview.`
     : `Halo, saya ${p.name}, ${p.role.id.toLowerCase()}. Ini latihan wawancara ${minutes} menit.`;
 }
+
+/** Answers that count for the scores: answered, not a "practise again" repeat. */
+export const scorableAnswers = (turns: Turn[]) => turns.filter((t) => t.question && t.answer.trim() && !t.retry);
+
+/** True when every answer of the session has a score (see answerScores). */
+export const allScored = (turns: Turn[], summary = "") => answerScores(turns, summary).length === scorableAnswers(turns).length;
+
+/** The overall scores of the report: the mean of the per-answer scores (the same ones the weakest answer is chosen from). */
+export function sessionScores(turns: Turn[], summary = ""): Session["scores"] {
+  const sc = answerScores(turns, summary);
+  if (!sc.length || sc.length !== scorableAnswers(turns).length) return null;
+  const mean = (f: (a: AnswerScore) => number) => Math.round(sc.reduce((t, a) => t + f(a), 0) / sc.length);
+  return { overall: mean((a) => a.average), structure: mean((a) => a.structure), relevance: mean((a) => a.relevance), clarity: mean((a) => a.clarity) };
+}
+
+/** From this average on an answer counts as strong. */
+export const STRONG = 85;

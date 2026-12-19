@@ -1,6 +1,6 @@
 // The weakest answer is chosen by code from the per-answer scores (average of structure, relevance,
 // clarity), never from the AI's own pick. Run: npm run test:interview-weakest
-import { answerScores, greetingOf, reportCards, type Turn, weakestAnswer } from "@/lib/interview-store";
+import { allScored, answerScores, greetingOf, reportCards, sessionScores, type Turn, weakestAnswer } from "@/lib/interview-store";
 
 let fails = 0;
 const check = (ok: boolean, msg: string) => {
@@ -38,5 +38,18 @@ const tie = [turn("x", "A?", "a1"), turn(card("A?", 50, 50, 50) + "\nq=1", "B?",
 check(weakestAnswer(tie)!.turn === 0, "a tie → the earlier answer");
 check(reportCards(`x = InterviewReportCard("Why \\"you\\"?", 1, 2, 3, ["a", "b"], ["c, d"], "z")`)[0]?.question === 'Why "you"?', "quotes inside strings are read");
 check(greetingOf("id-male", "id", 5) === "Halo, saya Agus, manajer perekrutan. Ini latihan wawancara 5 menit." && greetingOf("en-male", "en", 10).startsWith("Hi, I'm Mike, a hiring manager."), "fixed greetings");
+
+// End pressed before the last answer got its card: the final report carries it, and it counts
+const ended3 = turns.slice(0, 3).map((t, i) => (i === 1 ? { ...t, program: t.program.replace("35, 45, 40", "92, 92, 92") } : t));
+const mk = (program: string) => program;
+const finalReport = `root = Col([InterviewTransition("Bye.", true), report, InterviewSummary(82, 80, 80, 80, [], [], "Q2 customer?", "x")])\n${card("Q3 team?", 55, 60, 65, [])}`;
+check(!allScored(ended3) && allScored(ended3, finalReport), "before the final report the last answer has no score; with it every answer has one");
+const w2 = weakestAnswer(ended3, finalReport)!;
+check(w2.turn === 2 && Math.round(w2.average) === 60, `last answer (lowest, 60) is the weakest: turn ${w2.turn + 1}, ${w2.average.toFixed(0)}`);
+const ov = sessionScores(ended3, finalReport)!;
+check(ov.overall === Math.round((92 + 90 + 60) / 3) && ov.structure === Math.round((92 + 90 + 55) / 3), `overall = mean of the per-answer averages: ${JSON.stringify(ov)}`);
+check(sessionScores(ended3) === null, "no overall from the turns alone while an answer has no score");
+check(weakestAnswer(ended3)!.turn !== 2, "without the report the last answer cannot be picked (the bug)");
+void mk;
 console.log(fails ? `${fails} FAILED` : "ALL PASS");
 process.exit(fails ? 1 : 0);

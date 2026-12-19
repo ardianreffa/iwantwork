@@ -35,7 +35,7 @@ export type TaskInput =
   | { task: "keyword-help"; lang: AiLang; keyword: string; jobTitle: string; jobId: string; context: string; experiences: string[]; activities: string[] }
   | { task: "ask"; lang: AiLang; page: AskPage; question: string; data: string; history: { q: string; components: string[] }[] }
   | ({ task: "interview-turn"; mode: "next" | "retry"; remainingSec: number } & InterviewBase)
-  | ({ task: "interview-summary"; reason: "time" | "ended" } & InterviewBase)
+  | ({ task: "interview-summary"; reason: "time" | "ended"; lastUnscored: boolean } & InterviewBase)
   | ({ task: "interview-cv"; experiences: string[]; activities: string[] } & InterviewBase)
   | { task: "dictation-fix"; lang: AiLang; answer: string; question: string; cv: string; job: string }
   | { task: "cv-style"; lang: AiLang; wish: string; current: { template: string; accent: string; font: string }; jobTypes: string[]; avoid: string[]; layoutFree: boolean }
@@ -147,7 +147,7 @@ export function parseTaskInput(body: unknown): TaskInput | string {
   if (b.task === "interview-summary") {
     const base = interviewBase(b, lang);
     if (!base.history.some((h) => h.answer.trim())) return "history: belum ada jawaban";
-    return { task: "interview-summary", ...base, reason: b.reason === "time" ? "time" : "ended" };
+    return { task: "interview-summary", ...base, reason: b.reason === "time" ? "time" : "ended", lastUnscored: b.lastUnscored === true };
   }
   if (b.task === "interview-cv") {
     const base = interviewBase(b, lang);
@@ -215,6 +215,7 @@ const DICTATION_NOTE = [
 const REPORT_RULES = [
   "InterviewReportCard rules: question = the question that was answered. Scores 0-100 are your honest judgement: a vague or one-line answer scores low (under 40) on structure and relevance.",
   "strongSentences / weakSentences: quote sentences EXACTLY as the candidate wrote them (0-2 each; use [] when there is none).",
+  "betterAnswer: NUMBERS, names, tools and results that are in the CV, the candidate's answers or the job post are written out as they are (e.g. '120 components'): never turn a known fact into a placeholder. A [placeholder] is only for a detail that appears nowhere in those three.",
   "betterAnswer: 3-5 sentences in the STAR shape (situation, task, action, result), built ONLY from what the candidate said and their CV. Every missing detail is a [placeholder] like [situasi], [jumlah], [hasil]. Never invent experience, numbers, employers or results, and never add tools, systems, duties or habits they did not mention (write [what you used] instead).",
 ];
 
@@ -267,7 +268,9 @@ export function buildPrompt(input: TaskInput): string {
       language,
       `You are ${input.interviewer.name}, a fictional ${input.interviewer.role}. The practice interview has ended${input.reason === "time" ? " because the time ran out" : ""}.`,
       "TASK: write the end-of-interview screen. Answer exactly:",
-      "root = Col([InterviewTransition(polite thank-you and goodbye, closing true), InterviewSummary(...), NextSteps([...])])",
+      input.lastUnscored
+        ? "The LAST answer in INTERVIEW SO FAR has no feedback card yet. Answer exactly: root = Col([InterviewTransition(polite thank-you and goodbye, closing true), InterviewReportCard(...) for that LAST answer, InterviewSummary(...), NextSteps([...])]). The card scores it like every other answer (honest, 0-100)."
+        : "root = Col([InterviewTransition(polite thank-you and goodbye, closing true), InterviewSummary(...), NextSteps([...])])",
       "No HonestNote: the app already shows a fixed note that this is AI practice feedback.",
       "The goodbye must not promise contact, results or next hiring steps: this was practice, not a real application.",
       "InterviewSummary: judge only the answers given. weakestQuestion = the exact text of the question with the weakest answer.",

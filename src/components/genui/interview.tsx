@@ -9,7 +9,7 @@ import { defineComponent, useIsStreaming } from "@openuidev/react-lang";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 
-import { type QuestionKind, useLiveInterview } from "@/lib/interview-store";
+import { type QuestionKind, STRONG, useLiveInterview } from "@/lib/interview-store";
 import { useApp } from "@/lib/store";
 
 import { card, muted, titleText } from "./styles";
@@ -229,8 +229,12 @@ function SummaryView(props: {
   // The weakest answer is chosen by code from the scores of each answer; the AI's pick is only
   // shown when no answer has a score (a single answer, ended before any feedback).
   const w = useLiveInterview((s) => s.weakest);
-  const weakestQuestion = w ? w.question : props.weakestQuestion;
-  const excerpt = w ? (w.answer.length > 220 ? `${w.answer.slice(0, 220).trim()}…` : w.answer) : "";
+  const mean = useLiveInterview((s) => s.scores);
+  const strong = !!w && w.average >= STRONG;
+  // a pair of quotes is added here: the user's own quotes around the text are dropped
+  const bare = (x: string) => x.trim().replace(/^[“”"‘’']+|[“”"‘’']+$/g, "").trim();
+  const weakestQuestion = w ? bare(w.question) : props.weakestQuestion;
+  const excerpt = w ? bare(w.answer.length > 220 ? `${w.answer.slice(0, 220).trim()}…` : w.answer) : "";
   const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
   return (
     <div style={card} data-component="InterviewSummary">
@@ -241,10 +245,10 @@ function SummaryView(props: {
         </span>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr 1fr 1fr", gap: 10, margin: "14px 0" }}>
-        <Score big label={L("Overall", "Keseluruhan")} value={props.overall} />
-        <Score label={L("Structure", "Struktur")} value={props.structure} />
-        <Score label={L("Relevance", "Relevansi")} value={props.relevance} />
-        <Score label={L("Clarity", "Kejelasan")} value={props.clarity} />
+        <Score big label={L("Overall", "Keseluruhan")} value={mean?.overall ?? props.overall} />
+        <Score label={L("Structure", "Struktur")} value={mean?.structure ?? props.structure} />
+        <Score label={L("Relevance", "Relevansi")} value={mean?.relevance ?? props.relevance} />
+        <Score label={L("Clarity", "Kejelasan")} value={mean?.clarity ?? props.clarity} />
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
         <Points title={L("3 strengths", "3 kekuatan")} items={list(props.strengths)} color="#17663a" bg="#e7f6ec" />
@@ -252,8 +256,15 @@ function SummaryView(props: {
       </div>
       {weakestQuestion ? (
         <div style={{ marginTop: 14, padding: 14, borderRadius: 12, border: "1px solid #eef0f3" }} data-weakest data-weakest-turn={w ? w.turn : ""}>
-          <div style={{ ...muted, fontSize: 12 }}>{L("Weakest answer", "Jawaban paling lemah")}</div>
-          <div style={{ fontWeight: 500, margin: "4px 0" }}>“{weakestQuestion}”</div>
+          <div style={{ ...muted, fontSize: 12 }} data-weakest-title>
+            {strong ? L("Answer that can still improve", "Jawaban yang masih bisa ditingkatkan") : L("Weakest answer", "Jawaban paling lemah")}
+          </div>
+          {strong && (
+            <div style={{ fontWeight: 600, color: "#17663a", margin: "2px 0" }} data-all-strong>
+              {L("All your answers are strong.", "Semua jawabanmu sudah kuat.")}
+            </div>
+          )}
+          <div style={{ fontWeight: 500, margin: "4px 0" }}>“{bare(String(weakestQuestion))}”</div>
           {w ? (
             <>
               <div style={{ fontSize: 14, lineHeight: 1.5, background: "#f4f5f7", borderRadius: 10, padding: "8px 10px", margin: "6px 0" }} data-weakest-answer>
@@ -264,7 +275,7 @@ function SummaryView(props: {
                 {w.weakSentences.length > 0 && (
                   <>
                     {" "}
-                    {L("Weak sentences", "Kalimat lemah")}: {w.weakSentences.map((x) => `“${x}”`).join(" ")}
+                    {L("Weak sentences", "Kalimat lemah")}: {w.weakSentences.map((x) => `“${bare(x)}”`).join(" ")}
                   </>
                 )}
               </div>

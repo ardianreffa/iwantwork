@@ -11,7 +11,7 @@ import { InterviewerAvatar } from "@/components/interviewer-avatar";
 import { ProactivePanel } from "@/components/proactive-panel";
 import { useAsk } from "@/lib/ask-store";
 import { cvToPlainText, newId } from "@/lib/cv";
-import { type Gender, greetingOf, INTERVIEWERS, interviewerFor, interviewerOf, type InterviewSettings, scoresOf, type Turn, useInterviews, useLiveInterview, weakestAnswer } from "@/lib/interview-store";
+import { allScored, type Gender, greetingOf, INTERVIEWERS, interviewerFor, interviewerOf, type InterviewSettings, reportCards, scoresOf, sessionScores, type Turn, useInterviews, useLiveInterview, weakestAnswer } from "@/lib/interview-store";
 import { useJobs, useTailor } from "@/lib/job-store";
 import { redact, restore } from "@/lib/pii";
 import { useApp } from "@/lib/store";
@@ -537,9 +537,17 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
       update(session.id, (s) => ({ ...s, turns: s.turns.map((t, i) => (i === s.turns.length - 1 && t.question && !t.answer && answer.trim() ? { ...t, answer: answer.trim(), dictated: wasDictated } : t)), endedAt: new Date().toISOString() }));
       setStage("summary");
       if (!turns.length) return;
-      const res = await summaryAi.run({ task: "interview-summary", reason, ...baseBody(turns) }, L("Interview summary", "Ringkasan wawancara"));
+      // every answer needs a score: the last one has no feedback card yet unless the time-up turn made one
+      const stored = useInterviews.getState().sessions.find((x) => x.id === session.id)?.turns ?? turns;
+      const lastUnscored = !allScored(stored);
+      const ask = () => summaryAi.run({ task: "interview-summary", reason, lastUnscored, ...baseBody(turns) }, L("Interview summary", "Ringkasan wawancara"));
+      let res = await ask();
+      // the AI left the last answer's card out: ask once more
+      if (res && lastUnscored && !reportCards(res.program).length) res = (await ask()) ?? res;
       if (res) {
-        update(session.id, (s) => ({ ...s, summary: res.program, summaryMeta: res.meta, scores: scoresOf(res.program) }));
+        // the overall scores are the mean of the per-answer scores, so they agree with the weakest answer
+        const fresh = useInterviews.getState().sessions.find((x) => x.id === session.id)?.turns ?? turns;
+        update(session.id, (s) => ({ ...s, summary: res.program, summaryMeta: res.meta, scores: sessionScores(fresh, res.program) ?? scoresOf(res.program) }));
         // only the goodbye that is on the screen is said (what was playing or queued was stopped above)
         const bye = res.program.match(/InterviewTransition\(\s*("(?:[^"\\]|\\.)*")\s*,\s*true\s*\)/);
         if (bye && !closingSaid) void talk(restore(unquote(bye[1]), profile));
@@ -614,9 +622,10 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
   }, [turnAi.program, turnAi.streaming, stage, viewOnly, talk, profile]);
 
   // The weakest answer is chosen by code (lowest average of its three scores), not by the AI.
-  const turnsKey = session?.turns.map((t) => `${t.answer}\u0001${t.program.length}`).join("\u0002");
+  const summaryProgram = summaryAi.program || session?.summary || "";
+  const turnsKey = session?.turns.map((t) => `${t.answer}\u0001${t.program.length}`).join("\u0002") + `\u0003${summaryProgram.length}`;
   useEffect(() => {
-    live.setWeakest(session ? weakestAnswer(session.turns) : null);
+    live.setWeakest(session ? weakestAnswer(session.turns, summaryProgram) : null, session ? sessionScores(session.turns, summaryProgram) : null);
     return () => live.setWeakest(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- when the turns change
   }, [turnsKey]);
