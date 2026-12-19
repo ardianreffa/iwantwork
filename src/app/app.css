@@ -359,7 +359,7 @@ h3,
   background: var(--accent);
   color: #fff;
 }
-.btn:not(.btn-ghost):not(.btn-white):not(.btn-danger):hover:not(:disabled) {
+.btn:not(.btn-ghost):not(.btn-white):not(.btn-danger):not(.btn-rec):hover:not(:disabled) {
   background: var(--accent-ink);
   box-shadow: 0 6px 20px rgba(41, 141, 255, 0.28);
 }
@@ -2494,4 +2494,14 @@ body:has(.landing) {
 .split-design .pdf-frame {
   height: calc(100vh - 230px);
   min-height: 480px;
+}
+
+/* the microphone is on: a clear red button */
+.btn-rec {
+  background: #d92d20;
+  color: #fff;
+  border-color: #d92d20;
+}
+.btn-rec:hover:not(:disabled) {
+  background: #b42318;
 }

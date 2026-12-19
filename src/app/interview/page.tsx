@@ -953,7 +953,7 @@ function Room({ id, viewOnly, startInSummary, onExit, onRestart }: { id: string;
                     {L("1. Click Start speaking. 2. Speak. 3. Click Done speaking when your answer is finished. Then check the text and click Send answer.", "1. Klik Mulai bicara. 2. Bicaralah. 3. Klik Selesai bicara saat jawabanmu selesai. Lalu cek teksnya dan klik Kirim jawaban.")}
                   </p>
                   <div className="row gap-8 small" style={{ alignItems: "center" }}>
-                    <button type="button" className={`btn btn-sm ${dictation.listening ? "btn-danger" : "btn-ghost"}`} onClick={() => (dictation.listening ? dictation.stop() : dictation.start())} disabled={!canAnswer} data-testid="iv-mic" data-listening={dictation.listening ? "1" : "0"}>
+                    <button type="button" className={`btn btn-sm ${dictation.listening ? "btn-rec" : "btn-ghost"}`} onClick={() => (dictation.listening ? dictation.stop() : dictation.start())} disabled={!canAnswer} data-testid="iv-mic" data-listening={dictation.listening ? "1" : "0"}>
                       {dictation.listening ? L("■ Done speaking", "■ Selesai bicara") : L("🎙 Start speaking", "🎙 Mulai bicara")}
                     </button>
                     {dictation.listening && (
