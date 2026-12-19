@@ -182,7 +182,7 @@ const EXAMPLE_MOCKS: { match: RegExp; template: string; reason: [string, string]
     ],
   },
   {
-    // Aisyah (UX/UI designer): drops Mandarin
+    // Aisyah (UX/UI designer): drops Malay (her native language); code adds it back
     match: /Kedai Pay/,
     template: "accentgrid",
     reason: ["A creative layout with a QR code to your Behance portfolio.", "Tata letak kreatif dengan kode QR ke portofolio Behance-mu."],
@@ -192,7 +192,7 @@ const EXAMPLE_MOCKS: { match: RegExp; template: string; reason: [string, string]
       `e2 = CvExperience("UI/UX Designer", "Rimba Studio", ${q(en ? "Jul 2020 - May 2022" : "Jul 2020 - Mei 2022")}, [${q(en ? "Designed 12 mobile apps for clients." : "Mendesain 12 aplikasi mobile untuk klien.")}, ${q(en ? "Cut design hand-off time from five days to two." : "Memangkas waktu serah terima desain dari lima hari menjadi dua.")}], "")`,
       `d1 = CvEducation(${q(en ? "Bachelor of Design (Multimedia)" : "Sarjana Desain (Multimedia)")}, "Multimedia University", "2016 - 2020", ["CGPA 3.71"])`,
       `x1 = CvExtra(${q(en ? "Certifications" : "Sertifikasi")}, ["Google UX Design Certificate (2021)"])`,
-      `x2 = CvExtra(${q(en ? "Languages" : "Bahasa")}, [${q(en ? "Malay (native)" : "Bahasa Melayu (bahasa ibu)")}, ${q(en ? "English (fluent)" : "Bahasa Inggris (aktif)")}])`,
+      `x2 = CvExtra(${q(en ? "Languages" : "Bahasa")}, [${q(en ? "English (fluent)" : "Bahasa Inggris (aktif)")}, ${q(en ? "Mandarin (basic)" : "Bahasa Mandarin (dasar)")}])`,
     ],
   },
 ];

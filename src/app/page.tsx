@@ -297,13 +297,16 @@ function StoryBox({ agreed, setAgreed }: { agreed: boolean; setAgreed: (v: boole
         </div>
       )}
       <div className="story-box-row">
-        <span>{L("CV language", "Bahasa CV")}</span>
-        <span className="seg" role="group" aria-label={L("CV language", "Bahasa CV")}>
+        <strong className="cvlang-label">{L("CV language", "Bahasa CV")}</strong>
+        <span className="seg cvlang-seg" role="group" aria-label={L("CV language", "Bahasa CV")}>
           {(["en", "id"] as const).map((l) => (
             <button key={l} type="button" aria-pressed={cvLang === l} onClick={() => setCvLang(l)} data-testid={`cvlang-${l}`}>
               {l === "en" ? "English" : "Indonesia"}
             </button>
           ))}
+        </span>
+        <span className="small" data-testid="cvlang-note">
+          {L(`Your CV will be written in ${cvLang === "en" ? "English" : "Indonesian"}.`, `CV-mu akan ditulis dalam bahasa ${cvLang === "en" ? "Inggris" : "Indonesia"}.`)}
         </span>
         <span>{L("Format", "Format")}</span>
         <span className="seg" role="group" aria-label={L("CV format", "Format CV")}>
@@ -363,6 +366,7 @@ function StoryBox({ agreed, setAgreed }: { agreed: boolean; setAgreed: (v: boole
                   // the story and its language; the user still ticks the consent and presses the button
                   setText(e.story);
                   setCvLang(e.lang);
+                  useApp.getState().setCvLang(e.lang);
                   setNameIn("");
                   setPicking(false);
                 }}

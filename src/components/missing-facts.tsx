@@ -25,7 +25,7 @@ const keyOf = (t: FactTarget) =>
 
 /** Only the sentences in use (one-click CV: the CV is what is used, a sentence waiting for its
  *  honesty check is not in it yet). */
-function usedPart(d: DraftData, used: Record<string, boolean>): DraftData {
+export function usedPart(d: DraftData, used: Record<string, boolean>): DraftData {
   return {
     ...d,
     headline: used.headline ? d.headline : "",

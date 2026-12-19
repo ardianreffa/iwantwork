@@ -17,11 +17,13 @@ import { z } from "zod";
 
 import { hasFlags, HonestText, useHonestySources } from "@/components/honest-text";
 import { LinksFields } from "@/components/links-fields";
-import { MissingFacts } from "@/components/missing-facts";
+import { MissingFacts, usedPart } from "@/components/missing-facts";
 import { experienceYears, skillsNamedIn } from "@/lib/cv-stats";
 import { buildCvFromDraft } from "@/lib/draft-cv";
 import { type I18nKey, translate } from "@/lib/i18n";
 import { suggestLinks } from "@/lib/links";
+import { redact } from "@/lib/pii";
+import { addFact, type FactTarget, missingFacts } from "@/lib/story-facts";
 import { draftSentences, type TemplateId, useApp, useDraft } from "@/lib/store";
 import { useDocProps } from "@/lib/use-doc-props";
 
@@ -63,6 +65,7 @@ function CvResultView({ raw, template, reason }: { raw: Record<string, unknown>;
   const setTemplate = useApp((s) => s.setTemplate);
   const addUserText = useApp((s) => s.addUserText);
   const chosen = useApp((s) => s.template);
+  const cvLang = useApp((s) => s.cvLang ?? s.lang);
   const story = quick?.story ?? "";
   const program = quick?.program ?? "";
   const rec = (QUICK_TEMPLATE_IDS as string[]).includes(template) ? (template as TemplateId) : null;
@@ -73,9 +76,21 @@ function CvResultView({ raw, template, reason }: { raw: Record<string, unknown>;
     if (streaming || !program || presetFor === program || !data.headline) return;
     const clean = draftSentences(data).filter((s) => !hasFlags(s.text, sources)).map((s) => s.key);
     preset(program, clean, skillsNamedIn(story, data.skills));
+    // A language the story names but the AI left out (a native language, say) is added by code,
+    // in the user's own words and the CV language. Other missing facts stay a choice (MissingFacts).
+    if (story.trim()) {
+      let cur = data;
+      const part = usedPart(data, Object.fromEntries(clean.map((k) => [k, true])));
+      for (const f of missingFacts(redact(story, profile), part, cvLang).filter((x) => x.kind === "language")) {
+        const to: FactTarget = { kind: "languages" };
+        const r = addFact(cur, f, to, cvLang);
+        useDraft.getState().addFact(f, to, r.key);
+        cur = r.data;
+      }
+    }
     if (rec) setTemplate(rec);
     if (story.trim()) addUserText(story);
-  }, [streaming, program, presetFor, data, sources, story, rec, preset, setTemplate, addUserText]);
+  }, [streaming, program, presetFor, data, sources, story, rec, preset, setTemplate, addUserText, cvLang, profile]);
 
   // The CV is saved as it is now (like "Save to CV" on the story page), on every change.
   const cv = useMemo(() => (presetFor === program && program ? buildCvFromDraft(data, used, ticked, profile) : null), [presetFor, program, data, used, ticked, profile]);

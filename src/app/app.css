@@ -2205,6 +2205,17 @@ body:has(.landing) {
   background: #fff;
   color: var(--ink);
 }
+.story-box .cvlang-label {
+  color: #fff;
+}
+.story-box .cvlang-seg {
+  border-color: rgba(255, 255, 255, 0.55);
+}
+.story-box .cvlang-seg button {
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
 .story-box .name-ask {
   display: flex;
   gap: 10px;
