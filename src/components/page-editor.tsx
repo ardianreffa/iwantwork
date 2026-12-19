@@ -48,6 +48,20 @@ function newShape(kind: FreeKind, s: Editable): FreeShapeT {
   return { kind, x: 0, y: 0, w: 120, h: Math.max(8, pad.t - 12), color: c, opacity: 1 };
 }
 
+/** A small icon for each kind of shape, one size and stroke for all (the "Add a shape" buttons). */
+function KindIcon({ kind }: { kind: FreeKind }) {
+  const p = { fill: "currentColor", stroke: "none" } as const;
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden focusable="false" style={{ flex: "none" }} data-icon={kind}>
+      {kind === "circle" && <circle cx="8" cy="8" r="6" {...p} />}
+      {kind === "corner-block" && <path d="M1 1h8v5h-3v3h-5z" {...p} />}
+      {kind === "line" && <rect x="1" y="7" width="14" height="2" rx="1" {...p} />}
+      {kind === "band" && <rect x="1" y="4.5" width="14" height="7" rx="3.5" {...p} />}
+      {kind === "dot-grid" && [3, 8, 13].flatMap((x) => [3, 8, 13].map((y) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.4" {...p} />))}
+    </svg>
+  );
+}
+
 /** What the page shows for a shape at a box: the PDF's own primitives (points) as HTML, relative to the box. */
 function ShapeVisual({ f, b, k, i }: { f: FreeShapeT; b: Box; k: number; i: number }) {
   const prims = freePrims({ ...f, ...b });
@@ -269,8 +283,10 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null }: { 
               select({ kind: "shape", i: free.length });
             }}
             data-testid={`add-${kd}`}
+            title={KIND_NAMES[kd][lang === "en" ? 0 : 1]}
+            style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
           >
-            + {KIND_NAMES[kd][lang === "en" ? 0 : 1]}
+            <KindIcon kind={kd} />+ {KIND_NAMES[kd][lang === "en" ? 0 : 1]}
           </button>
         ))}
         <span className="small muted" data-testid="shape-count">

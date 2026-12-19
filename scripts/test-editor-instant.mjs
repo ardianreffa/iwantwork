@@ -54,6 +54,10 @@ try {
   await load("boldname");
   const k = await page.$eval(".page-editor-stage", (e) => Number(e.dataset.scale));
 
+  // ---- the add buttons carry an icon of their shape (one size) and a tooltip with the name
+  const btns = await page.$$eval('[data-testid^="add-"]', (els) => els.map((e) => ({ id: e.dataset.testid, title: e.title, icon: e.querySelector("svg")?.dataset.icon, w: e.querySelector("svg")?.getBoundingClientRect().width, h: e.querySelector("svg")?.getBoundingClientRect().height })));
+  check(btns.length === 5 && btns.every((b) => b.icon === b.id.slice(4) && b.w === 16 && b.h === 16 && b.title.length > 2), `Add a shape: ${btns.map((b) => `${b.icon}:${b.title}`).join(", ")} (all icons 16 px)`);
+
   // ---- the canvas has no shapes and no QR; the paper is transparent; the shapes lie UNDER it
   await page.click('[data-testid="add-circle"]'); // the first edit writes the program (template → its checked style)
   await settled();
