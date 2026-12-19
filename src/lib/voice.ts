@@ -198,12 +198,15 @@ export function dictationSupport(): { ok: boolean; why: "api" | "brave" | "brows
   return { ok: true, why: null };
 }
 
+/** Dictation stopped on its own because nobody spoke. */
+export const DICTATION_SILENT = (L: (en: string, id: string) => string) => L("Dictation stopped because no speech was heard. Click Start speaking again to continue.", "Dikte berhenti karena tidak ada suara. Klik Mulai bicara lagi untuk melanjutkan.");
+
 /** What a dictation error means for a person (never the raw code). */
 export function dictationErrorText(code: string, L: (en: string, id: string) => string) {
   if (code === "network") return L("Voice dictation could not reach the speech service (this browser may block it). Use Google Chrome or Microsoft Edge, or type your answer.", "Dikte suara tidak bisa tersambung ke layanan suara (browser ini mungkin memblokirnya). Pakai Google Chrome atau Microsoft Edge, atau ketik jawabanmu.");
   if (code === "not-allowed" || code === "service-not-allowed") return L("The microphone is blocked. Allow it in your browser (the lock icon in the address bar), or type your answer. Dictation works best in Chrome or Edge.", "Mikrofon diblokir. Izinkan di browsermu (ikon gembok di address bar), atau ketik jawabanmu. Dikte paling andal di Chrome atau Edge.");
   if (code === "audio-capture") return L("No microphone was found. Connect one, or type your answer.", "Mikrofon tidak ditemukan. Sambungkan satu, atau ketik jawabanmu.");
-  if (code === "no-speech") return L("No speech was heard. Try again, or type your answer.", "Tidak ada suara terdengar. Coba lagi, atau ketik jawabanmu.");
+  if (code === "no-speech") return DICTATION_SILENT(L);
   return L("Dictation stopped. You can try again in Chrome or Edge, or type your answer.", "Dikte berhenti. Kamu bisa coba lagi di Chrome atau Edge, atau mengetik jawabanmu.");
 }
 
@@ -212,6 +215,9 @@ export function useDictation(lang: "en" | "id", onFinal: (text: string) => void)
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // the browser ended the dictation by itself (nobody was speaking), not the person pressing stop
+  const [silent, setSilent] = useState(false);
+  const userStop = useRef(false);
   const rec = useRef<Recognition | null>(null);
   const finalRef = useRef(onFinal);
   useEffect(() => {
@@ -248,6 +254,7 @@ export function useDictation(lang: "en" | "id", onFinal: (text: string) => void)
     r.onend = () => {
       untrackRecognizer(r);
       if (rec.current !== r) return;
+      if (!userStop.current) setSilent(true);
       setListening(false);
       setInterim("");
     };
@@ -257,17 +264,23 @@ export function useDictation(lang: "en" | "id", onFinal: (text: string) => void)
     abortRecognizer(rec.current);
     rec.current = r;
     trackRecognizer(r);
+    userStop.current = false;
+    setSilent(false);
     setError(null);
     r.start();
     setListening(true);
   }, [lang]);
 
-  const stop = useCallback(() => rec.current?.stop(), []);
+  const stop = useCallback(() => {
+    userStop.current = true;
+    rec.current?.stop();
+  }, []);
   /** Stop now, without waiting for the last words (end of the interview, leaving the page). */
   const cancel = useCallback(() => {
+    userStop.current = true;
     abortRecognizer(rec.current);
     setListening(false);
     setInterim("");
   }, []);
-  return { supported, listening, interim, error, start, stop, cancel };
+  return { supported, listening, interim, error, silent, start, stop, cancel };
 }

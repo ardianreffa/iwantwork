@@ -19,7 +19,7 @@ import { useAiScreen } from "@/lib/use-ai-screen";
 import { DictationContext } from "@/components/genui/dictation-review";
 import { applyFixes } from "@/lib/dictation";
 import { closeMedia, openMedia, stopAllMedia, stopMediaOnPageExit } from "@/lib/media";
-import { dictationErrorText, dictationSupport, prefetchSpeech, say, type SpeakOpts, stopSpeaking, useDictation } from "@/lib/voice";
+import { DICTATION_SILENT, dictationErrorText, dictationSupport, prefetchSpeech, say, type SpeakOpts, stopSpeaking, useDictation } from "@/lib/voice";
 
 export default function InterviewPage() {
   return (
@@ -62,8 +62,26 @@ function Interview() {
         </Link>
       </main>
     );
+  /** Starts a new session with the same settings (job, CV, language, length, interviewer, voice). `discard`: the running session is not kept. */
+  function restart(oldId: string, discard: boolean) {
+    const st = useInterviews.getState();
+    const old = st.sessions.find((x) => x.id === oldId);
+    if (!old) return setPhase({ kind: "setup" });
+    stopSpeaking();
+    const id = newId();
+    st.add({ ...old, id, startedAt: new Date().toISOString(), endedAt: null, turns: [], summary: null, summaryMeta: null, scores: null, ttsChars: 0 });
+    if (discard) st.remove(oldId);
+    try {
+      // the greeting's audio is made now, as in the setup, so it plays at once
+      const o = JSON.parse(sessionStorage.getItem("iwantwork-interview-options") || "{}") as { readAloud?: boolean; useEleven?: boolean };
+      if (o.readAloud && o.useEleven) prefetchSpeech(greetingOf(interviewerOf(old).id, old.lang, old.minutes), { lang: old.lang, gender: interviewerOf(old).gender, voice: interviewerOf(old).id, eleven: { session: id } });
+    } catch {
+      /* no voice options saved: nothing to prepare */
+    }
+    setPhase({ kind: "live", id });
+  }
   if (phase.kind === "setup") return <Setup jobParam={params.get("job")} onStart={(id) => setPhase({ kind: "live", id })} onOpen={(id) => setPhase({ kind: "view", id })} />;
-  return <Room key={phase.id} id={phase.id} viewOnly={phase.kind === "view"} startInSummary={phase.kind === "summary"} onExit={() => setPhase({ kind: "setup" })} />;
+  return <Room key={phase.id} id={phase.id} viewOnly={phase.kind === "view"} startInSummary={phase.kind === "summary"} onExit={() => setPhase({ kind: "setup" })} onRestart={(discard) => restart(phase.id, discard)} />;
 }
 
 /* ----------------------------------- W1: setup ----------------------------------- */
@@ -370,7 +388,7 @@ const unquote = (s: string) => {
   }
 };
 
-function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: boolean; startInSummary: boolean; onExit: () => void }) {
+function Room({ id, viewOnly, startInSummary, onExit, onRestart }: { id: string; viewOnly: boolean; startInSummary: boolean; onExit: () => void; onRestart: (discard: boolean) => void }) {
   const L = useL();
   const router = useRouter();
   const session = useInterviews((s) => s.sessions.find((x) => x.id === id));
@@ -410,6 +428,8 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
   const lastSaid = useRef("");
   const spokenTransitions = useRef(new Set<string>());
   const [mode, setMode] = useState<"voice" | "type">(options.input ?? "type");
+  // seconds of the current recording (so it is clear the microphone is on)
+  const [recSecs, setRecSecs] = useState(0);
   const [retryProgram, setRetryProgram] = useState<string | null>(null);
   const [viewTurn, setViewTurn] = useState<number | null>(null);
   const endsAt = useMemo(() => (session ? new Date(session.startedAt).getTime() + session.minutes * 60000 : 0), [session?.startedAt, session?.minutes]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -446,6 +466,16 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
     dictated.current = true;
     setAnswer((a) => `${a}${a && !a.endsWith(" ") ? " " : ""}${t}`);
   });
+  useEffect(() => {
+    if (!dictation.listening) return;
+    const t0 = Date.now();
+    const zero = setTimeout(() => setRecSecs(0), 0);
+    const tick = setInterval(() => setRecSecs(Math.floor((Date.now() - t0) / 1000)), 500);
+    return () => {
+      clearTimeout(zero);
+      clearInterval(tick);
+    };
+  }, [dictation.listening]);
   const fixAi = useAiScreen();
 
   const cvId = session?.cvId ?? "base";
@@ -813,6 +843,22 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
               {L("End interview and get my report", "Akhiri wawancara dan lihat rapor")}
             </button>
           )}
+          {(stage === "interview" || stage === "retry") && !viewOnly && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => {
+                if (!window.confirm(L("Start over? The answers of this session are not saved.", "Mulai ulang? Jawaban sesi ini tidak disimpan."))) return;
+                // sound and the microphone stop first
+                stopSpeaking();
+                dictation.cancel();
+                onRestart(true);
+              }}
+              data-testid="iv-restart"
+            >
+              ↻ {L("Start over", "Ulangi dari awal")}
+            </button>
+          )}
           {stage === "retry" && (
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStage("summary")} data-testid="iv-back-summary">
               ← {L("Back to the summary", "Kembali ke ringkasan")}
@@ -902,13 +948,25 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
                 )}
               </div>
               {mode === "voice" && (
-                <div className="row gap-8 small" style={{ alignItems: "center" }}>
-                  <button type="button" className={`btn btn-sm ${dictation.listening ? "btn-primary" : "btn-ghost"}`} onClick={() => (dictation.listening ? dictation.stop() : dictation.start())} disabled={!canAnswer} data-testid="iv-mic">
-                    {dictation.listening ? L("● Listening — stop", "● Mendengarkan — berhenti") : L("🎙 Start speaking", "🎙 Mulai bicara")}
-                  </button>
-                  <span className="muted">{L("Audio goes to Google for speech-to-text. Correct the text below before sending.", "Suara dikirim ke Google untuk diubah jadi teks. Koreksi teks di bawah sebelum dikirim.")}</span>
+                <div className="stack gap-8">
+                  <p className="small muted" style={{ margin: 0 }} data-testid="iv-dictation-steps">
+                    {L("1. Click Start speaking. 2. Speak. 3. Click Done speaking when your answer is finished. Then check the text and click Send answer.", "1. Klik Mulai bicara. 2. Bicaralah. 3. Klik Selesai bicara saat jawabanmu selesai. Lalu cek teksnya dan klik Kirim jawaban.")}
+                  </p>
+                  <div className="row gap-8 small" style={{ alignItems: "center" }}>
+                    <button type="button" className={`btn btn-sm ${dictation.listening ? "btn-danger" : "btn-ghost"}`} onClick={() => (dictation.listening ? dictation.stop() : dictation.start())} disabled={!canAnswer} data-testid="iv-mic" data-listening={dictation.listening ? "1" : "0"}>
+                      {dictation.listening ? L("■ Done speaking", "■ Selesai bicara") : L("🎙 Start speaking", "🎙 Mulai bicara")}
+                    </button>
+                    {dictation.listening && (
+                      <span className="rec-indicator" role="status" data-testid="iv-recording">
+                        <span className="rec-dot" aria-hidden />
+                        {L("Recording", "Merekam")} <span className="mono" data-testid="iv-rec-secs">{mmss(recSecs)}</span>
+                      </span>
+                    )}
+                    <span className="muted">{L("Audio goes to Google for speech-to-text. Correct the text below before sending.", "Suara dikirim ke Google untuk diubah jadi teks. Koreksi teks di bawah sebelum dikirim.")}</span>
+                  </div>
                 </div>
               )}
+              {dictation.silent && !dictation.listening && !dictation.error && mode === "voice" && <p className="small notice" data-testid="iv-dictation-silent">{DICTATION_SILENT(L)}</p>}
               {dictation.error && <p className="small notice-danger" data-testid="iv-dictation-error">{dictationErrorText(dictation.error, L)}</p>}
               <textarea
                 className="input"
@@ -935,6 +993,14 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
 
           {stage === "summary" && (
             <>
+              {!viewOnly && (
+                <div className="row gap-8" style={{ alignItems: "center" }}>
+                  <button type="button" className="btn btn-primary" onClick={() => onRestart(false)} data-testid="iv-repeat">
+                    ↻ {L("Repeat the interview", "Ulangi wawancara")}
+                  </button>
+                  <span className="small muted">{L("Same settings, new questions.", "Pengaturan sama, pertanyaan baru.")}</span>
+                </div>
+              )}
               <AiScreenView program={summaryAi.program || session.summary || ""} streaming={summaryAi.streaming} error={summaryAi.error} meta={summaryAi.meta ?? session.summaryMeta} onAction={(e) => void onSummaryAction(e)} testid="iv-summary" />
               {!summaryAi.streaming && !session.summary && !summaryAi.program && !answered.length && (
                 <p className="muted">{L("No answers were given, so there is no report.", "Belum ada jawaban, jadi tidak ada rapor.")}</p>

@@ -2487,3 +2487,24 @@ body:has(.landing) {
   color: var(--faint, #6b7280);
   max-width: 640px;
 }
+
+/* dictation: the microphone is on */
+.rec-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #b3261e;
+  font-weight: 600;
+}
+.rec-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #d92d20;
+  animation: rec-blink 1s steps(2, start) infinite;
+}
+@keyframes rec-blink {
+  50% {
+    opacity: 0.15;
+  }
+}
