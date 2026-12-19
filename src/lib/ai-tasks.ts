@@ -233,7 +233,7 @@ export function buildPrompt(input: TaskInput): string {
       );
     } else if (!started) {
       steps.push(
-        `FIRST TURN. Answer exactly: root = Col([InterviewTransition(greeting: introduce yourself by name and role, say this is a ${Math.round(input.remainingSec / 60)}-minute practice), InterviewQuestionCard(...)]).`,
+        `FIRST TURN. Answer exactly: root = Col([InterviewTransition(ONE short sentence that leads into the first question. Do NOT greet or introduce yourself and do not mention the length: the app has already said "Hi, I am ${input.interviewer.name}… this is a ${Math.round(input.remainingSec / 60)}-minute practice interview"), InterviewQuestionCard(...)]).`,
         "The first question is usually motivation or an opener about one concrete item in the CV that matters for this job.",
       );
     } else if (input.remainingSec < 40) {

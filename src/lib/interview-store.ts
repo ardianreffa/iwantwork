@@ -123,7 +123,12 @@ export const useLiveInterview = create<{
   setCurrent: (q: CurrentQuestion | null) => void;
   practiceAgain: ((question: string) => void) | null;
   setPracticeAgain: (fn: ((question: string) => void) | null) => void;
+  /** The weakest answer of the session on screen, chosen by code (answerScores). */
+  weakest: AnswerScore | null;
+  setWeakest: (w: AnswerScore | null) => void;
 }>()((set) => ({
+  weakest: null,
+  setWeakest: (weakest) => set({ weakest }),
   active: false,
   setActive: (active) => set({ active }),
   current: null,
@@ -138,4 +143,55 @@ export function scoresOf(program: string): Session["scores"] {
   if (!m) return null;
   const [overall, structure, relevance, clarity] = m.slice(1).map(Number);
   return { overall, structure, relevance, clarity };
+}
+
+/* ---- the weakest answer, chosen by code from the per-answer scores ---- */
+
+export type AnswerScore = { turn: number; question: string; answer: string; structure: number; relevance: number; clarity: number; average: number; weakSentences: string[] };
+
+const STR = String.raw`"(?:[^"\\]|\\.)*"`;
+const CARD_RE = new RegExp(String.raw`InterviewReportCard\(\s*(${STR})\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*\[((?:\s*${STR}\s*,?)*)\]\s*,\s*\[((?:\s*${STR}\s*,?)*)\]`, "g");
+const unq = (q: string) => {
+  try {
+    return JSON.parse(q) as string;
+  } catch {
+    return q.slice(1, -1);
+  }
+};
+const strs = (list: string) => [...list.matchAll(new RegExp(STR, "g"))].map((m) => unq(m[0]));
+
+/** The report cards of a turn's program: the feedback on the answer of the turn before it. */
+export function reportCards(program: string) {
+  return [...program.matchAll(CARD_RE)].map((m) => ({ question: unq(m[1]), structure: Number(m[2]), relevance: Number(m[3]), clarity: Number(m[4]), weakSentences: strs(m[6]) }));
+}
+
+/**
+ * Every answered turn with the average of its three scores. The feedback on the answer of turn i
+ * is the report card in turn i+1 (feedback comes with the next question); an answer without a card
+ * (the last one, when the interview ended) has no score and cannot be picked as the weakest.
+ */
+export function answerScores(turns: Turn[]): AnswerScore[] {
+  const out: AnswerScore[] = [];
+  turns.forEach((t, i) => {
+    if (!t.question || !t.answer.trim() || t.retry) return;
+    // a "practise again" turn carries the feedback on its own answer, not on the one before it
+    const next = turns[i + 1];
+    const card = next && !next.retry ? reportCards(next.program).at(-1) : undefined;
+    if (!card) return;
+    out.push({ turn: i, question: t.question, answer: t.answer, structure: card.structure, relevance: card.relevance, clarity: card.clarity, average: (card.structure + card.relevance + card.clarity) / 3, weakSentences: card.weakSentences });
+  });
+  return out;
+}
+
+/** The lowest average (the first one when tied), or null when no answer has a score. */
+export function weakestAnswer(turns: Turn[]): AnswerScore | null {
+  return answerScores(turns).reduce<AnswerScore | null>((w, a) => (!w || a.average < w.average ? a : w), null);
+}
+
+/** What the interviewer says before the first question (fixed text, so its audio can be made early). */
+export function greetingOf(id: InterviewerId, lang: "en" | "id", minutes: number): string {
+  const p = INTERVIEWERS[id];
+  return lang === "en"
+    ? `Hi, I'm ${p.name}, a ${p.role.en.toLowerCase()}. This is a ${minutes}-minute practice interview.`
+    : `Halo, saya ${p.name}, ${p.role.id.toLowerCase()}. Ini latihan wawancara ${minutes} menit.`;
 }

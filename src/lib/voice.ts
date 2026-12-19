@@ -10,67 +10,163 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { abortRecognizer, trackRecognizer, untrackRecognizer } from "./media";
 
-const MALE = /\b(male|daniel|alex|fred|aaron|arthur|gordon|rishi|thomas|guy|david|mark|george|ryan|eric|andrew|brian|christopher|roger|reed|rocko|eddy|ardi)\b/i;
-const FEMALE = /\b(female|samantha|karen|moira|tessa|victoria|zira|susan|serena|martha|kate|fiona|damayanti|gadis|aria|jenny|sonia|libby|natasha|flo|shelley|sandy|google bahasa indonesia)\b/i;
+const MALE = /\b(male|daniel|alex|fred|aaron|arthur|gordon|rishi|thomas|guy|david|mark|george|ryan|eric|andrew|brian|christopher|roger|reed|rocko|eddy|ardi|andika|bahasa indonesia male)\b/i;
+const FEMALE = /\b(female|samantha|karen|moira|tessa|victoria|zira|susan|serena|martha|kate|fiona|damayanti|gadis|aria|jenny|sonia|libby|natasha|flo|shelley|sandy|google bahasa indonesia|google us english|google uk english female)\b/i;
 
-function pickVoice(lang: "en" | "id", gender: "male" | "female") {
-  const all = typeof speechSynthesis !== "undefined" ? speechSynthesis.getVoices() : [];
-  const local = all.filter((v) => v.lang.toLowerCase().startsWith(lang));
+const hasSynth = () => typeof speechSynthesis !== "undefined";
+
+/**
+ * A browser voice for the language AND the gender of the interviewer, or null. A voice of the
+ * other gender is never used: on a Mac with Chrome there is often only a female Indonesian voice,
+ * and Agus must not sound like a woman (the caller then offers ElevenLabs or text only).
+ */
+export function pickVoice(lang: "en" | "id", gender: "male" | "female") {
+  const all = hasSynth() ? speechSynthesis.getVoices() : [];
+  const local = all.filter((v) => v.lang.toLowerCase().replace("_", "-").startsWith(lang));
   const want = gender === "male" ? MALE : FEMALE;
   const avoid = gender === "male" ? FEMALE : MALE;
-  return local.find((v) => want.test(v.name)) ?? local.find((v) => !avoid.test(v.name)) ?? local[0] ?? null;
+  return local.find((v) => want.test(v.name) && !avoid.test(v.name)) ?? null;
 }
 
+/** The voice list loads late in Chrome: wait for it (at most a moment) before judging. */
+function voicesReady(): Promise<void> {
+  if (!hasSynth() || speechSynthesis.getVoices().length) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      speechSynthesis.removeEventListener("voiceschanged", done);
+      resolve();
+    };
+    speechSynthesis.addEventListener("voiceschanged", done);
+    setTimeout(done, 1500);
+  });
+}
+
+export type SpeakOpts = {
+  lang: "en" | "id";
+  gender: "male" | "female";
+  voice?: string;
+  eleven: { session: string } | null;
+  /** No browser voice fits the language and gender (and ElevenLabs is off or failed): nothing is said. */
+  onNoVoice?: () => void;
+};
+
+/* ---- one playing sound at a time, in order; stopSpeaking() cancels everything queued ---- */
 let audio: HTMLAudioElement | null = null;
+let epoch = 0;
+let tail: Promise<unknown> = Promise.resolve();
+let release: (() => void) | null = null;
 
 export function stopSpeaking() {
-  if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
+  epoch++;
+  if (hasSynth()) speechSynthesis.cancel();
   if (audio) {
     audio.pause();
     audio = null;
   }
+  release?.();
+  release = null;
 }
 
-/** Reads text aloud; resolves when done. Returns how many characters went to ElevenLabs (0 if none). */
-export async function speak(text: string, opts: { lang: "en" | "id"; gender: "male" | "female"; voice?: string; eleven: { session: string } | null }): Promise<number> {
-  stopSpeaking();
-  if (!text.trim()) return 0;
-  if (opts.eleven) {
+/* ---- ElevenLabs audio: kept in memory and in the browser's Cache Storage, so the same sentence is
+ * never paid for twice; prefetch() starts a download before the sentence is needed ---- */
+const memory = new Map<string, Promise<{ blob: Blob; chars: number } | null>>();
+
+async function keyOf(text: string, o: SpeakOpts) {
+  const raw = `${o.voice ?? o.gender}|${o.lang}|${text}`;
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
+  return `/__tts/${[...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function audioFor(text: string, o: SpeakOpts): Promise<{ blob: Blob; chars: number } | null> {
+  const id = `${o.voice ?? o.gender}|${o.lang}|${text}`;
+  const known = memory.get(id);
+  if (known) return known;
+  const p = (async () => {
     try {
+      const key = await keyOf(text, o);
+      const cache = typeof caches !== "undefined" ? await caches.open("iwantwork-tts-v1").catch(() => null) : null;
+      const hit = cache ? await cache.match(key) : undefined;
+      if (hit) return { blob: await hit.blob(), chars: 0 };
       const res = await fetch("/api/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, voice: opts.voice ?? opts.gender, session: opts.eleven.session, lang: opts.lang }),
+        body: JSON.stringify({ text, voice: o.voice ?? o.gender, session: o.eleven?.session, lang: o.lang }),
       });
-      if (res.ok) {
-        const url = URL.createObjectURL(await res.blob());
-        const a = new Audio(url);
-        audio = a;
-        await new Promise<void>((resolve) => {
-          a.onended = a.onerror = () => resolve();
-          a.play().catch(() => resolve());
-        });
-        URL.revokeObjectURL(url);
-        return text.slice(0, 400).length;
-      }
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      await cache?.put(key, new Response(blob, { headers: { "Content-Type": "audio/mpeg" } })).catch(() => {});
+      return { blob, chars: Math.min(text.length, 400) };
     } catch {
-      // fall back to the browser voice
+      return null;
     }
+  })();
+  memory.set(id, p);
+  void p.then((r) => {
+    if (!r) memory.delete(id);
+  });
+  return p;
+}
+
+/** Starts fetching the audio of a sentence now (ElevenLabs only), so it plays at once later. */
+export function prefetchSpeech(text: string, o: SpeakOpts) {
+  if (o.eleven && text.trim()) void audioFor(text.trim(), o);
+}
+
+async function play(text: string, o: SpeakOpts, mine: number): Promise<number> {
+  let chars = 0;
+  if (o.eleven) {
+    const got = await audioFor(text, o);
+    if (mine !== epoch) return 0;
+    if (got) {
+      chars = got.chars;
+      const url = URL.createObjectURL(got.blob);
+      const a = new Audio(url);
+      audio = a;
+      await new Promise<void>((resolve) => {
+        release = resolve;
+        a.onended = a.onerror = () => resolve();
+        a.play().catch(() => resolve());
+      });
+      URL.revokeObjectURL(url);
+      return chars;
+    }
+    // ElevenLabs failed (limit, network): the browser voice, only if it fits
   }
-  if (typeof speechSynthesis === "undefined") return 0;
+  if (!hasSynth()) return 0;
+  await voicesReady();
+  if (mine !== epoch) return 0;
+  const v = pickVoice(o.lang, o.gender);
+  if (!v) {
+    o.onNoVoice?.();
+    return 0;
+  }
   await new Promise<void>((resolve) => {
+    release = resolve;
     const u = new SpeechSynthesisUtterance(text);
-    const v = pickVoice(opts.lang, opts.gender);
-    if (v) u.voice = v;
-    u.lang = v?.lang ?? (opts.lang === "en" ? "en-US" : "id-ID");
-    // No matching voice for the gender: a small pitch change keeps the two interviewers apart.
-    u.pitch = v && (opts.gender === "male" ? MALE : FEMALE).test(v.name) ? 1 : opts.gender === "male" ? 0.8 : 1.15;
+    u.voice = v;
+    u.lang = v.lang;
     u.rate = 1;
     u.onend = u.onerror = () => resolve();
     speechSynthesis.speak(u);
     setTimeout(resolve, 60000);
   });
   return 0;
+}
+
+/** Queues a sentence after the ones already playing. Resolves with the characters sent to ElevenLabs. */
+export function say(text: string, o: SpeakOpts): Promise<number> {
+  const mine = epoch;
+  const t = text.trim();
+  if (!t) return Promise.resolve(0);
+  const p = tail.then(() => (mine === epoch ? play(t, o, mine) : 0));
+  tail = p.catch(() => 0);
+  return p;
+}
+
+/** Stops what is playing, then reads text aloud; resolves when done (characters sent to ElevenLabs). */
+export function speak(text: string, o: SpeakOpts): Promise<number> {
+  stopSpeaking();
+  return say(text, o);
 }
 
 type Recognition = {

@@ -226,6 +226,11 @@ function SummaryView(props: {
   const L = useL();
   const streaming = useIsStreaming();
   const practiceAgain = useLiveInterview((s) => s.practiceAgain);
+  // The weakest answer is chosen by code from the scores of each answer; the AI's pick is only
+  // shown when no answer has a score (a single answer, ended before any feedback).
+  const w = useLiveInterview((s) => s.weakest);
+  const weakestQuestion = w ? w.question : props.weakestQuestion;
+  const excerpt = w ? (w.answer.length > 220 ? `${w.answer.slice(0, 220).trim()}…` : w.answer) : "";
   const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
   return (
     <div style={card} data-component="InterviewSummary">
@@ -245,16 +250,33 @@ function SummaryView(props: {
         <Points title={L("3 strengths", "3 kekuatan")} items={list(props.strengths)} color="#17663a" bg="#e7f6ec" />
         <Points title={L("3 things to practise", "3 hal untuk dilatih")} items={list(props.toPractice)} color="#6b4a00" bg="#fff3c4" />
       </div>
-      {props.weakestQuestion ? (
-        <div style={{ marginTop: 14, padding: 14, borderRadius: 12, border: "1px solid #eef0f3" }} data-weakest>
+      {weakestQuestion ? (
+        <div style={{ marginTop: 14, padding: 14, borderRadius: 12, border: "1px solid #eef0f3" }} data-weakest data-weakest-turn={w ? w.turn : ""}>
           <div style={{ ...muted, fontSize: 12 }}>{L("Weakest answer", "Jawaban paling lemah")}</div>
-          <div style={{ fontWeight: 500, margin: "4px 0" }}>“{props.weakestQuestion}”</div>
-          <div style={muted}>{props.weakestWhy}</div>
+          <div style={{ fontWeight: 500, margin: "4px 0" }}>“{weakestQuestion}”</div>
+          {w ? (
+            <>
+              <div style={{ fontSize: 14, lineHeight: 1.5, background: "#f4f5f7", borderRadius: 10, padding: "8px 10px", margin: "6px 0" }} data-weakest-answer>
+                <strong>{L("You said", "Jawabanmu")}:</strong> “{excerpt}”
+              </div>
+              <div style={muted} data-weakest-why>
+                {L("Scores for this answer", "Nilai untuk jawaban ini")}: {L("Structure", "Struktur")} {Math.round(w.structure)} · {L("Relevance", "Relevansi")} {Math.round(w.relevance)} · {L("Clarity", "Kejelasan")} {Math.round(w.clarity)} ({L("average", "rata-rata")} {Math.round(w.average)}).
+                {w.weakSentences.length > 0 && (
+                  <>
+                    {" "}
+                    {L("Weak sentences", "Kalimat lemah")}: {w.weakSentences.map((x) => `“${x}”`).join(" ")}
+                  </>
+                )}
+              </div>
+            </>
+          ) : (
+            <div style={muted}>{props.weakestWhy}</div>
+          )}
           {practiceAgain && (
             <button
               type="button"
               disabled={streaming}
-              onClick={() => practiceAgain(String(props.weakestQuestion))}
+              onClick={() => practiceAgain(String(weakestQuestion))}
               data-practice-again
               style={{ marginTop: 10, border: `1px solid ${BLUE}`, background: BLUE, color: "#fff", borderRadius: 99, padding: "7px 16px", fontSize: 13, cursor: "pointer", font: "inherit" }}
             >

@@ -11,7 +11,7 @@ import { InterviewerAvatar } from "@/components/interviewer-avatar";
 import { ProactivePanel } from "@/components/proactive-panel";
 import { useAsk } from "@/lib/ask-store";
 import { cvToPlainText, newId } from "@/lib/cv";
-import { type Gender, INTERVIEWERS, interviewerFor, interviewerOf, type InterviewSettings, scoresOf, type Turn, useInterviews, useLiveInterview } from "@/lib/interview-store";
+import { type Gender, greetingOf, INTERVIEWERS, interviewerFor, interviewerOf, type InterviewSettings, scoresOf, type Turn, useInterviews, useLiveInterview, weakestAnswer } from "@/lib/interview-store";
 import { useJobs, useTailor } from "@/lib/job-store";
 import { redact, restore } from "@/lib/pii";
 import { useApp } from "@/lib/store";
@@ -19,7 +19,7 @@ import { useAiScreen } from "@/lib/use-ai-screen";
 import { DictationContext } from "@/components/genui/dictation-review";
 import { applyFixes } from "@/lib/dictation";
 import { closeMedia, openMedia, stopAllMedia, stopMediaOnPageExit } from "@/lib/media";
-import { speak, stopSpeaking, useDictation } from "@/lib/voice";
+import { prefetchSpeech, say, type SpeakOpts, stopSpeaking, useDictation } from "@/lib/voice";
 
 export default function InterviewPage() {
   return (
@@ -91,6 +91,8 @@ function Setup({ jobParam, onStart, onOpen }: { jobParam: string | null; onStart
   const [readAloud, setReadAloud] = useState(true);
   const [eleven, setEleven] = useState<{ available: boolean; perSession: number }>({ available: false, perSession: 0 });
   const [useEleven, setUseEleven] = useState(false);
+  // the session id is chosen now so the greeting can be voiced (and paid for once) before the room opens
+  const sidRef = useRef(newId());
   const [camera, setCamera] = useState<"off" | "asking" | "on" | "denied">("off");
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -109,12 +111,24 @@ function Setup({ jobParam, onStart, onOpen }: { jobParam: string | null; onStart
   useEffect(() => {
     fetch("/api/tts")
       .then((r) => r.json())
-      .then((d) => setEleven({ available: !!d.elevenlabs, perSession: d.perSession ?? 0 }))
+      .then((d) => {
+        setEleven({ available: !!d.elevenlabs, perSession: d.perSession ?? 0 });
+        // the realistic voice is the default whenever the server has it
+        setUseEleven(!!d.elevenlabs);
+      })
       .catch(() => {});
     return () => closeMedia(streamRef.current);
   }, []);
 
+  /** The greeting's audio is made while the user sets up (camera permission, Start), so it plays at once. */
+  function warmGreeting() {
+    if (!(useEleven && eleven.available && readAloud)) return;
+    const id = interviewerFor(lang, gender);
+    prefetchSpeech(greetingOf(id, lang, minutes), { lang, gender: INTERVIEWERS[id].gender, voice: id, eleven: { session: sidRef.current } });
+  }
+
   async function askDevices() {
+    warmGreeting();
     setCamera("asking");
     // Microphone permission is asked now too, so dictation does not interrupt later.
     const s = await openMedia({ video: true, audio: input === "voice" });
@@ -138,11 +152,12 @@ function Setup({ jobParam, onStart, onOpen }: { jobParam: string | null; onStart
       interviewer: interviewerFor(lang, gender),
       interviewerName: INTERVIEWERS[interviewerFor(lang, gender)].name,
     };
-    const id = newId();
+    const id = sidRef.current;
+    warmGreeting();
     add({ ...settings, id, startedAt: new Date().toISOString(), endedAt: null, turns: [], summary: null, summaryMeta: null, scores: null, ttsChars: 0 });
     closeMedia(streamRef.current);
     streamRef.current = null;
-    sessionStorage.setItem("iwantwork-interview-options", JSON.stringify({ input, readAloud, useEleven: useEleven && eleven.available, camera: camera === "on" }));
+    sessionStorage.setItem("iwantwork-interview-options", JSON.stringify({ input, readAloud, useEleven: useEleven && eleven.available, elevenAvailable: eleven.available, camera: camera === "on" }));
     onStart(id);
   }
 
@@ -255,14 +270,14 @@ function Setup({ jobParam, onStart, onOpen }: { jobParam: string | null; onStart
             )}
             <label className="row gap-8 small">
               <input type="checkbox" checked={readAloud} onChange={(e) => setReadAloud(e.target.checked)} data-testid="iv-read-aloud" />
-              {L("Read the questions aloud (your browser's voice, free)", "Bacakan pertanyaan (suara bawaan browser, gratis)")}
+              {L("Read the questions aloud", "Bacakan pertanyaan")}
             </label>
             {eleven.available && readAloud && (
               <label className="row gap-8 small">
                 <input type="checkbox" checked={useEleven} onChange={(e) => setUseEleven(e.target.checked)} />
                 {L(
-                  `Use the ElevenLabs voice (uses your ElevenLabs credits; at most ${eleven.perSession} characters per session, about ${minutes === 5 ? "1,500–1,900" : "3,000–3,600"} expected; past the limit the browser voice takes over)`,
-                  `Pakai suara ElevenLabs (memakai kredit ElevenLabs-mu; paling banyak ${eleven.perSession} karakter per sesi, perkiraan sekitar ${minutes === 5 ? "1.500–1.900" : "3.000–3.600"}; lewat batas itu suara browser yang dipakai)`,
+                  `Realistic voice (ElevenLabs, recommended; uses your ElevenLabs credits, at most ${eleven.perSession} characters per session, about ${minutes === 5 ? "1,500–1,900" : "3,000–3,600"} expected; untick for the free browser voice)`,
+                  `Suara realistis (ElevenLabs, disarankan; memakai kredit ElevenLabs-mu, paling banyak ${eleven.perSession} karakter per sesi, perkiraan sekitar ${minutes === 5 ? "1.500–1.900" : "3.000–3.600"}; hilangkan centang untuk suara bawaan browser yang gratis)`,
                 )}
               </label>
             )}
@@ -360,7 +375,7 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
   const cvAi = useAiScreen();
   const options = useMemo(() => {
     try {
-      return JSON.parse(sessionStorage.getItem("iwantwork-interview-options") || "{}") as { input?: "voice" | "type"; readAloud?: boolean; useEleven?: boolean; camera?: boolean };
+      return JSON.parse(sessionStorage.getItem("iwantwork-interview-options") || "{}") as { input?: "voice" | "type"; readAloud?: boolean; useEleven?: boolean; elevenAvailable?: boolean; camera?: boolean };
     } catch {
       return {};
     }
@@ -370,6 +385,17 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
   const [now, setNow] = useState(() => Date.now());
   const [askedAt, setAskedAt] = useState(() => Date.now());
   const [speaking, setSpeaking] = useState(false);
+  // How the questions are read: the realistic ElevenLabs voice, the browser's voice, or not at all (text only).
+  const [voiceMode, setVoiceMode] = useState<"eleven" | "browser" | "off">(!options.readAloud ? "off" : options.useEleven ? "eleven" : "browser");
+  const voiceRef = useRef(voiceMode);
+  useEffect(() => {
+    voiceRef.current = voiceMode;
+  }, [voiceMode]);
+  // no browser voice fits the interviewer's language and gender
+  const [noVoice, setNoVoice] = useState(false);
+  const pendingSpeech = useRef(0);
+  const lastSaid = useRef("");
+  const spokenTransitions = useRef(new Set<string>());
   const [mode, setMode] = useState<"voice" | "type">(options.input ?? "type");
   const [retryProgram, setRetryProgram] = useState<string | null>(null);
   const [viewTurn, setViewTurn] = useState<number | null>(null);
@@ -379,6 +405,28 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
   const finishing = useRef(false);
   const lang = session?.lang ?? "en";
   const who = useMemo(() => (session ? interviewerOf(session) : { ...INTERVIEWERS["en-female"], id: "en-female" as const }), [session]);
+  /** Reads a sentence aloud after the ones already queued (nothing when the voice is off). */
+  const talk = useCallback(
+    (text: string): Promise<number> => {
+      if (!session || voiceRef.current === "off" || !text.trim()) return Promise.resolve(0);
+      lastSaid.current = text;
+      const o: SpeakOpts = { lang, gender: who.gender, voice: who.id, eleven: voiceRef.current === "eleven" ? { session: session.id } : null, onNoVoice: () => setNoVoice(true) };
+      pendingSpeech.current++;
+      setSpeaking(true);
+      return say(text, o)
+        .then((chars) => {
+          if (chars) update(session.id, (s) => ({ ...s, ttsChars: s.ttsChars + chars }));
+          return chars;
+        })
+        .finally(() => {
+          pendingSpeech.current = Math.max(0, pendingSpeech.current - 1);
+          if (!pendingSpeech.current) setSpeaking(false);
+        });
+    },
+    [session, lang, who, update],
+  );
+  const greeting = useMemo(() => (session ? greetingOf(who.id, lang, session.minutes) : ""), [session, who, lang]);
+
   // dictated: this answer holds dictated text (reset when it is sent)
   const dictated = useRef(false);
   const dictation = useDictation(lang, (t) => {
@@ -456,6 +504,7 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
     async (turns: Turn[], mode: "next" | "retry") => {
       if (!session) return;
       const remainingSec = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
+      spokenTransitions.current.clear();
       const res = await turnAi.run(
         { task: "interview-turn", mode, remainingSec, ...baseBody(turns) },
         turns.length ? L("Feedback and next question", "Masukan dan pertanyaan berikutnya") : L("Start the interview", "Mulai wawancara"),
@@ -470,7 +519,7 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
   );
 
   const finish = useCallback(
-    async (reason: "time" | "ended") => {
+    async (reason: "time" | "ended", closingSaid = false) => {
       if (!session || finishing.current) return;
       finishing.current = true;
       dictation.cancel();
@@ -489,9 +538,14 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
       setStage("summary");
       if (!turns.length) return;
       const res = await summaryAi.run({ task: "interview-summary", reason, ...baseBody(turns) }, L("Interview summary", "Ringkasan wawancara"));
-      if (res) update(session.id, (s) => ({ ...s, summary: res.program, summaryMeta: res.meta, scores: scoresOf(res.program) }));
+      if (res) {
+        update(session.id, (s) => ({ ...s, summary: res.program, summaryMeta: res.meta, scores: scoresOf(res.program) }));
+        // only the goodbye that is on the screen is said (what was playing or queued was stopped above)
+        const bye = res.program.match(/InterviewTransition\(\s*("(?:[^"\\]|\\.)*")\s*,\s*true\s*\)/);
+        if (bye && !closingSaid) void talk(restore(unquote(bye[1]), profile));
+      }
     },
-    [session, answer, dictation, update, summaryAi, baseBody, L],
+    [session, answer, dictation, update, summaryAi, baseBody, L, talk, profile],
   );
 
   // first question
@@ -510,31 +564,76 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
   const current = live.current;
   useEffect(() => {
     if (!current || !session || (viewOnly && stage !== "retry")) return;
+    // the interview is over (End pressed or time up): nothing more is asked or read aloud
+    if (stage === "summary" || (finishing.current && stage === "interview")) return;
     const lastTurn = useInterviews.getState().sessions.find((x) => x.id === session.id)?.turns.at(-1);
     if (stage === "interview" && lastTurn && !lastTurn.question && !lastTurn.answer && !turnAi.streaming && !current.closing) {
       update(session.id, (s) => ({ ...s, turns: s.turns.map((t, i) => (i === s.turns.length - 1 ? { ...t, question: current.question, kind: current.kind } : t)) }));
     }
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the answer timer starts with a new question
     setAskedAt(Date.now());
     const program = stage === "retry" ? (retryProgram ?? "") : (lastTurn?.program ?? "");
-    const said = [...program.matchAll(/InterviewTransition\(\s*("(?:[^"\\]|\\.)*")/g)].map((m) => unquote(m[1]));
-    const text = restore([...said, current.closing ? "" : current.question].filter(Boolean).join(" "), profile);
+    // the sentences before the question: those already voiced while the screen streamed are skipped
+    const said = [...program.matchAll(/InterviewTransition\(\s*("(?:[^"\\]|\\.)*")/g)].map((m) => restore(unquote(m[1]), profile)).filter((t) => !spokenTransitions.current.has(t));
     if (current.closing && stage === "interview") {
       // the AI closed the interview (time up): read the goodbye, then the summary
       void (async () => {
-        if (options.readAloud) await speak(text, { lang, gender: who.gender, eleven: null });
-        void finish("time");
+        await talk(said.join(" "));
+        void finish("time", true);
       })();
       return;
     }
-    if (!options.readAloud) return;
-    setSpeaking(true);
-    void speak(text, { lang, gender: who.gender, voice: who.id, eleven: options.useEleven ? { session: session.id } : null }).then((chars) => {
-      setSpeaking(false);
-      if (chars) update(session.id, (s) => ({ ...s, ttsChars: s.ttsChars + chars }));
-    });
+    if (voiceRef.current === "off") return;
+    void talk([...said, restore(current.question, profile)].filter(Boolean).join(" "));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per question
   }, [current]);
+
+  // The greeting is fixed text, so its audio was made while the user set up: it plays the moment the
+  // room opens, while the AI is still writing the first question.
+  const greeted = useRef(false);
+  useEffect(() => {
+    if (viewOnly || greeted.current || !session || session.turns.length > 1 || stage !== "interview") return;
+    const t = setTimeout(() => {
+      if (greeted.current) return;
+      greeted.current = true;
+      void talk(greeting);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [viewOnly, session, stage, talk, greeting]);
+
+  // While the screen streams, a finished sentence before the question is voiced at once (the audio
+  // is fetched in parallel); the question follows when its card is complete.
+  useEffect(() => {
+    if (stage !== "interview" || viewOnly || !turnAi.streaming || voiceRef.current === "off") return;
+    for (const m of turnAi.program.matchAll(/InterviewTransition\(\s*("(?:[^"\\]|\\.)*")\s*(?:,\s*(true|false)\s*)?\)/g)) {
+      if (m[2] === "true") continue;
+      const text = restore(unquote(m[1]), profile);
+      if (spokenTransitions.current.has(text)) continue;
+      spokenTransitions.current.add(text);
+      void talk(text);
+    }
+  }, [turnAi.program, turnAi.streaming, stage, viewOnly, talk, profile]);
+
+  // The weakest answer is chosen by code (lowest average of its three scores), not by the AI.
+  const turnsKey = session?.turns.map((t) => `${t.answer}\u0001${t.program.length}`).join("\u0002");
+  useEffect(() => {
+    live.setWeakest(session ? weakestAnswer(session.turns) : null);
+    return () => live.setWeakest(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- when the turns change
+  }, [turnsKey]);
+
+  // The browser has no voice for this interviewer: choose the realistic voice or text.
+  function useRealisticVoice() {
+    voiceRef.current = "eleven";
+    setVoiceMode("eleven");
+    setNoVoice(false);
+    void talk(lastSaid.current);
+  }
+  function continueWithoutVoice() {
+    stopSpeaking();
+    voiceRef.current = "off";
+    setVoiceMode("off");
+    setNoVoice(false);
+  }
 
   const remaining = Math.round((endsAt - now) / 1000);
   // time is up: close politely (after the AI finishes what it is writing)
@@ -703,6 +802,42 @@ function Room({ id, viewOnly, startInSummary, onExit }: { id: string; viewOnly: 
         </aside>
 
         <section className="stack gap-16">
+          {noVoice && voiceMode !== "off" && (
+            <div className="card notice stack gap-8" data-testid="iv-novoice">
+              <strong>{L(`The browser voice for ${who.name} is not available on this device.`, `Suara browser untuk ${who.name} tidak tersedia di perangkat ini.`)}</strong>
+              <span className="small">
+                {L(
+                  `Your browser has no ${lang === "en" ? "English" : "Indonesian"} ${who.gender === "male" ? "male" : "female"} voice, and another voice would not fit ${who.name}.`,
+                  `Browsermu tidak punya suara bahasa ${lang === "en" ? "Inggris" : "Indonesia"} ${who.gender === "male" ? "laki-laki" : "perempuan"}, dan suara lain tidak cocok untuk ${who.name}.`,
+                )}
+              </span>
+              <div className="row gap-8 wrap">
+                {options.elevenAvailable && voiceMode === "browser" && (
+                  <button type="button" className="btn btn-primary btn-sm" onClick={useRealisticVoice} data-testid="iv-use-eleven">
+                    {L("Use the realistic voice (ElevenLabs)", "Pakai suara realistis (ElevenLabs)")}
+                  </button>
+                )}
+                <button type="button" className="btn btn-ghost btn-sm" onClick={continueWithoutVoice} data-testid="iv-no-voice">
+                  {L("Continue without voice (text)", "Lanjut tanpa suara (teks)")}
+                </button>
+              </div>
+            </div>
+          )}
+          {stage === "interview" && !viewOnly && session.turns.length <= 1 && greeting && (
+            <div className="small" style={{ background: "#f4f5f7", borderRadius: 12, padding: "10px 14px" }} data-testid="iv-greeting">
+              <strong>{who.name}:</strong> {greeting}
+            </div>
+          )}
+          {stage === "interview" && !viewOnly && !live.current && (
+            <div className="small muted row gap-8" style={{ alignItems: "center" }} role="status" data-testid="iv-preparing">
+              {L(`${who.name} is getting ready…`, `${who.name} bersiap…`)}
+              <span aria-hidden className="iv-dots">
+                <i />
+                <i />
+                <i />
+              </span>
+            </div>
+          )}
           {stage === "interview" && (
             <>
               {session.turns.length > 1 && (
