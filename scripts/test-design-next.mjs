@@ -1,12 +1,15 @@
-// Design: "Find jobs that fit your CV →" sits in the page flow under the preview (not fixed to the
-// screen corner, where system notifications hide it), aligned with the content container; the
-// "← Back to edit" is the one link at the top (no second floating copy). 1280, 1366, 1440 px, EN + ID,
-// an ATS template (classic, full PDF preview) and a creative one (editor). Usage: node scripts/test-design-next.mjs
+// Design: "Find jobs that fit your CV →" sits UNDER the CV panel, on the dark page background, in the page
+// flow (not inside the light content panel, not fixed to the screen corner where system notifications hide
+// it), clear of the panel's edge; readable (contrast). "← Back to edit" is the single link at the top.
+// 1280, 1366, 1440 px, EN + ID, an ATS template and a creative one. Usage: node scripts/test-design-next.mjs [screenshot dir]
 import { launch, BASE, sleep } from "./browser.mjs";
 import { seedUser } from "./ask-helpers.mjs";
+const shots = process.argv[2];
 const { page, close } = await launch();
 let fails = 0;
 const check = (ok, msg) => { if (!ok) fails++; console.log(`${ok ? "PASS" : "FAIL"} ${msg}`); };
+const lum = (c) => { const m = c.match(/\d+(\.\d+)?/g).map(Number).slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]; };
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 try {
   for (const [lang, text] of [["en", "Find jobs that fit your CV →"], ["id", "Cari lowongan yang cocok dengan CV-mu →"]])
     for (const [w, h] of [[1280, 800], [1366, 768], [1440, 900]])
@@ -16,18 +19,25 @@ try {
         await page.evaluate((t) => { const d = JSON.parse(localStorage.getItem("iwantwork-data")); d.state.template = t; localStorage.setItem("iwantwork-data", JSON.stringify(d)); }, template);
         await page.goto(BASE + "/design", { waitUntil: "networkidle0" });
         await page.waitForSelector("[data-testid=to-jobs]");
-        await sleep(600);
-        await page.$eval("[data-testid=to-jobs]", (e) => e.scrollIntoView({ block: "center" }));
-        await sleep(300);
+        await sleep(1200);
+        await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+        await sleep(400);
         const r = await page.evaluate(() => {
-          const box = (s) => document.querySelector(s)?.getBoundingClientRect().toJSON();
-          const next = document.querySelector("[data-testid=to-jobs]");
-          return { next: box("[data-testid=to-jobs]"), page: box("main.page"), col: box(".split-design > .sticky"), back: box("[data-testid=back-to-edit]"), fixed: getComputedStyle(next).position === "fixed", text: next.innerText.trim(), floatingBack: !!document.querySelector("[data-testid=back-to-edit-floating]"), backs: [...document.querySelectorAll("a")].filter((a) => /^(←\s*)?(Back to edit|Kembali ke edit)/.test(a.innerText.trim())).length, vw: innerWidth, vh: innerHeight };
+          const box = (e) => e.getBoundingClientRect().toJSON();
+          const n = document.querySelector("[data-testid=to-jobs]");
+          const main = document.querySelector("main.page");
+          const cs = getComputedStyle(n);
+          return { next: box(n), main: box(main), fixed: cs.position === "fixed", inside: !!n.closest("main.page"), text: n.innerText.trim(), color: cs.color, bg: cs.backgroundColor, page: getComputedStyle(document.body).backgroundColor, back: document.querySelector("[data-testid=back-to-edit]").getBoundingClientRect().toJSON(), backs: [...document.querySelectorAll("a")].filter((a) => /^(←\s*)?(Back to edit|Kembali ke edit)/.test(a.innerText.trim())).length, floating: !!document.querySelector("[data-testid=back-to-edit-floating]"), col: box(document.querySelector(".split-design > .sticky")), docH: document.documentElement.scrollHeight, sy: scrollY, vw: innerWidth, vh: innerHeight };
         });
         const tag = `${lang} ${w}px ${template}`;
-        check(r.text === text && !r.fixed, `${tag}: "${r.text}", not fixed to the screen`);
-        check(r.next.right <= r.page.right - 40 && r.next.right <= r.col.right + 1 && r.next.left >= r.col.left && r.next.top >= r.col.top - 1 && r.next.bottom <= r.vh, `${tag}: inside the content container (right edge ${Math.round(r.next.right)} ≤ ${Math.round(r.col.right)}), on screen`);
-        check(!r.floatingBack && r.backs === 1 && r.back.left >= r.page.left + 24, `${tag}: one "Back to edit" link, at the container's left edge (${Math.round(r.back.left - r.page.left)} px in)`);
+        check(r.text === text && !r.fixed && !r.inside, `${tag}: "${r.text}", in the page flow, outside the light panel`);
+        check(r.next.top - r.main.bottom >= 24 && r.next.bottom <= r.vh && lum(r.page) < 0.05, `${tag}: ${Math.round(r.next.top - r.main.bottom)} px under the panel, on the dark background, fully on screen`);
+        check(Math.abs(r.next.right - (r.main.right - 48)) <= 1 && r.vw - r.next.right >= 40 && r.vh - r.next.bottom >= 20, `${tag}: clear of the panel edge and the screen corner (${Math.round(r.main.right - r.next.right)} px in from the panel, ${Math.round(r.vw - r.next.right)} px from the screen edge, ${Math.round(r.vh - r.next.bottom)} px from the bottom)`);
+        check(r.col.bottom <= r.main.bottom - 24 && r.col.right <= r.main.right - 24, `${tag}: the preview column stays inside the panel (column bottom ${Math.round(r.col.bottom)} ≤ panel ${Math.round(r.main.bottom)})`);
+        check(r.docH <= r.sy + r.next.bottom + 400, `${tag}: no empty scrolling below the page (document ${r.docH} px, button ends at ${Math.round(r.sy + r.next.bottom)} px)`);
+        check(ratio(r.color, r.bg) >= 7, `${tag}: text contrast ${ratio(r.color, r.bg).toFixed(1)}:1`);
+        check(!r.floating && r.backs === 1 && r.back.left >= r.main.left + 24, `${tag}: one "Back to edit" link at the panel's left edge`);
+        if (shots && template === "boldname") await page.screenshot({ path: `${shots}/design-next-${lang}-${w}.png` });
       }
   await page.click("[data-testid=to-jobs]");
   await page.waitForFunction(() => location.pathname === "/jobs", { timeout: 15000 }).catch(() => {});

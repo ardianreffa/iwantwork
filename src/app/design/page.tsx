@@ -136,7 +136,8 @@ function Design() {
   );
 
   return (
-    <main className="page" style={{ maxWidth: 1320 }}>
+    <>
+    <main className="page" style={{ maxWidth: 1320, marginBottom: 0 }}>
       <div className={`split-design ${editMode ? "edit-mode" : ""}`} data-testid="split-design">
         <div className="stack gap-24 scroll-left" data-testid="left-column">
           <div>
@@ -308,15 +309,16 @@ function Design() {
             </div>
           )}
           <PdfPreview doc={doc} loadingLabel={t("design.previewLoading")} onFit={setFit} onBlob={setPdfBlob} onBusy={setPdfBusy} updatingLabel={t("design.previewUpdating")} hidden={!isAts(doc.template) && onPage} bare={!isAts(doc.template) && onPage} />
-          {/* the next step sits in the page flow, under the preview (a fixed corner button hid behind system notifications) */}
-          <div className="row" style={{ justifyContent: "flex-end", margin: "16px 0 8px" }}>
-            <Link href="/jobs" className="btn btn-primary" data-testid="to-jobs">
-              {t("design.toJobs")}
-            </Link>
-          </div>
         </div>
       </div>
-    </main>
+      </main>
+      {/* the next step: under the CV panel, on the dark background, in the page flow (a fixed corner button hid behind system notifications) */}
+      <div className="design-next-bar">
+        <Link href="/jobs" className="btn btn-white btn-lg" data-testid="to-jobs">
+          {t("design.toJobs")}
+        </Link>
+      </div>
+    </>
   );
 }
 
