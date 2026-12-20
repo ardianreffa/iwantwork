@@ -28,6 +28,8 @@ const ALL = [
   ["aisyah", "id", null, 1440],
   ["bima", "en", "en", 1440], // Indonesian story, English CV
   ["miguel", "id", "id", 1280], // English story, Indonesian CV
+  ["linh", "en", null, 1366], // Vietnam, a hands-on job (barista / cashier)
+  ["jordan", "id", null, 1280], // a US résumé: US format, 1 page
 ];
 const only = (process.env.ONLY ?? "").split(",").filter(Boolean);
 const runs = only.length ? ALL.filter((r) => only.includes(`${r[0]}:${r[2] ?? "own"}`) || only.includes(r[0])) : ALL;
@@ -118,7 +120,7 @@ try {
     await page.click('[data-testid="hero-example"]');
     await page.waitForSelector('[data-testid="example-picker"]');
     const cards = await page.$$eval(".example-card", (x) => x.map((c) => c.innerText.replace(/\s+/g, " ")));
-    check(cards.length === 4 && cards.every((c) => /English|Indonesia/.test(c)), `${tag} 4 cards: ${cards.join(" / ")}`);
+    check(cards.length === EXAMPLES.length && cards.length === 6 && cards.every((c) => /English|Indonesia/.test(c)), `${tag} ${cards.length} cards: ${cards.join(" / ")}`);
     if (exId === "bima" && !cvOver) await page.screenshot({ path: `${out}/examples-picker-${ui}.png` });
     await page.click('[data-testid="example-close"]');
     await sleep(100);
@@ -183,6 +185,10 @@ try {
 
     // the PDF on /result: one language, the same CV as Edit, a clean contact line
     const pdf = await pdfText();
+    if (ex.format === "intl") {
+      // a US résumé: US format, one page, no photo, no date of birth or marital status
+      check(state.format === "intl" && pdf.pages === 1 && !/date of birth|tanggal lahir|marital|status:|born /i.test(pdf.text) && !state.showPhoto, `${tag} US résumé: format ${state.format}, ${pdf.pages} page, no date of birth / status / photo`);
+    }
     const foreign = pdf.text.match(FOREIGN[cvLang]);
     check(!foreign, `${tag} PDF in ${cvLang} only${foreign ? ` — found "${foreign[0]}"` : ""}`);
     const mixed = mixedSentences(pdf.lines, cvLang);

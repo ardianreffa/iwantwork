@@ -13,6 +13,8 @@ export type ExampleStory = {
   story: string;
   /** The numbers the CV must keep (as regex sources). */
   facts: string[];
+  /** The CV format the example uses (US: "intl" = no photo, no date of birth, Letter paper). */
+  format?: "id" | "intl";
 };
 
 const BIMA_ID = `Perkenalkan, saya Bima Aditya Pratama, 28 tahun, tinggal di Jakarta Selatan. Email bima.pratama@example.com, HP 0812-0000-0001, LinkedIn linkedin.com/in/bima-example, portofolio bima-example.design.
@@ -108,6 +110,47 @@ Skills: Figma, Adobe XD, Illustrator, prototyping, user research, usability test
 
 Languages: Malay (native), English (fluent), Mandarin (basic).`,
     facts: ["18%", "30", "120", "12", "3[.,]71"],
+  },
+  {
+    id: "linh",
+    lang: "en",
+    flag: "🇻🇳",
+    name: "Nguyen Thi Linh",
+    role: "Barista & Shift Lead · Ho Chi Minh City",
+    level: ["Hands-on · 4 years", "Lapangan · 4 tahun"],
+    story: `Hi, I'm Nguyen Thi Linh, I live in Ho Chi Minh City, Vietnam. Email linh.nguyen@example.com, phone +84 90 000 0005, LinkedIn linkedin.com/in/linh-example.
+
+Since August 2023 I have been a Shift Lead Barista at Saigon Bean Coffee (Aug 2023 – present). I lead a team of 6 baristas on the morning shift, we serve about 350 cups a day, and I cut the average waiting time from 7 minutes to 4 minutes by changing how we take orders at rush hour. I also train every new barista: 9 people so far.
+
+Before that I was a Cashier at Mekong Mart supermarket (Jan 2021 – Jul 2023). I handled about 200 customers a day, closed the till every evening with no cash differences for 18 months in a row, and helped count stock for the monthly inventory.
+
+I finished high school at Le Hong Phong High School (2020) and have a Food Safety Certificate (2023) and a Barista Skills Level 2 certificate from a coffee academy (2022).
+
+Skills: espresso and latte art, POS cash register, cash handling, customer service, stock counting, opening and closing routines, training new staff.
+
+Vietnamese is my native language and my English is good for work (I serve many foreign customers every day).`,
+    facts: ["6", "350", "7", "4", "9", "200", "18"],
+  },
+  {
+    id: "jordan",
+    lang: "en",
+    flag: "🇺🇸",
+    name: "Jordan Miller",
+    role: "Warehouse Associate · Columbus, OH",
+    level: ["US résumé · 1 page", "Résumé AS · 1 halaman"],
+    format: "intl",
+    story: `My name is Jordan Miller and I live in Columbus, Ohio, USA. Email jordan.miller@example.com, phone +1 614 000 0106, LinkedIn linkedin.com/in/jordan-example.
+
+I have worked as a Warehouse Associate at Buckeye Fulfillment Center since May 2022 (May 2022 – present). I pick and pack about 180 orders per shift with a 99.6% accuracy rate, I am certified to drive a forklift and a reach truck, and I trained 5 new hires on our scanning system. Our team had zero safety incidents in 2024.
+
+Before that I was a Retail Sales Associate at Main Street Outdoor Supply (Jun 2019 – Apr 2022). I helped customers on the sales floor, ran the register, and set up seasonal displays; I was Employee of the Month 3 times.
+
+I graduated from Westland High School in Columbus (2019) and completed an OSHA 10-Hour General Industry course (2023). Forklift certification (2022).
+
+Skills: order picking and packing, RF scanners, forklift and reach truck, inventory cycle counts, shipping and receiving, Microsoft Excel, customer service.
+
+English is my native language.`,
+    facts: ["180", "99[.,]6", "5", "3"],
   },
 ];
 

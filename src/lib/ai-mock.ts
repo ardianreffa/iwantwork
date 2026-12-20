@@ -209,6 +209,34 @@ const EXAMPLE_MOCKS: { match: RegExp; template: string; reason: [string, string]
       `x2 = CvExtra(${q(en ? "Languages" : "Bahasa")}, [${q(en ? "English (fluent)" : "Bahasa Inggris (aktif)")}, ${q(en ? "Mandarin (basic)" : "Bahasa Mandarin (dasar)")}])`,
     ],
   },
+  {
+    // Linh (barista / cashier, Vietnam): drops the 9 trained baristas
+    match: /Saigon Bean Coffee/,
+    template: "classic",
+    reason: ["Clear and ATS-friendly for service and retail jobs.", "Rapi dan ramah ATS untuk pekerjaan layanan dan ritel."],
+    build: (en) => [
+      `draft = CvDraft("Shift Lead Barista", ${q(en ? "Shift lead barista with more than four years of customer-facing work in coffee and retail. Leads a team of 6 baristas and cut waiting time from 7 to 4 minutes." : "Shift lead barista dengan lebih dari empat tahun pengalaman melayani pelanggan. Memimpin 6 barista dan memangkas waktu tunggu dari 7 menjadi 4 menit.")}, [e1, e2], [d1], ["Espresso and latte art", "POS cash register", "Cash handling", "Customer service", "Stock counting", "Training new staff"], [], [x1, x2])`,
+      `e1 = CvExperience("Shift Lead Barista", "Saigon Bean Coffee", ${q(en ? "Aug 2023 - present" : "Agu 2023 - sekarang")}, [${q(en ? "Lead a team of 6 baristas on the morning shift serving about 350 cups a day." : "Memimpin 6 barista di shift pagi yang melayani sekitar 350 cangkir per hari.")}, ${q(en ? "Cut average waiting time from 7 minutes to 4 minutes by changing how orders are taken at rush hour." : "Memangkas waktu tunggu rata-rata dari 7 menjadi 4 menit dengan mengubah cara menerima pesanan saat jam sibuk.")}], "Ho Chi Minh City")`,
+      `e2 = CvExperience("Cashier", "Mekong Mart", "Jan 2021 - Jul 2023", [${q(en ? "Handled about 200 customers a day." : "Melayani sekitar 200 pelanggan per hari.")}, ${q(en ? "Closed the till every evening with no cash differences for 18 months in a row." : "Menutup kas setiap malam tanpa selisih selama 18 bulan berturut-turut.")}], "Ho Chi Minh City")`,
+      `d1 = CvEducation(${q(en ? "High school diploma" : "Ijazah SMA")}, "Le Hong Phong High School", "2020", [])`,
+      `x1 = CvExtra(${q(en ? "Certifications" : "Sertifikasi")}, ["Food Safety Certificate (2023)", "Barista Skills Level 2 (2022)"])`,
+      `x2 = CvExtra(${q(en ? "Languages" : "Bahasa")}, [${q(en ? "Vietnamese (native)" : "Bahasa Vietnam (bahasa ibu)")}, ${q(en ? "English (good, used at work)" : "Bahasa Inggris (baik, dipakai di tempat kerja)")}])`,
+    ],
+  },
+  {
+    // Jordan (warehouse associate, US résumé): drops the 5 trained hires
+    match: /Buckeye Fulfillment/,
+    template: "modern",
+    reason: ["A clean one-page US résumé that applicant tracking systems read well.", "Résumé AS satu halaman yang rapi dan mudah dibaca sistem ATS."],
+    build: (en) => [
+      `draft = CvDraft("Warehouse Associate", ${q(en ? "Warehouse associate with more than six years of hands-on work in fulfillment and retail. Picks and packs about 180 orders per shift with 99.6% accuracy." : "Staf gudang dengan lebih dari enam tahun pengalaman di fulfillment dan ritel. Mengambil dan mengemas sekitar 180 pesanan per shift dengan akurasi 99,6%.")}, [e1, e2], [d1], ["Order picking and packing", "RF scanners", "Forklift and reach truck", "Inventory cycle counts", "Shipping and receiving", "Microsoft Excel", "Customer service"], [], [x1, x2])`,
+      `e1 = CvExperience("Warehouse Associate", "Buckeye Fulfillment Center", ${q(en ? "May 2022 - present" : "Mei 2022 - sekarang")}, [${q(en ? "Pick and pack about 180 orders per shift with a 99.6% accuracy rate." : "Mengambil dan mengemas sekitar 180 pesanan per shift dengan akurasi 99,6%.")}, ${q(en ? "Certified forklift and reach truck operator." : "Operator forklift dan reach truck bersertifikat.")}, ${q(en ? "Team had zero safety incidents in 2024." : "Tim tanpa insiden keselamatan pada 2024.")}], "Columbus, OH")`,
+      `e2 = CvExperience("Retail Sales Associate", "Main Street Outdoor Supply", "Jun 2019 - Apr 2022", [${q(en ? "Helped customers on the sales floor, ran the register and set up seasonal displays." : "Membantu pelanggan, menjalankan kasir, dan menata pajangan musiman.")}, ${q(en ? "Employee of the Month 3 times." : "Karyawan Terbaik Bulan Ini 3 kali.")}], "Columbus, OH")`,
+      `d1 = CvEducation(${q(en ? "High School Diploma" : "Ijazah SMA")}, "Westland High School", "2019", [])`,
+      `x1 = CvExtra(${q(en ? "Certifications" : "Sertifikasi")}, ["OSHA 10-Hour General Industry (2023)", "Forklift certification (2022)"])`,
+      `x2 = CvExtra(${q(en ? "Languages" : "Bahasa")}, [${q(en ? "English (native)" : "Bahasa Inggris (bahasa ibu)")}])`,
+    ],
+  },
 ];
 
 export function mockFor(input: TaskInput): (c: AICandidate) => MockPlan {
