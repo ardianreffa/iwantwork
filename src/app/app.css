@@ -2681,3 +2681,14 @@ body:has(.landing) {
   pointer-events: none;
   z-index: 3;
 }
+
+/* a section the template always draws in the same place */
+.order-list li.locked {
+  background: #f5f6f8;
+  color: #5b6270;
+  cursor: default;
+}
+.order-list li.locked .lock-icon {
+  font-size: 13px;
+  padding: 0 6px;
+}

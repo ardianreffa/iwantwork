@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from "react";
 import { blend, contrast, FREE_KINDS, type FreeKind, freePrims, readableOn, TEXT_INK, type FreeShapeT, inMargin, LAYOUT_PAD, GRID, MAX_ALL_SHAPES, opacityCap, worstContrast, PAGE_PT, PLACE_LAYOUTS, PLACE_WHY, QR_SIZE, qrBox, styleFromProgram } from "@/lib/ai-style";
 import { commit, type Editable, undo, useDesignUi, useEditable } from "@/lib/design-edit";
 import { qrPath } from "@/lib/qr-path";
+import { fixedSections, withMovable } from "@/lib/section-lock";
 import { useApp } from "@/lib/store";
 import { useCvLabels } from "@/lib/use-doc-props";
 
@@ -331,7 +332,7 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
   /** The section headings in the same column as this one (x close together), from the page picture. */
   function sameColumn(key: string) {
     const me = geo?.sections.find((x) => x.key === key);
-    return me && geo ? geo.sections.filter((x) => Math.abs(x.x - me.x) < 40) : [];
+    return me && geo ? geo.sections.filter((x) => Math.abs(x.x - me.x) < 40 && !locked.includes(x.key as never)) : [];
   }
   function secTarget(key: string, y: number) {
     const col = sameColumn(key).filter((x) => x.key !== key);
@@ -360,14 +361,16 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
     if (!d?.target) return;
     const t = d.target;
     updateCv((cv) => {
-      const order = cv.order.filter((x) => x !== d.key);
+      // only the sections that can move change places; the locked ones keep theirs
+      const order = cv.order.filter((x) => x !== d.key && !locked.includes(x));
       const i = order.indexOf(t.key as never);
       if (i < 0) return cv;
       order.splice(t.after ? i + 1 : i, 0, d.key as never);
-      return { ...cv, order };
+      return { ...cv, order: withMovable(cv.order, locked, order) };
     });
     setSecNote(L(`Moved “${labelOf(d.key)}” ${t.after ? "after" : "before"} “${labelOf(t.key)}”.`, `“${labelOf(d.key)}” dipindah ${t.after ? "sesudah" : "sebelum"} “${labelOf(t.key)}”.`));
   }
+  const locked = fixedSections(shown?.layout ?? "");
   const labelOf = (key: string) => (labels as Record<string, string>)[key] ?? key;
   /** Where the name block / photo is now (from the PDF), if this layout lets it move. */
   function blockNow(b: Block): Box | null {
@@ -802,7 +805,7 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
                 <QrVisual href={qr.href} label={qr.label} b={withDrag(qrNow, "qr", 0)} k={k} dark={shown.layout === "sidebar"} size={QR_SIZE[shown.layout] ?? 54} />
               </div>
             )}
-            {geo.sections.map((sec) => (
+            {geo.sections.filter((sec) => !locked.includes(sec.key as never)).map((sec) => (
               <button
                 key={`sec-${sec.key}`}
                 type="button"

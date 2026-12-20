@@ -180,7 +180,8 @@ try {
     await sleep(3500);
     const state = await page.evaluate(() => JSON.parse(localStorage.getItem("iwantwork-data")).state);
     const cvText = JSON.stringify(state.cv);
-    const lost = ex.facts.filter((w) => !new RegExp(w).test(cvText));
+    // the number on its own (not a digit of an id, a year or another number)
+    const lost = ex.facts.filter((w) => !new RegExp(`(?<![\\d.,])${w}(?![\\d])`).test(cvText));
     check(!lost.length, `${tag} every number of the story in the CV${lost.length ? " — lost: " + lost : ""}`);
 
     // the PDF on /result: one language, the same CV as Edit, a clean contact line

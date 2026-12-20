@@ -61,8 +61,11 @@ try {
     const gs2 = await grips();
     const y = (k) => gs2.find((g) => g.key === k)?.box[1];
     check(y(second.key) < y(first.key), `${tpl}: the redrawn page has "${second.key}" above "${first.key}"`);
-    const list = await page.$$eval("[data-testid=opt-order] li", (l) => l.map((x) => x.dataset.section));
-    check(JSON.stringify(list) === JSON.stringify(after), `${tpl}: the Section order list agrees`);
+    // the list: the locked sections first, then the others in the data's order
+    const lis = await page.$$eval("[data-testid=opt-order] li", (l) => l.map((x) => ({ k: x.dataset.section, lock: x.dataset.locked === "1" })));
+    const lockedHere = lis.filter((x) => x.lock).map((x) => x.k);
+    const want = [...lockedHere, ...after.filter((k) => !lockedHere.includes(k))];
+    check(JSON.stringify(lis.map((x) => x.k)) === JSON.stringify(want), `${tpl}: the Section order list agrees${lockedHere.length ? ` (locked first: ${lockedHere})` : ""}`);
     // dropped over another column: it still only moves within its own column (the other column's order stays)
     const other = Object.values(cols).find((c) => c !== col && c.length >= 1);
     if (other) {
@@ -74,6 +77,37 @@ try {
       const o1 = await order();
       check(rel(o1) === rel(o0), `${tpl}: dropping "${other[0].key}" over the other column leaves that column's order as it was (${rel(o0)})`);
     }
+  }
+  // ---- locked sections: first in the list with a lock and a note, no handle in the list or on the page
+  for (const [tpl, locked, note] of [["swissclean", ["summary"], /Di template ini Ringkasan selalu di atas\./], ["accentgrid", ["summary", "experience", "education"], /Ringkasan, Pengalaman, dan Pendidikan selalu di tempatnya/], ["sideprofile", ["summary", "skills"], /Keahlian selalu di kolom kiri/], ["minimal", ["education", "skills"], /Pendidikan dan Keahlian selalu di kolom kiri/]]) {
+    await page.goto(BASE + "/", { waitUntil: "networkidle0" });
+    const seed = seedState({ lang: "id", template: tpl });
+    seed.state.cv.order = ["experience", "education", "skills", "summary", "projects", "activities", "extras"];
+    await page.evaluate((s) => localStorage.setItem("iwantwork-data", JSON.stringify(s)), seed);
+    await page.goto(BASE + "/design", { waitUntil: "networkidle0" });
+    await page.waitForSelector("[data-testid=opt-order] li", { timeout: 30000 });
+    await settled().catch(() => {});
+    const list = await page.$$eval("[data-testid=opt-order] li", (l) => l.map((x) => ({ k: x.dataset.section, lock: x.dataset.locked === "1", handle: !!x.querySelector(".drag-handle") })));
+    const present = locked.filter((k) => list.some((x) => x.k === k));
+    const head = list.slice(0, present.length);
+    const okList = head.every((x, i) => x.k === present[i] && x.lock && !x.handle) && list.slice(present.length).every((x) => !x.lock && x.handle);
+    const n = await page.$eval('[data-testid="order-lock-note"]', (e) => e.textContent).catch(() => "");
+    const grips = await page.$$eval('[data-testid^="sec-grip-"]', (g) => g.map((e) => e.dataset.testid.slice(9)));
+    check(okList && note.test(n) && !grips.some((g) => locked.includes(g)), `${tpl}: ${present.join(", ")} first with a lock, no handle; note "${n.trim()}"; page handles: ${grips.join(",")}`);
+    // moving a movable one keeps the locked ones where they were in cv.order
+    const before = await order();
+    const movable = list.filter((x) => !x.lock).map((x) => x.k);
+    await page.focus(`[data-testid="order-handle-${movable[1]}"]`);
+    await page.keyboard.press("ArrowUp");
+    await sleep(500);
+    const after = await order();
+    const keptIdx = locked.every((k) => before.indexOf(k) === after.indexOf(k));
+    const mv = after.filter((k) => !locked.includes(k));
+    check(keptIdx && mv[0] === movable[1] && mv[1] === movable[0], `${tpl}: moving "${movable[1]}" up swaps it with "${movable[0]}"; locked ones keep their place in the data (${after.join(",")})`);
+    await page.focus(`[data-testid="order-handle-${movable[0] === mv[0] ? mv[0] : mv[0]}"]`);
+    await page.keyboard.press("Home");
+    await sleep(300);
+    check((await order()).filter((k) => !locked.includes(k))[0] === mv[0], `${tpl}: Home cannot pass the locked sections`);
   }
 } catch (e) {
   fails++;
