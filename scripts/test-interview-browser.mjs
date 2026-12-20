@@ -1,6 +1,6 @@
 // Interview setup: honest browser info (AI_MOCK server, no AI). In Chrome/Edge the dictation choice
 // works; where it cannot (Brave sets navigator.brave; Firefox has no speech API; a browser that is
-// not Chrome/Edge) the choice is disabled with the reason, Type is chosen, and the ElevenLabs
+// not Chrome/Edge) the choice is disabled with the reason (when ElevenLabs dictation is not available), Type is chosen, and the ElevenLabs
 // option has the new plain wording. Usage: BASE_URL=http://localhost:3100 node scripts/test-interview-browser.mjs
 import { launch, BASE, sleep } from "./browser.mjs";
 import { JOBS, seedUser } from "./ask-helpers.mjs";
@@ -14,7 +14,12 @@ async function run(name, init, expectOk) {
   const { page, close } = await launch();
   await page.evaluateOnNewDocument(init);
   await page.setRequestInterception(true);
-  page.on("request", (r) => (r.url().endsWith("/api/tts") && r.method() === "GET" ? r.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ elevenlabs: true, perSession: 2500 }) }) : r.continue()));
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/tts") && r.method() === "GET") return r.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ elevenlabs: true, perSession: 2500 }) });
+    // this test is about the browser's own dictation: ElevenLabs dictation is off here (test-scribe covers it)
+    if (r.url().endsWith("/api/stt") && r.method() === "GET") return r.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ available: false }) });
+    r.continue();
+  });
   await seedUser(page, "saved-jobs", { lang: "id" });
   await page.goto(`${BASE}/interview?job=${JOBS[1].id}`, { waitUntil: "networkidle0" });
   await page.waitForSelector('[data-testid="iv-voice"]');

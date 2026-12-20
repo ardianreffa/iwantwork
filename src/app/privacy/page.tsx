@@ -73,6 +73,10 @@ const SECTIONS: Section[] = [
         id: "Suara pewawancara (opsional): hanya teks yang diucapkan pewawancara (pertanyaannya) yang dikirim ke ElevenLabs untuk diubah menjadi suara. Jawabanmu tidak. Kalau batas suara tercapai, suara bawaan browser yang dipakai.",
       },
       {
+        en: "ElevenLabs dictation (optional, any browser): when you choose it, the recording of your spoken answer (at most 60 seconds) is sent to ElevenLabs to turn it into text. It is not stored by iwantwork: only the text comes back, into your answer box, for you to check before sending.",
+        id: "Dikte ElevenLabs (opsional, semua browser): kalau kamu memilihnya, rekaman jawaban yang kamu ucapkan (maks 60 detik) dikirim ke ElevenLabs untuk diubah jadi teks. Rekaman itu tidak disimpan oleh iwantwork: hanya teksnya yang kembali, ke kotak jawabanmu, untuk kamu cek sebelum dikirim.",
+      },
+      {
         en: "Dictation (optional): Chrome's speech recognition sends your voice to Google to turn it into text. You can always type instead.",
         id: "Dikte (opsional): pengenalan suara Chrome mengirim suaramu ke Google untuk diubah menjadi teks. Kamu selalu bisa mengetik saja.",
       },
@@ -103,7 +107,7 @@ const SERVICES: { name: string; what: Text }[] = [
   { name: "OpenUI Gateway (Thesys)", what: { en: "Backup AI, and the OpenUI component language", id: "AI cadangan, dan bahasa komponen OpenUI" } },
   { name: "JSearch (RapidAPI)", what: { en: "Job vacancies: keywords and location only", id: "Lowongan kerja: hanya kata kunci dan lokasi" } },
   { name: "Jooble", what: { en: "Job vacancies: keywords and location only", id: "Lowongan kerja: hanya kata kunci dan lokasi" } },
-  { name: "ElevenLabs", what: { en: "Interviewer voice: question text only", id: "Suara pewawancara: hanya teks pertanyaan" } },
+  { name: "ElevenLabs", what: { en: "Interviewer voice (question text only); ElevenLabs dictation if you choose it (your recorded answer, not stored by iwantwork)", id: "Suara pewawancara (hanya teks pertanyaan); Dikte ElevenLabs bila kamu memilihnya (rekaman jawabanmu, tidak disimpan iwantwork)" } },
   { name: "Google (Chrome)", what: { en: "Dictation, only when you use it", id: "Dikte, hanya saat kamu memakainya" } },
   { name: "Vercel", what: { en: "Hosts the app and its server", id: "Tempat aplikasi dan servernya berjalan" } },
 ];
