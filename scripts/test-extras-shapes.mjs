@@ -3,6 +3,7 @@
 // name (TextStyle … on, one Undo step). Usage: BASE_URL=http://localhost:3100 node scripts/test-extras-shapes.mjs
 import { launch, BASE, sleep } from "./browser.mjs";
 import { seedState } from "./seed.mjs";
+import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 const { page, logs, close } = await launch();
 await page.setViewport({ width: 1440, height: 1000 });
@@ -16,6 +17,29 @@ async function settled() {
   await sleep(500);
   await page.waitForFunction(() => document.querySelector('[data-testid="pdf-preview-box"]')?.dataset.busy === "0", { timeout: 40000, polling: 200 });
   await sleep(800);
+}
+/** The fill colour in force when the name's first word is drawn in the PDF the page shows. */
+async function nameIsWhite() {
+  const b64 = await page.evaluate(async () => {
+    const src = document.querySelector('[data-testid="pdf-preview"]').src.split("#")[0];
+    const buf = new Uint8Array(await (await fetch(src)).arrayBuffer());
+    let s = "";
+    for (const c of buf) s += String.fromCharCode(c);
+    return btoa(s);
+  });
+  const doc = await getDocument({ data: new Uint8Array(Buffer.from(b64, "base64")) }).promise;
+  const pg = await doc.getPage(1);
+  const ops = await pg.getOperatorList();
+  // pdf.js reports fills as setFillRGBColor with a hex string; the first text show after the name's colour
+  const text = (await pg.getTextContent()).items.map((i) => i.str).join(" ");
+  if (!/RINA|Rina/.test(text)) return false;
+  let fill = "";
+  const seen = [];
+  for (let i = 0; i < ops.fnArray.length; i++) {
+    if (ops.fnArray[i] === OPS.setFillRGBColor) fill = String(ops.argsArray[i][0]).toLowerCase();
+    if (ops.fnArray[i] === OPS.showText) seen.push(fill);
+  }
+  return seen.includes("#ffffff");
 }
 async function load(template, program) {
   await page.goto(BASE + "/", { waitUntil: "networkidle0" });
@@ -65,6 +89,34 @@ try {
   await page.click('[data-testid="undo-page"]');
   await sleep(400);
   check((await code()) === before, "one Undo takes it back");
+
+  // ---- a black shape behind the name + Use light text: white stays white (program and PDF), no "darkened" note
+  for (const tpl of ["boldname", "swissclean", "grid"]) {
+    const black = ['root = Col([card])', 'card = StyleCard("", "#1f5fbf", layout, font, section, [], null, [], [f1], [])', `layout = Layout("${tpl}")`, 'font = FontPair("display")', 'section = SectionStyle("template")', 'f1 = FreeShape("corner-block", 24, 24, 547, 150, "#000000", 1, true)'].join("\n");
+    await load(tpl, black);
+    await page.$eval('[data-testid="shape-0"]', (e) => e.scrollIntoView({ block: "center" }));
+    const hb = await (await page.$('[data-testid="shape-0"]')).boundingBox();
+    await page.mouse.click(hb.x + 10, hb.y + 10);
+    await sleep(300);
+    if (!(await page.$('[data-testid="use-light-text"]'))) {
+      check(false, `${tpl}: "Use light text" offered for a black shape behind the name`);
+      continue;
+    }
+    await page.click('[data-testid="use-light-text"]');
+    await sleep(500);
+    await settled();
+    const c2 = await code();
+    const note = await page.$eval('[data-testid="editor-contrast-note"]', (e) => e.textContent).catch(() => "");
+    const fills = await page.evaluate(async () => {
+      const src = document.querySelector('[data-testid="pdf-preview"]').src.split("#")[0];
+      const t = new TextDecoder("latin1").decode(new Uint8Array(await (await fetch(src)).arrayBuffer()));
+      return t.length;
+    });
+    check(/TextStyle\("name", null, null, "#ffffff", null, null, "#000000"\)/.test(c2) && !/darkened|digelapkan/.test(note), `${tpl}: the name stays #ffffff in the program, no darkening note ${note ? `("${note.slice(0, 50)}")` : ""}`);
+    // the PDF: the name's words are drawn white (read with pdf.js operator list)
+    const white = await nameIsWhite();
+    check(white, `${tpl}: the downloaded PDF draws the name in white (${fills} bytes)`);
+  }
 } catch (e) {
   fails++;
   console.log("ERROR", e.message);

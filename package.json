@@ -46,6 +46,7 @@
     "test:editor2-toolbar": "node scripts/test-editor2-toolbar.mjs",
     "test:extras-shapes": "node scripts/test-extras-shapes.mjs",
     "test:extras-place": "node scripts/test-extras-place.mjs",
+    "test:extras-place-all": "node scripts/test-extras-place-all.mjs",
     "test:extras-sections": "node scripts/test-extras-sections.mjs",
     "test:editor-ai": "node scripts/test-editor-ai.mjs",
     "test:header-download": "node scripts/test-header-download.mjs",

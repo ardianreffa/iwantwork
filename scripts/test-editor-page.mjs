@@ -174,9 +174,9 @@ try {
   });
   await sleep(900);
   const n2 = await page.$eval('[data-testid="editor-contrast-note"]', (e) => e.innerText).catch(() => "");
-  check(/Warna nama digelapkan sedikit agar tetap terbaca/.test(n2) && !/#[0-9a-f]{6}/i.test(n2) && !!(await page.$('[data-testid="adjust-swatches"]')), `name colour note: "${n2.split("\n")[0]}" + before → after swatches`);
+  check(/Warna nama pilihanmu dan tidak diubah, tapi kontrasnya di sini hanya \d+,\d:1/.test(n2) && !/#[0-9a-f]{6}/i.test(n2) && /"#ffee88"/.test(await code()), `the user's own name colour is kept, with a warning: "${n2.split("\n")[0]}"`);
   const cl = await page.$eval('[data-testid="editor-contrast"]', (e) => e.textContent);
-  check(/Kontras nama: disesuaikan/.test(cl) && !/:1/.test(cl), `contrast line: ${cl}`);
+  check(/Kontras nama: rendah ⚠/.test(cl), `contrast line: ${cl}`);
   // the size control keeps its place in the grid
   const pos = async () => page.$eval('[data-testid="tb-size"]', (e) => e.getBoundingClientRect().left);
   const p1 = await pos();

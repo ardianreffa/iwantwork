@@ -64,8 +64,8 @@ try {
   await sleep(1200);
   const c = await code();
   const hc = /TextStyle\("headings", "tinos", null, "(#[0-9a-f]{6})"\)/.exec(c)?.[1];
-  check(!!hc && hc !== "#ffee00", `a light yellow heading colour is darkened in the program: ${hc}`);
-  check(!!(await page.$('[data-testid="editor-contrast-note"]')), "…and a note says the colour was adjusted for readability");
+  check(hc === "#ffee00", `the user's own light yellow heading colour is kept in the program: ${hc}`);
+  check(/kontrasnya di sini hanya/.test(await page.$eval('[data-testid="editor-contrast-note"]', (e) => e.textContent).catch(() => "")), "…and a note warns that it may be hard to read");
   check(/TextStyle\("body", "arimo"\)/.test(c), "body font arimo in the program");
   await setValue('[data-testid="tb-accent"]', "#2f6b3a");
   await sleep(800);

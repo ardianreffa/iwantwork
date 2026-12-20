@@ -27,7 +27,7 @@ export function useDocProps(versionId: string | null): CvDocumentProps | null {
   // reader's rules (also for a program restored from a backup)
   const aiProgram = useApp((s) => s.aiStyle?.program ?? "");
   const aiCustoms = useApp((s) => s.customs);
-  const style = useMemo(() => (aiProgram ? styleFromProgram(aiProgram, { layout: template, accent }, { layout: template }) : null), [aiProgram, template, accent]);
+  const style = useMemo(() => (aiProgram ? styleFromProgram(aiProgram, { layout: template, accent }, { layout: template, own: true }) : null), [aiProgram, template, accent]);
   if (!cv) return null;
   const base: CvDocumentProps = { cv, profile, template, format, labels, accent, showPhoto: showPhoto ?? format === "id", custom, paper };
   // the style's layout keeps that layout's own Customize choices (size, spacing, side)
@@ -76,6 +76,6 @@ export function docPropsFromState(s: AppState): CvDocumentProps | null {
     contact: t("section.contact"), birthDate: t("section.birthDate"), phone: t("section.phone"), email: t("section.email"), address: t("section.address"), page: t("section.page"),
   };
   const base: CvDocumentProps = { cv, profile: s.profile, template: s.template, format: s.format, labels, accent: s.accent, showPhoto: s.showPhoto ?? s.format === "id", custom: s.customs[s.template], paper: paperFor(s.paper, s.format) };
-  const style = s.aiStyle?.program ? styleFromProgram(s.aiStyle.program, { layout: s.template, accent: s.accent }, { layout: s.template }) : null;
+  const style = s.aiStyle?.program ? styleFromProgram(s.aiStyle.program, { layout: s.template, accent: s.accent }, { layout: s.template, own: true }) : null;
   return style ? applyAiStyle({ ...base, custom: s.customs[style.layout] }, style) : base;
 }

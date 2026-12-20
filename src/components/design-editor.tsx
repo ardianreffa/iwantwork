@@ -58,6 +58,10 @@ export function AdjustNotes({ L }: { L: (en: string, id: string) => string }) {
         `Bentuk ${(a.index ?? 0) + 1} ada di belakang teks, jadi dibuat lebih pucat (${Math.round(Number(a.before) * 100)}% → ${Math.round(Number(a.after) * 100)}%) agar teks tetap terbaca.`,
       );
     const who = { name: L("The name colour", "Warna nama"), headings: L("The heading colour", "Warna judul"), accent: L("The accent colour", "Warna aksen") }[a.what];
+    if (a.ratio !== undefined) {
+      const r = L(a.ratio.toFixed(1), a.ratio.toFixed(1).replace(".", ","));
+      return L(`${who} is your choice and stays as it is, but its contrast here is only ${r}:1 (4.5:1 reads well): it may be hard to read.`, `${who} pilihanmu dan tidak diubah, tapi kontrasnya di sini hanya ${r}:1 (4,5:1 mudah dibaca): mungkin sulit dibaca.`);
+    }
     return a.lighter ? L(`${who} was lightened a little so it stays readable`, `${who} dicerahkan sedikit agar tetap terbaca`) : L(`${who} was darkened a little so it stays readable`, `${who} digelapkan sedikit agar tetap terbaca`);
   };
   return (
@@ -65,7 +69,7 @@ export function AdjustNotes({ L }: { L: (en: string, id: string) => string }) {
       {adjust.map((a, i) => (
         <span key={i} className="row gap-8" style={{ alignItems: "center" }}>
           <span>{line(a)}</span>
-          {a.what !== "shape" && (
+          {a.what !== "shape" && a.ratio === undefined && (
             <span className="row gap-4" style={{ alignItems: "center" }} data-testid="adjust-swatches">
               {sw(a.before)} → {sw(a.after)}
             </span>
@@ -132,15 +136,17 @@ export function DesignEditor() {
 /** "Name contrast: good ✓" or "adjusted" (no ratios, no hex codes). */
 function ContrastLine({ style, L }: { style: Editable; L: (en: string, id: string) => string }) {
   const adjust = useDesignUi((s) => s.adjust);
-  const rows: [string, boolean][] = [];
-  if (style.text.name?.color) rows.push([L("Name contrast", "Kontras nama"), adjust.some((a) => a.what === "name")]);
-  if (style.text.headings?.color) rows.push([L("Heading contrast", "Kontras judul"), adjust.some((a) => a.what === "headings")]);
+  const low = (style as { lowContrast?: { target: string }[] }).lowContrast ?? [];
+  const rows: [string, "low" | "adj" | "ok"][] = [];
+  const state = (t: "name" | "headings") => (low.some((x) => x.target === t) ? "low" : adjust.some((a) => a.what === t && a.ratio === undefined) ? "adj" : "ok");
+  if (style.text.name?.color) rows.push([L("Name contrast", "Kontras nama"), state("name")]);
+  if (style.text.headings?.color) rows.push([L("Heading contrast", "Kontras judul"), state("headings")]);
   if (!rows.length) return null;
   return (
     <div className="small" data-testid="editor-contrast">
-      {rows.map(([n, adj]) => (
-        <span key={n} style={{ marginRight: 16 }}>
-          {n}: {adj ? L("adjusted", "disesuaikan") : L("good ✓", "baik ✓")}
+      {rows.map(([n, st]) => (
+        <span key={n} style={{ marginRight: 16 }} data-state={st}>
+          {n}: {st === "low" ? L("low ⚠ (your colour is kept)", "rendah ⚠ (warnamu tetap dipakai)") : st === "adj" ? L("adjusted", "disesuaikan") : L("good ✓", "baik ✓")}
         </span>
       ))}
     </div>

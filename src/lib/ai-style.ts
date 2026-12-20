@@ -170,6 +170,8 @@ export type AiStyle = {
   places: { qr?: { x: number; y: number }; name?: { x: number; y: number; loose?: boolean }; photo?: { x: number; y: number; loose?: boolean } };
   /** What the reader changed to keep the rules (for the card and the tests). */
   fixes: string[];
+  /** The user's own program (opts.own): name / heading colours kept as chosen, low contrast only reported. */
+  lowContrast?: { target: "name" | "headings"; ratio: number }[];
 };
 
 /** `loose`: "Free design" (the user's switch): no opacity limit behind text; the page editor warns about readability instead. */
@@ -261,7 +263,7 @@ export const wishChangesLayout = (wish: string) =>
  * the style then uses that layout whatever the program says (the AI picks colour, fonts,
  * headings and shapes; the layout follows the user unless their wish asked for another).
  */
-export function styleFromProgram(program: string, fallback: { layout?: TemplateId; accent?: string } = {}, opts: { layout?: TemplateId } = {}): AiStyle | null {
+export function styleFromProgram(program: string, fallback: { layout?: TemplateId; accent?: string } = {}, opts: { layout?: TemplateId; own?: boolean } = {}): AiStyle | null {
   if (!program || !/StyleCard\s*\(/.test(program)) return null;
   let root: ElementNode | null = null;
   try {
@@ -339,6 +341,7 @@ export function styleFromProgram(program: string, fallback: { layout?: TemplateI
   const reason = words.slice(0, MAX_REASON_WORDS).join(" ");
 
   const text: TextStyles = {};
+  const lowContrast: NonNullable<AiStyle["lowContrast"]> = [];
   // the "Free design" shapes (opacity as written): text may be meant to sit on one of them
   const looseBg = new Map<string, string>();
   for (const f of Array.isArray(p.free) ? p.free : []) {
@@ -364,9 +367,16 @@ export function styleFromProgram(program: string, fallback: { layout?: TemplateI
       else fixes.push(`${target}: "on" ignored (no Free design shape ${JSON.stringify(x.on)})`);
     }
     if (color && target !== "body") {
-      const ok = readableOn(color, on ? looseBg.get(on)! : textBackground(layout, target, accent));
-      if (ok !== color) fixes.push(`${target} colour ${color} adjusted to ${ok} so text stays readable`);
-      color = ok;
+      // contrast against what the text sits on: the Free design shape it is meant for, else the page / band
+      const bg = on ? looseBg.get(on)! : textBackground(layout, target, accent);
+      const ok = readableOn(color, bg);
+      if (ok !== color && opts.own) {
+        // the user's own choice (a picker, "Use light text"): kept, with a warning; never changed silently
+        lowContrast.push({ target: target as "name" | "headings", ratio: Math.round(contrast(color, bg) * 10) / 10 });
+      } else {
+        if (ok !== color) fixes.push(`${target} colour ${color} adjusted to ${ok} so text stays readable`);
+        color = ok;
+      }
     } else color = undefined;
     // alignment and weight: only what the layout can do (see ALIGN_SUPPORT)
     let align: string | undefined;
@@ -455,7 +465,7 @@ export function styleFromProgram(program: string, fallback: { layout?: TemplateI
     places.qr = { x: qx, y: qy };
   }
 
-  return { layout, accent, font, heading, band, shapes, reason, text, free, places, fixes };
+  return { layout, accent, font, heading, band, shapes, reason, text, free, places, fixes, ...(lowContrast.length && { lowContrast }) };
 }
 
 /** What to draw for a FreeShape (points; the opacity is applied by the caller). */

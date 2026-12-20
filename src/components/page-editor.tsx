@@ -133,6 +133,7 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
   // a shape the reader refused (should not happen; shown instead of doing nothing)
   const [addFailed, setAddFailed] = useState<{ kind: FreeKind; why: string } | null>(null);
   const fullName = useApp((s) => s.profile.fullName);
+  const headline = useApp((s) => s.cv?.headline ?? "");
   // name / photo moving: the copied pixels (and the empty place they left), the place being checked, a refusal
   const [ghost, setGhost] = useState<{ what: Block; src: string; box: Box; from: Box } | null>(null);
   const [pending, setPending] = useState<{ what: Block; blob: Blob | null } | null>(null);
@@ -226,15 +227,26 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
     const t = setTimeout(() => {
       if (!live.current) setGhost(null);
       if (!shown) return;
-      // its own text: the middle of the word lies in its box (big type has glyph boxes taller than its lines)
-      const within = (box: Box, t: Box) => { const cx = t.x + t.w / 2; const cy = t.y + t.h / 2; return cx >= box.x - 4 && cx <= box.x + box.w + 4 && cy >= box.y - 4 && cy <= box.y + box.h + 4; };
+      // the block's own text, by what it says (not by where it is: after the page reflows, other text can
+      // rise into the box): the words of the name and the job title for the name block; nothing for the photo
+      const ownWords = [...fullName.split(/\s+/), ...headline.split(/\s+/)].map((w) => w.toUpperCase().replace(/[^\p{L}\p{N}]/gu, "")).filter((w) => w.length > 1);
+      const own = (b: Block, t: { s: string }) => {
+        if (b !== "name") return false;
+        const ws = t.s.toUpperCase().split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, "")).filter(Boolean);
+        return ws.length > 0 && ws.every((w) => ownWords.includes(w));
+      };
+      // the new page picture: does anything else overlap the placed block? (1 pt of slack for touching lines)
+      const shrink = (b: Box): Box => ({ x: b.x + 1, y: b.y + 1, w: Math.max(0, b.w - 2), h: Math.max(0, b.h - 2) });
+      const clashOf = (b: Block) => {
+        const bx = geo[b];
+        return bx ? geo.texts.find((t) => !own(b, t) && t.s.trim() && overlaps(shrink(bx), shrink(t))) : undefined;
+      };
       if (!pending) {
         // placed by "Change with AI" (or restored): the same rule, back to the template's place when it covers text
         for (const b of ["name", "photo"] as Block[]) {
           const at = shown.places[b];
-          const bx = geo[b];
-          if (!at || at.loose || !bx) continue;
-          const over = geo.texts.find((t) => !within(bx, t) && overlaps(bx, t));
+          if (!at || at.loose) continue;
+          const over = clashOf(b);
           if (over) {
             const places = { ...shown.places };
             delete places[b];
@@ -247,11 +259,8 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
       }
       if (pending.blob === blob) return;
       setPending(null);
-      const box = geo[pending.what];
-      if (!box) return;
-      // its own text: the middle of the word lies in its box (big type has glyph boxes taller than its lines)
-      const inside = (t: Box) => { const cx = t.x + t.w / 2; const cy = t.y + t.h / 2; return cx >= box.x - 4 && cx <= box.x + box.w + 4 && cy >= box.y - 4 && cy <= box.y + box.h + 4; };
-      const clash = geo.texts.find((t) => !inside(t) && overlaps(box, t));
+      if (!geo[pending.what]) return;
+      const clash = clashOf(pending.what);
       // covering text is only allowed with Free design: otherwise back to where it was, with a note
       if (clash && !shown.places[pending.what]?.loose) {
         undo();
@@ -481,6 +490,15 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
   // the contrast of the texts it really covers (all page text colours when nothing is known yet)
   const selContrast = !sel ? 21 : kinds.size ? Math.min(...[...kinds].flatMap(kindColors).map((c) => contrast(c, shapeBg))) : worstContrast(sel.color, Math.min(sel.opacity, 1), shown.accent, shown.text);
   const lightable = [...kinds].filter((k) => k === "name" || k === "headings") as ("name" | "headings")[];
+  // light text meant for a shape, partly off that shape: a warning (never changed by itself)
+  const offShape = (["name", "headings"] as const).filter((k) => {
+    const on = shown?.text[k]?.on;
+    if (!on || !geo) return false;
+    const under = free.filter((f) => f.color === on);
+    const mine = geo.texts.filter((t) => (k === "name" ? nameWords.some((w) => t.s.toUpperCase().includes(w)) : headTexts.includes(t.s.trim().toLowerCase())));
+    const inShape = (t: Box) => under.some((f) => t.x >= f.x - 1 && t.y >= f.y - 1 && t.x + t.w <= f.x + f.w + 1 && t.y + t.h <= f.y + f.h + 1);
+    return mine.some((t) => !inShape(t));
+  });
   /** "Use light text": the covered name / headings get a light colour meant for this shape (TextStyle … on), one Undo step. */
   function useLightText() {
     if (!sel || !shown) return;
@@ -490,7 +508,15 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
     commit({ ...shown, text });
   }
   const ratio = (n: number) => (lang === "en" ? n.toFixed(1) : n.toFixed(1).replace(".", ","));
-  const setShape = (patch: Partial<FreeShapeT>, wait = 0) => selected?.kind === "shape" && commit({ ...shown, free: free.map((x, j) => (j === selected.i ? { ...x, ...patch } : x)) }, wait);
+  const setShape = (patch: Partial<FreeShapeT>, wait = 0) => {
+    if (selected?.kind !== "shape") return;
+    // light text meant for this shape keeps pointing at it when its colour changes
+    const text = { ...shown.text };
+    const old = free[selected.i]?.color;
+    if (patch.color && old)
+      for (const k of ["name", "headings"] as const) if (text[k]?.on === old) text[k] = { ...text[k], on: patch.color };
+    commit({ ...shown, text, free: free.map((x, j) => (j === selected.i ? { ...x, ...patch } : x)) }, wait);
+  };
   // geometry warnings: the QR over text (other than its own label)
   const qrOverText = !!qrNow && !!geo && geo.texts.some((t) => overlaps(qrNow, t) && !(t.x >= qrNow.x - 1 && t.x + t.w <= qrNow.x + qrNow.w + 1 && t.y >= qrNow.y - 2 && t.y + t.h <= qrNow.y + qrLabelH + 4));
   const shapesOverText = geo ? free.map((f, i) => (f.opacity > 0.35 && geo.texts.some((t) => overlaps(f, t)) ? i : -1)).filter((i) => i >= 0) : [];
@@ -514,7 +540,7 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
               commit({ ...shown, free: [...free, newShape(kd, shown)] });
               // the reader checked it: tell the user if the shape did not make it in
               const app = useApp.getState();
-              const back = app.aiStyle ? styleFromProgram(app.aiStyle.program, { layout: app.template, accent: app.accent }, { layout: app.template }) : null;
+              const back = app.aiStyle ? styleFromProgram(app.aiStyle.program, { layout: app.template, accent: app.accent }, { layout: app.template, own: true }) : null;
               if (!back || back.free.length <= free.length) {
                 // say why (the reader's own reason) and leave a trace for a bug report
                 const why = back ? (back.fixes.filter((f) => /shape|more than/.test(f)).at(-1) ?? "") : "the design program could not be read";
@@ -687,6 +713,13 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
      </div>
 
       <AdjustNotes L={L} />
+      {offShape.length > 0 && (
+        <div className="notice notice-warn small" data-testid="light-off-shape">
+          {offShape.includes("name")
+            ? L("Part of the light name is outside its dark shape and may be hard to read there. Move or enlarge the shape, or change the colour.", "Sebagian nama terang ada di luar bentuk gelapnya dan mungkin sulit dibaca di sana. Geser atau perbesar bentuknya, atau ganti warnanya.")
+            : L("Some light headings are outside their dark shape and may be hard to read there.", "Sebagian judul terang ada di luar bentuk gelapnya dan mungkin sulit dibaca di sana.")}
+        </div>
+      )}
       {secNote && (
         <div className="small muted" role="status" data-testid="sec-note">
           {secNote} {L("Sections on page 2 move in the Section order list.", "Bagian di halaman 2 dipindah lewat daftar Urutan bagian.")}

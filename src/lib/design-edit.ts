@@ -16,7 +16,7 @@ import { type TemplateId, useApp } from "./store";
 export type Editable = Omit<AiStyle, "fixes">;
 export type Selection = { kind: "shape"; i: number } | { kind: "qr" } | { kind: "name" } | { kind: "photo" } | null;
 /** A colour the reader changed so text stays readable: shown as before → after. */
-export type Adjust = { what: "name" | "headings" | "accent" | "shape"; before: string; after: string; lighter: boolean; index?: number };
+export type Adjust = { what: "name" | "headings" | "accent" | "shape"; before: string; after: string; lighter: boolean; index?: number; ratio?: number };
 
 type UiState = {
   past: (string | null)[];
@@ -80,7 +80,7 @@ export function useEditable(): { style: AiStyle | null; base: Editable | null; s
   const font = useApp((s) => s.customs[s.template]?.font ?? DEFAULT_FONT[s.template]);
   const program = useApp((s) => s.aiStyle?.program ?? "");
   const draft = useDesignUi((s) => s.draft);
-  const style = useMemo(() => (program ? styleFromProgram(program, { layout: template, accent }, { layout: template }) : null), [program, template, accent]);
+  const style = useMemo(() => (program ? styleFromProgram(program, { layout: template, accent }, { layout: template, own: true }) : null), [program, template, accent]);
   const base = useMemo((): Editable | null => {
     if (!isAiLayout(template)) return null;
     if (style) return style;
@@ -101,7 +101,7 @@ export function commit(next: Editable, wait = 0) {
     "design-edit",
     () => {
       const app = useApp.getState();
-      const checked = styleFromProgram(programFromStyle(next), { layout: app.template, accent: app.accent }, { layout: app.template });
+      const checked = styleFromProgram(programFromStyle(next), { layout: app.template, accent: app.accent }, { layout: app.template, own: true });
       useDesignUi.setState({ draft: null, adjust: checked ? adjustments(next, checked) : [] });
       writeProgram(checked ? programFromStyle(checked) : null);
     },
@@ -118,6 +118,11 @@ function adjustments(asked: Editable, got: AiStyle): Adjust[] {
   add("accent", asked.accent, got.accent);
   add("name", asked.text.name?.color, got.text.name?.color);
   add("headings", asked.text.headings?.color, got.text.headings?.color);
+  // the user's own colour, kept: only a warning when it is hard to read on what it sits on
+  for (const w of got.lowContrast ?? []) {
+    const c = got.text[w.target]?.color ?? "";
+    out.push({ what: w.target, before: c, after: c, lighter: false, ratio: w.ratio });
+  }
   // a shape over the text area made paler (before / after = opacity)
   (asked.free ?? []).forEach((f, i) => {
     const g = got.free[i];
