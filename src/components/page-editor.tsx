@@ -15,10 +15,11 @@
  */
 import { useEffect, useRef, useState } from "react";
 
-import { FREE_KINDS, type FreeKind, freePrims, type FreeShapeT, inMargin, LAYOUT_PAD, GRID, MAX_ALL_SHAPES, opacityCap, worstContrast, PAGE_PT, QR_SIZE, qrBox, styleFromProgram } from "@/lib/ai-style";
+import { blend, contrast, FREE_KINDS, type FreeKind, freePrims, readableOn, TEXT_INK, type FreeShapeT, inMargin, LAYOUT_PAD, GRID, MAX_ALL_SHAPES, opacityCap, worstContrast, PAGE_PT, QR_SIZE, qrBox, styleFromProgram } from "@/lib/ai-style";
 import { commit, type Editable, useDesignUi, useEditable } from "@/lib/design-edit";
 import { qrPath } from "@/lib/qr-path";
 import { useApp } from "@/lib/store";
+import { useCvLabels } from "@/lib/use-doc-props";
 
 import { AdjustNotes, HistoryButtons } from "./design-editor";
 
@@ -128,7 +129,9 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
   const live = useRef<Drag | null>(null);
   const [err, setErr] = useState(false);
   // a shape the reader refused (should not happen; shown instead of doing nothing)
-  const [addFailed, setAddFailed] = useState<FreeKind | null>(null);
+  const [addFailed, setAddFailed] = useState<{ kind: FreeKind; why: string } | null>(null);
+  const fullName = useApp((s) => s.profile.fullName);
+  const labels = useCvLabels();
   // zoom (saved in this browser) and the room the column gives the page
   const [zoom, setZoomState] = useState<Zoom>(readZoom);
   const [room, setRoom] = useState({ w: 780, h: 700 });
@@ -322,7 +325,24 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
   const sel = selected?.kind === "shape" ? free[selected.i] : null;
   const capPct = sel ? Math.round(opacityCap(sel, sel.color, shown.layout, shown.accent, shown.text, sel.loose) * 100) : 100;
   const selInMargin = sel ? inMargin(sel, shown.layout) : true;
-  const selContrast = sel ? worstContrast(sel.color, Math.min(sel.opacity, 1), shown.accent, shown.text) : 21;
+  // which kinds of text this shape covers (from the page's own text): the name, section headings, body text
+  const covered = sel && geo ? geo.texts.filter((t) => overlaps(sel, t)) : [];
+  const nameWords = fullName.toUpperCase().split(/\s+/).filter((w) => w.length > 1);
+  const headTexts = Object.values(labels).filter(Boolean).map((x) => String(x).trim().toLowerCase());
+  const kinds = new Set(covered.map((t) => (nameWords.some((w) => t.s.toUpperCase().includes(w)) ? "name" : headTexts.includes(t.s.trim().toLowerCase()) ? "headings" : "body")));
+  const shapeBg = sel ? blend(sel.color, Math.min(sel.opacity, 1)) : "#ffffff";
+  const kindColors = (k: string) => (k === "name" ? [shown.text.name?.color ?? TEXT_INK] : k === "headings" ? [shown.text.headings?.color ?? TEXT_INK] : [TEXT_INK, "#555555"]);
+  // the contrast of the texts it really covers (all page text colours when nothing is known yet)
+  const selContrast = !sel ? 21 : kinds.size ? Math.min(...[...kinds].flatMap(kindColors).map((c) => contrast(c, shapeBg))) : worstContrast(sel.color, Math.min(sel.opacity, 1), shown.accent, shown.text);
+  const lightable = [...kinds].filter((k) => k === "name" || k === "headings") as ("name" | "headings")[];
+  /** "Use light text": the covered name / headings get a light colour meant for this shape (TextStyle … on), one Undo step. */
+  function useLightText() {
+    if (!sel || !shown) return;
+    const light = readableOn("#ffffff", shapeBg);
+    const text = { ...shown.text };
+    for (const k of lightable) text[k] = { ...(text[k] ?? {}), color: light, on: sel.color };
+    commit({ ...shown, text });
+  }
   const ratio = (n: number) => (lang === "en" ? n.toFixed(1) : n.toFixed(1).replace(".", ","));
   const setShape = (patch: Partial<FreeShapeT>, wait = 0) => selected?.kind === "shape" && commit({ ...shown, free: free.map((x, j) => (j === selected.i ? { ...x, ...patch } : x)) }, wait);
   // geometry warnings: the QR over text (other than its own label)
@@ -349,7 +369,12 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
               // the reader checked it: tell the user if the shape did not make it in
               const app = useApp.getState();
               const back = app.aiStyle ? styleFromProgram(app.aiStyle.program, { layout: app.template, accent: app.accent }, { layout: app.template }) : null;
-              if (!back || back.free.length <= free.length) return setAddFailed(kd);
+              if (!back || back.free.length <= free.length) {
+                // say why (the reader's own reason) and leave a trace for a bug report
+                const why = back ? (back.fixes.filter((f) => /shape|more than/.test(f)).at(-1) ?? "") : "the design program could not be read";
+                console.warn(`[editor] adding a ${kd} was refused: ${why || "unknown reason"} (shapes ${total}/${MAX_ALL_SHAPES})`);
+                return setAddFailed({ kind: kd, why });
+              }
               setAddFailed(null);
               select({ kind: "shape", i: free.length });
             }}
@@ -386,7 +411,7 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
       </div>
 
       {/* a fixed-height slot: selecting something must never shift the page under the pointer mid-drag */}
-      <div style={{ height: 88 }} data-testid="shape-panel-slot">
+      <div style={{ height: 108 }} data-testid="shape-panel-slot">
         {sel && selected?.kind === "shape" ? (
           <div className="card-soft stack gap-4" style={{ padding: "8px 12px", height: "100%", boxSizing: "border-box", overflow: "hidden", justifyContent: "center" }} data-testid="shape-panel">
             <div className="row gap-12 wrap" style={{ alignItems: "center" }}>
@@ -438,8 +463,14 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
               </button>
             </div>
             {sel.loose && !selInMargin && selContrast < 4.5 ? (
-              <span className="small" style={{ color: "#a4262c" }} data-testid="free-warning">
+              <span className="small row gap-8 wrap" style={{ color: "#a4262c", alignItems: "center" }} data-testid="free-warning">
                 {L(`Text on top of this shape may be hard to read (contrast ${ratio(selContrast)}:1; at least 4.5:1 is comfortable). It is allowed because Free design is on.`, `Teks di atas bentuk ini mungkin sulit dibaca (kontras ${ratio(selContrast)}:1; minimal 4,5:1 baru nyaman). Tetap diizinkan karena Desain bebas aktif.`)}
+                {lightable.length > 0 && (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={useLightText} data-testid="use-light-text" title={L("The name / headings on this shape get a light colour (one Undo step)", "Nama / judul di atas bentuk ini diberi warna terang (bisa di-Urungkan)")}>
+                    {L("Use light text", "Pakai teks terang")}
+                  </button>
+                )}
+                {kinds.has("body") && <span data-testid="body-covered">{L("Body text stays dark: move the shape off the body text.", "Teks isi tetap gelap: geser bentuk dari teks isi.")}</span>}
               </span>
             ) : sel.loose ? (
               <span className="small muted" data-testid="free-note">
@@ -470,7 +501,8 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
       <AdjustNotes L={L} />
       {addFailed && (
         <div className="notice notice-warn small" data-testid="add-failed">
-          {L(`The ${KIND_NAMES[addFailed][0].toLowerCase()} could not be added (the page rules did not accept it). Try another kind or Undo.`, `${KIND_NAMES[addFailed][1]} tidak bisa ditambahkan (aturan halaman tidak menerimanya). Coba jenis lain atau Urungkan.`)}
+          {L(`The ${KIND_NAMES[addFailed.kind][0].toLowerCase()} could not be added (the page rules did not accept it). Try another kind or Undo.`, `${KIND_NAMES[addFailed.kind][1]} tidak bisa ditambahkan (aturan halaman tidak menerimanya). Coba jenis lain atau Urungkan.`)}
+          {addFailed.why && <span className="mono" style={{ display: "block", marginTop: 4, opacity: 0.8 }} data-testid="add-failed-why">{addFailed.why}</span>}
         </div>
       )}
       {qrOverText && (
