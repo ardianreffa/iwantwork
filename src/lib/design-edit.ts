@@ -26,6 +26,9 @@ type UiState = {
   /** the style shown while a colour picker or slider is still moving (written when it settles) */
   draft: Editable | null;
   select: (s: Selection) => void;
+  /** what the toolbar formats: chosen there, or by clicking that kind of text on the page */
+  textTarget: "name" | "headings" | "body";
+  setTextTarget: (t: "name" | "headings" | "body") => void;
 };
 export const useDesignUi = create<UiState>()((set) => ({
   past: [],
@@ -34,6 +37,8 @@ export const useDesignUi = create<UiState>()((set) => ({
   adjust: [],
   draft: null,
   select: (selected) => set({ selected }),
+  textTarget: "name",
+  setTextTarget: (textTarget) => set({ textTarget }),
 }));
 
 const HISTORY = 60;

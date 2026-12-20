@@ -2692,3 +2692,13 @@ body:has(.landing) {
   font-size: 13px;
   padding: 0 6px;
 }
+
+/* the text clicked on the page (what the toolbar now formats) */
+.pe-text-hi {
+  position: absolute;
+  border: 1.5px solid #298dff;
+  border-radius: 3px;
+  background: rgba(41, 141, 255, 0.06);
+  pointer-events: none;
+  z-index: 1;
+}

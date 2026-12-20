@@ -48,6 +48,7 @@
     "test:extras-place": "node scripts/test-extras-place.mjs",
     "test:extras-place-all": "node scripts/test-extras-place-all.mjs",
     "test:section-lock": "esbuild scripts/test-section-lock.tsx --bundle --platform=node --format=esm --jsx=automatic --packages=external --alias:@=./src --outfile=.test-build/tsl.mjs --log-level=error && node .test-build/tsl.mjs",
+    "test:click-target": "node scripts/test-click-target.mjs",
     "test:extras-sections": "node scripts/test-extras-sections.mjs",
     "test:editor-ai": "node scripts/test-editor-ai.mjs",
     "test:header-download": "node scripts/test-header-download.mjs",

@@ -135,7 +135,7 @@ Browser tests live in `scripts/` (Puppeteer against a running app, `BASE_URL` de
 
 ## Supported browsers
 
-Best on a laptop with Google Chrome or Microsoft Edge. Voice dictation (the interview's "Speak" option) works only in Chrome and Edge, because it uses the browser's Google speech service; Brave blocks that service and Firefox has no speech recognition, so there the interview uses Type automatically. Everything else (CV, design editor, PDF, job search, the spoken interviewer) runs in any modern browser.
+Best on a laptop with Google Chrome or Microsoft Edge. Voice dictation (the interview's "Speak" option) has two choices: the browser's own dictation (free, Chrome and Edge only, it uses Google's speech service) and ElevenLabs dictation (any browser, recordings of up to 60 seconds sent to ElevenLabs Scribe through our server, not stored). In Brave, Firefox and Safari ElevenLabs dictation is the default. Everything else (CV, design editor, PDF, job search, the spoken interviewer) runs in any modern browser.
 
 ## Honest limitations
 
@@ -149,7 +149,13 @@ Best on a laptop with Google Chrome or Microsoft Edge. Voice dictation (the inte
   instances count separately. They stop casual abuse, not a determined attacker.
 - Match scores are keyword-based estimates, not a hiring prediction. Interview scores are an AI
   opinion.
-- Dictation works in Chrome only and sends audio to Google.
+- Browser dictation works in Chrome and Edge and sends audio to Google; ElevenLabs dictation sends the
+  recording to ElevenLabs and counts against the session's AI budget.
+
+## Next
+
+- Word-style direct text editing: click, select and restyle text right on the page (today a click
+  on the page picks what the toolbar formats: the name, the section headings or the body text).
 
 ## Fonts and licences
 

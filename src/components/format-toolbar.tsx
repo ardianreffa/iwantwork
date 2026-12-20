@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { ALIGN_SUPPORT, ALIGN_WHY, type Align, BODY_ALIGNS, EDITOR_FONTS, type EditorFont, NAME_SIZE, type TextStyles, type Weight } from "@/lib/ai-style";
 import { type CvCustom, DEFAULT_FONT, DEFAULT_NAME_ALIGN, DENSITIES, FONT_CHOICES, isAts, NAME_TEMPLATES, paperFor, PAPERS, SIDE_TEMPLATES, SIZES } from "@/lib/cv-style";
-import { commit, useEditable } from "@/lib/design-edit";
+import { commit, useDesignUi, useEditable } from "@/lib/design-edit";
 import { type I18nKey, useT } from "@/lib/i18n";
 import { type TemplateId, useApp } from "@/lib/store";
 
@@ -99,7 +99,8 @@ export function FormatToolbar({ template, fit }: { template: TemplateId; fit: Fi
   const { shown } = useEditable();
   const saved = useApp((s) => s.customs[template]);
   const setCustom = useApp((s) => s.setCustom);
-  const [target, setTarget] = useState<Target>("name");
+  const target = useDesignUi((s) => s.textTarget);
+  const setTarget = useDesignUi((s) => s.setTextTarget);
   const c: CvCustom = saved ?? {};
   const set = (patch: CvCustom) => setCustom(template, { ...c, ...patch });
   const ats = isAts(template);

@@ -143,6 +143,9 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
   const [secDrag, setSecDrag] = useState<{ key: string; y: number; target: { key: string; after: boolean } | null } | null>(null);
   const [secNote, setSecNote] = useState("");
   const updateCv = useApp((s) => s.updateCv);
+  // clicking text on the page picks what the toolbar formats; a thin outline marks the clicked text
+  const setTextTarget = useDesignUi((s) => s.setTextTarget);
+  const [hiAt, setHiAt] = useState<{ x: number; y: number } | null>(null);
   const labels = useCvLabels();
   // zoom (saved in this browser) and the room the column gives the page
   const [zoom, setZoomState] = useState<Zoom>(readZoom);
@@ -456,6 +459,14 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
     if (!d || !shown) return;
     if (Math.abs(d.dx) < 2 && Math.abs(d.dy) < 2) {
       setGhost(null);
+      // a click on the name block also points the toolbar at the name
+      if (d.what === "name") {
+        setTextTarget("name");
+        // the outline goes on the name's first line of text inside the block
+        const o = d.orig;
+        const first = geo?.texts.find((t) => t.s.trim() && t.x + t.w / 2 >= o.x - 2 && t.x + t.w / 2 <= o.x + o.w + 2 && t.y + t.h / 2 >= o.y - 2 && t.y + t.h / 2 <= o.y + o.h + 2);
+        setHiAt(first ? { x: first.x + Math.min(4, first.w / 2), y: first.y + first.h / 2 } : null);
+      }
       return; // a click selects only
     }
     if (d.what === "name" || d.what === "photo") {
@@ -523,6 +534,33 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
   // geometry warnings: the QR over text (other than its own label)
   const qrOverText = !!qrNow && !!geo && geo.texts.some((t) => overlaps(qrNow, t) && !(t.x >= qrNow.x - 1 && t.x + t.w <= qrNow.x + qrNow.w + 1 && t.y >= qrNow.y - 2 && t.y + t.h <= qrNow.y + qrLabelH + 4));
   const shapesOverText = geo ? free.map((f, i) => (f.opacity > 0.35 && geo.texts.some((t) => overlaps(f, t)) ? i : -1)).filter((i) => i >= 0) : [];
+
+  /** The pointer on the page, in points. */
+  const pointOf = (e: React.PointerEvent) => {
+    const r = wrap.current!.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k };
+  };
+  /** The text item under a point (1 pt of slack). */
+  const textAt = (p: { x: number; y: number }) => {
+    const direct = geo?.texts.find((t) => t.s.trim() && p.x >= t.x - 1 && p.x <= t.x + t.w + 1 && p.y >= t.y - 1 && p.y <= t.y + t.h + 1);
+    if (direct || !geo) return direct ?? null;
+    // a heading's box is wider than its words (right-aligned headings, rules): a click anywhere in it counts
+    const h = geo.sections.find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+    return h ? (geo.texts.find((t) => t.s.trim() && t.x + t.w / 2 >= h.x - 1 && t.x + t.w / 2 <= h.x + h.w + 1 && t.y + t.h / 2 >= h.y - 1 && t.y + t.h / 2 <= h.y + h.h + 1) ?? null) : null;
+  };
+  const ownNameWords = [...fullName.split(/\s+/), ...headline.split(/\s+/)].map((w) => w.toUpperCase().replace(/[^\p{L}\p{N}]/gu, "")).filter((w) => w.length > 1);
+  /** Name / job title, a section heading, or body text. */
+  const kindOf = (t: Box & { s: string }): "name" | "headings" | "body" => {
+    const ws = t.s.toUpperCase().split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, "")).filter(Boolean);
+    const nb = geo?.name;
+    const inName = nb && t.x + t.w / 2 >= nb.x - 2 && t.x + t.w / 2 <= nb.x + nb.w + 2 && t.y + t.h / 2 >= nb.y - 2 && t.y + t.h / 2 <= nb.y + nb.h + 2;
+    if (inName || (ws.length > 0 && ws.every((w) => ownNameWords.includes(w)) && t.y < 200)) return "name";
+    const cx = t.x + t.w / 2;
+    const cy = t.y + t.h / 2;
+    if (geo?.sections.some((h) => cx >= h.x - 1 && cx <= h.x + h.w + 1 && cy >= h.y - 1 && cy <= h.y + h.h + 1) || headTexts.includes(t.s.trim().toLowerCase())) return "headings";
+    return "body";
+  };
+  const hiText = hiAt ? textAt(hiAt) : null;
 
   return (
     <div className="stack gap-8" data-testid="page-editor">
@@ -765,13 +803,27 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
         className="page-editor-stage"
         style={{ position: "relative", touchAction: "none", userSelect: "none", background: "#fff", boxShadow: "0 1px 4px rgba(0,0,0,.12)", width: stageW, flex: "none" }}
         data-zoom={Math.round(pct)}
-        onPointerMove={(e) => (secDrag ? secMove(e) : move(e))}
+        onPointerMove={(e) => {
+          if (secDrag) return secMove(e);
+          move(e);
+          // a text cursor over the page's text (only when nothing is being dragged)
+          if (!live.current) e.currentTarget.style.cursor = e.target === e.currentTarget || (e.target as HTMLElement).tagName === "CANVAS" ? (textAt(pointOf(e)) ? "text" : "") : "";
+        }}
         onPointerUp={() => (secDrag ? secEnd() : end())}
         onPointerCancel={() => {
           live.current = null;
           setDrag(null);
         }}
-        onPointerDown={() => select(null)}
+        onPointerDown={(e) => {
+          select(null);
+          // text under the pointer: the toolbar formats that kind of text (handles stop the event before this)
+          const at = pointOf(e);
+          const hit = textAt(at);
+          if (hit) {
+            setTextTarget(kindOf(hit));
+            setHiAt(at);
+          } else setHiAt(null);
+        }}
         data-scale={k}
       >
         {busy && busyLabel && (
@@ -804,6 +856,9 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
               <div aria-hidden style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none" }}>
                 <QrVisual href={qr.href} label={qr.label} b={withDrag(qrNow, "qr", 0)} k={k} dark={shown.layout === "sidebar"} size={QR_SIZE[shown.layout] ?? 54} />
               </div>
+            )}
+            {hiText && (
+              <div aria-hidden className="pe-text-hi" style={{ left: hiText.x * k - 2, top: hiText.y * k - 2, width: hiText.w * k + 4, height: hiText.h * k + 4 }} data-testid="text-hi" data-kind={kindOf(hiText)} data-text={hiText.s.trim().slice(0, 40)} />
             )}
             {geo.sections.filter((sec) => !locked.includes(sec.key as never)).map((sec) => (
               <button
