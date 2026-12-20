@@ -27,6 +27,8 @@ const expect: Record<string, { city: string; links: string[] }> = {
   sari: { city: "Yogyakarta", links: ["linkedin"] },
   miguel: { city: "Manila", links: ["github"] },
   aisyah: { city: "Kuala Lumpur", links: ["behance", "dribbble"] },
+  linh: { city: "Ho Chi Minh", links: ["linkedin"] },
+  jordan: { city: "Columbus", links: ["linkedin"] },
 };
 for (const e of EXAMPLES) {
   const id = detectIdentity(e.story);

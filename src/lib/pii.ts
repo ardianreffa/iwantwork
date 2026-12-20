@@ -27,7 +27,8 @@ export const EMAIL_RE = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 // Profile links (LinkedIn, GitHub, Behance, Dribbble…) say who someone is: never sent to the AI.
 const PROFILE_URL_RE = /\b(?:https?:\/\/)?(?:www\.)?(?:linkedin\.com|github\.com|gitlab\.com|behance\.net|dribbble\.com|medium\.com|instagram\.com)\/[^\s,;)]+/gi;
 // 9+ digits, optionally with +, spaces, dots, dashes or brackets: Indonesian and international numbers.
-export const PHONE_RE = /(?:\+|\b)\d[\d\s().-]{7,}\d\b/g;
+// a US number may start with its area code in brackets: (614) 555-0106
+export const PHONE_RE = /(?:\+\d|\(\d|\b\d)[\d\s().-]{7,}\d\b/g;
 
 /** Only emails and phone numbers: also run on the server as a second safety net. */
 export function redactContactPatterns(text: string): string {

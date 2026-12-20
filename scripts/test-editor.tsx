@@ -291,5 +291,17 @@ for (const layout of AI_LAYOUTS) {
   check(r.applied.free[0].loose === true && !r.applied.free[1].loose, "Change with AI keeps the user's Free design shapes and never gives it to a shape it adds");
 }
 
+
+// ---- extras: TextStyle "on": a light text colour meant for a Free design shape
+{
+  const P = (texts: string[], free: string[]) => ["root = Col([card])", `card = StyleCard("", "#1f5fbf", l, f, s, [], null, [${texts.map((_, i) => `t${i}`).join(", ")}], [${free.map((_, i) => `g${i}`).join(", ")}], [])`, 'l = Layout("boldname")', 'f = FontPair("display")', 's = SectionStyle("template")', ...texts.map((t, i) => `t${i} = ${t}`), ...free.map((t, i) => `g${i} = ${t}`)].join("\n");
+  const ok = styleFromProgram(P(['TextStyle("name", null, null, "#ffffff", null, null, "#1f3a8a")'], ['FreeShape("corner-block", 24, 40, 330, 120, "#1f3a8a", 1, true)']))!;
+  check(ok.text.name?.color === "#ffffff" && ok.text.name.on === "#1f3a8a", `white name on a dark Free design shape is kept: ${JSON.stringify(ok.text.name)}`);
+  const no = styleFromProgram(P(['TextStyle("name", null, null, "#ffffff", null, null, "#1f3a8a")'], ['FreeShape("corner-block", 24, 40, 330, 120, "#1f3a8a", 0.2)']))!;
+  check(!no.text.name?.on && no.text.name?.color !== "#ffffff" && no.fixes.some((x) => /"on" ignored/.test(x)), `without a Free design shape "on" is ignored and white is darkened for the page: ${JSON.stringify(no.text.name)}`);
+  const rt = programFromStyle({ ...startStyle("boldname", "#1f5fbf", "display"), text: { name: { color: "#ffffff", on: "#1f3a8a" } }, free: [{ kind: "corner-block", x: 24, y: 40, w: 330, h: 120, color: "#1f3a8a", opacity: 1, loose: true }] });
+  check(/TextStyle\("name", null, null, "#ffffff", null, null, "#1f3a8a"\)/.test(rt) && styleFromProgram(rt)!.text.name?.on === "#1f3a8a", "round trip keeps it");
+}
+
 console.log(fails ? `${fails} FAILED` : "ALL PASS");
 process.exit(fails ? 1 : 0);

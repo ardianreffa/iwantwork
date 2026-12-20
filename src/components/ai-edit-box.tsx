@@ -50,7 +50,7 @@ export function AiEditBox({ shown }: { shown: Editable }) {
     // ONLY what the command asks: everything else stays as it was (decided by code, not by the AI);
     // the rest of what the AI wrote is listed as a suggestion and never applied by itself
     const lim = limitToCommand(shown, full, text);
-    const again = styleFromProgram(programFromStyle(lim.applied), { layout: template, accent: shown.accent }, { layout: template });
+    const again = styleFromProgram(programFromStyle(lim.applied), { layout: template, accent: shown.accent }, { layout: template, own: true });
     const { fixes: fixes2, ...next } = again ?? { ...lim.applied, fixes: [] as string[] };
     // shapes / places the AI wrote but did not list in the card are not part of the design (seen with a real model)
     const dropped = fixes.some((f) => /free shape dropped|more than|place dropped/.test(f));

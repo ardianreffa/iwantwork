@@ -49,7 +49,16 @@ export const MAX_ALL_SHAPES = 8;
 export const SNAP = 1;
 /** The page editor's own grid while dragging freely (guide lines and arrow keys are exact). */
 export const GRID = 4;
-export const PLACE_TARGETS = ["qr"] as const;
+export const PLACE_TARGETS = ["qr", "name", "photo"] as const;
+/** Layouts where the name block (name + job title) and the photo can be placed freely (the others say why). */
+export const PLACE_LAYOUTS: Record<"name" | "photo", readonly AiLayout[]> = {
+  name: ["grid", "highlight", "swissclean", "accentgrid", "boldname", "sideprofile"],
+  photo: ["grid", "highlight", "accentgrid", "boldname", "sideprofile"],
+};
+export const PLACE_WHY: Partial<Record<AiLayout, [string, string]>> = {
+  sidebar: ["In this design the name and photo sit on the dark side panel.", "Di desain ini nama dan foto ada di panel gelap samping."],
+  minimal: ["In this design the name and photo are part of the left column.", "Di desain ini nama dan foto bagian dari kolom kiri."],
+};
 /** QR code size per creative layout (keep in step with QrBlock in cv-document.tsx); the label adds ~10 pt. */
 export const QR_SIZE: Record<string, number> = { grid: 56, sidebar: 64, highlight: 54, minimal: 56, swissclean: 56, accentgrid: 54, boldname: 50, sideprofile: 56 };
 /** Name size range of TextStyle (points); a template may still shrink a long name to fit its column. */
@@ -85,14 +94,14 @@ export const shapeProps = z.object({
 });
 
 // lenient types: the reader checks every value (a wrong one drops only that value)
-export const textStyleProps = z.object({ target: z.string(), font: z.string().optional(), size: z.number().optional(), color: z.string().optional(), align: z.string().optional(), weight: z.string().optional() });
+export const textStyleProps = z.object({ target: z.string(), font: z.string().optional(), size: z.number().optional(), color: z.string().optional(), align: z.string().optional(), weight: z.string().optional(), on: z.string().optional() });
 export const freeShapeProps = z.object({ kind: z.string(), x: z.number(), y: z.number(), w: z.number(), h: z.number(), color: z.string().optional(), opacity: z.number().optional(), free: z.boolean().optional() });
-export const placeProps = z.object({ target: z.string(), x: z.number(), y: z.number() });
+export const placeProps = z.object({ target: z.string(), x: z.number(), y: z.number(), free: z.boolean().optional() });
 
 export const DESCRIPTIONS = {
   FreeShape: `A decorative shape at a free place on page 1, drawn BEHIND the text. kind: ${FREE_KINDS.join(", ")}. x, y: top-left corner in points from the top-left of the page (A4 is 595 x 842); w, h: size in points. color: #rrggbb. opacity: 0.05-1. A shape over the text area is made pale automatically so text keeps contrast 4.5:1; only shapes in the page margin may be strong. free: true (set only by the user's own "Free design" switch; never write it) lifts that limit for one shape. At most ${MAX_ALL_SHAPES} shapes in all.`,
-  Place: "Moves one element on page 1. target: qr (the portfolio QR code). x, y: its top-left corner in points from the top-left of the page; it stays inside the page margin.",
-  TextStyle: `Font, size and colour of one kind of text. target: name, headings or body. font: ${EDITOR_FONTS.join(", ")} (display = modern grotesk, serif = Noto Serif, sans = Noto Sans, tinos = Times-like, arimo = Arial-like, carlito = Calibri-like). size: only for the name, ${NAME_SIZE.min}-${NAME_SIZE.max} points. color: #rrggbb for the name or the headings (the app darkens or lightens it until text contrast is at least 4.5:1). Body text keeps the ink colour. align: name and headings left, center or right; body left or justify (a layout that cannot do an alignment ignores it). weight: bold or regular, for the name and headings (body text stays regular).`,
+  Place: "Moves one element on page 1. target: qr (the portfolio QR code), name (the block with the name and job title) or photo (creative layouts that allow it). x, y: its top-left corner in points from the top-left of the page; the QR stays inside the page margin. free: true only by the user's own \"Free design\" switch (the editor then allows it to overlap text).",
+  TextStyle: `Font, size and colour of one kind of text. target: name, headings or body. font: ${EDITOR_FONTS.join(", ")} (display = modern grotesk, serif = Noto Serif, sans = Noto Sans, tinos = Times-like, arimo = Arial-like, carlito = Calibri-like). size: only for the name, ${NAME_SIZE.min}-${NAME_SIZE.max} points. color: #rrggbb for the name or the headings (the app darkens or lightens it until text contrast is at least 4.5:1). Body text keeps the ink colour. align: name and headings left, center or right; body left or justify (a layout that cannot do an alignment ignores it). weight: bold or regular, for the name and headings (body text stays regular). on: only with a "Free design" shape: the #rrggbb of that shape, when this text sits on it (the colour is then checked against the shape, not the white page).`,
   Layout: `The page layout: one creative CV template id (${AI_LAYOUTS.join(", ")}). ATS templates are not allowed.`,
   FontPair: "Heading and body fonts: display (modern grotesk), serif (classic serif headings, sans body), tinos (Times-like), arimo (Arial-like).",
   SectionStyle: "How section headings look: underline (accent rule under the heading), pill (white text on an accent pill), caps (small accent capitals), number (01, 02… before each heading), template (the template's own headings).",
@@ -158,9 +167,11 @@ export type AiStyle = {
   /** FreeShape: checked boxes in points on page 1 (opacity already capped over the text area). */
   free: FreeShapeT[];
   /** Place: moved elements (snapped, inside the margin). */
-  places: { qr?: { x: number; y: number } };
+  places: { qr?: { x: number; y: number }; name?: { x: number; y: number; loose?: boolean }; photo?: { x: number; y: number; loose?: boolean } };
   /** What the reader changed to keep the rules (for the card and the tests). */
   fixes: string[];
+  /** The user's own program (opts.own): name / heading colours kept as chosen, low contrast only reported. */
+  lowContrast?: { target: "name" | "headings"; ratio: number }[];
 };
 
 /** `loose`: "Free design" (the user's switch): no opacity limit behind text; the page editor warns about readability instead. */
@@ -169,8 +180,9 @@ export type FreeShapeT = { kind: FreeKind; x: number; y: number; w: number; h: n
 export type Align = "left" | "center" | "right";
 export type Weight = "regular" | "bold";
 export type TextStyles = {
-  name?: { font?: EditorFont; size?: number; color?: string; align?: Align; weight?: Weight };
-  headings?: { font?: EditorFont; color?: string; align?: Align; weight?: Weight };
+  /** on: the colour of the Free design shape this text sits on (its colour is checked against that shape). */
+  name?: { font?: EditorFont; size?: number; color?: string; align?: Align; weight?: Weight; on?: string };
+  headings?: { font?: EditorFont; color?: string; align?: Align; weight?: Weight; on?: string };
   body?: { font?: EditorFont; align?: "left" | "justify" };
 };
 export const ALIGNS = ["left", "center", "right"] as const;
@@ -251,7 +263,7 @@ export const wishChangesLayout = (wish: string) =>
  * the style then uses that layout whatever the program says (the AI picks colour, fonts,
  * headings and shapes; the layout follows the user unless their wish asked for another).
  */
-export function styleFromProgram(program: string, fallback: { layout?: TemplateId; accent?: string } = {}, opts: { layout?: TemplateId } = {}): AiStyle | null {
+export function styleFromProgram(program: string, fallback: { layout?: TemplateId; accent?: string } = {}, opts: { layout?: TemplateId; own?: boolean } = {}): AiStyle | null {
   if (!program || !/StyleCard\s*\(/.test(program)) return null;
   let root: ElementNode | null = null;
   try {
@@ -329,6 +341,14 @@ export function styleFromProgram(program: string, fallback: { layout?: TemplateI
   const reason = words.slice(0, MAX_REASON_WORDS).join(" ");
 
   const text: TextStyles = {};
+  const lowContrast: NonNullable<AiStyle["lowContrast"]> = [];
+  // the "Free design" shapes (opacity as written): text may be meant to sit on one of them
+  const looseBg = new Map<string, string>();
+  for (const f of Array.isArray(p.free) ? p.free : []) {
+    const x = propsOf(f);
+    const c = normHex(x.color);
+    if (x.free === true && c) looseBg.set(c, blend(c, typeof x.opacity === "number" && Number.isFinite(x.opacity) ? Math.max(0.05, Math.min(1, x.opacity)) : 0.15));
+  }
   for (const t of Array.isArray(p.texts) ? p.texts : []) {
     const x = propsOf(t);
     const target = pick(TEXT_TARGETS, x.target);
@@ -339,10 +359,24 @@ export function styleFromProgram(program: string, fallback: { layout?: TemplateI
     const f = pick(EDITOR_FONTS, x.font) ?? undefined;
     if (x.font !== undefined && x.font !== null && !f) fixes.push(`${target}: unknown font ${JSON.stringify(x.font)}`);
     let color = normHex(x.color) ?? undefined;
+    // on: a Free design shape this text sits on; only when such a shape is really in the program
+    let on: string | undefined;
+    if (x.on !== undefined && x.on !== null && target !== "body") {
+      const c = normHex(x.on);
+      if (c && looseBg.has(c)) on = c;
+      else fixes.push(`${target}: "on" ignored (no Free design shape ${JSON.stringify(x.on)})`);
+    }
     if (color && target !== "body") {
-      const ok = readableOn(color, textBackground(layout, target, accent));
-      if (ok !== color) fixes.push(`${target} colour ${color} adjusted to ${ok} so text stays readable`);
-      color = ok;
+      // contrast against what the text sits on: the Free design shape it is meant for, else the page / band
+      const bg = on ? looseBg.get(on)! : textBackground(layout, target, accent);
+      const ok = readableOn(color, bg);
+      if (ok !== color && opts.own) {
+        // the user's own choice (a picker, "Use light text"): kept, with a warning; never changed silently
+        lowContrast.push({ target: target as "name" | "headings", ratio: Math.round(contrast(color, bg) * 10) / 10 });
+      } else {
+        if (ok !== color) fixes.push(`${target} colour ${color} adjusted to ${ok} so text stays readable`);
+        color = ok;
+      }
     } else color = undefined;
     // alignment and weight: only what the layout can do (see ALIGN_SUPPORT)
     let align: string | undefined;
@@ -359,8 +393,8 @@ export function styleFromProgram(program: string, fallback: { layout?: TemplateI
     if (target === "name") {
       const n = typeof x.size === "number" && Number.isFinite(x.size) ? Math.round(Math.max(NAME_SIZE.min, Math.min(NAME_SIZE.max, x.size))) : undefined;
       if (n !== undefined && n !== x.size) fixes.push(`name size ${x.size} → ${n}`);
-      text.name = { ...text.name, ...(f && { font: f }), ...(n && { size: n }), ...(color && { color }), ...(align && { align: align as Align }), ...(weight && { weight }) };
-    } else if (target === "headings") text.headings = { ...text.headings, ...(f && { font: f }), ...(color && { color }), ...(align && { align: align as Align }), ...(weight && { weight }) };
+      text.name = { ...text.name, ...(f && { font: f }), ...(n && { size: n }), ...(color && { color }), ...(align && { align: align as Align }), ...(weight && { weight }), ...(on && color && { on }) };
+    } else if (target === "headings") text.headings = { ...text.headings, ...(f && { font: f }), ...(color && { color }), ...(align && { align: align as Align }), ...(weight && { weight }), ...(on && color && { on }) };
     else text.body = { ...text.body, ...(f && { font: f }), ...(align && { align: align as "left" | "justify" }) };
   }
 
@@ -411,16 +445,27 @@ export function styleFromProgram(program: string, fallback: { layout?: TemplateI
       fixes.push(`place dropped (${JSON.stringify(x.target)})`);
       continue;
     }
+    const snap = (n: number) => Math.round(n / SNAP) * SNAP;
+    if (target !== "qr") {
+      if (!PLACE_LAYOUTS[target].includes(layout)) {
+        fixes.push(`${target} cannot be moved in ${layout}`);
+        continue;
+      }
+      // inside the page (the editor checks that it does not cover text)
+      const px = Math.max(0, Math.min(page.w - 40, snap(Number(x.x))));
+      const py = Math.max(0, Math.min(page.h - 40, snap(Number(x.y))));
+      places[target] = { x: px, y: py, ...(x.free === true && { loose: true }) };
+      continue;
+    }
     const box = qrBox(layout);
     const pad = LAYOUT_PAD[layout];
-    const snap = (n: number) => Math.round(n / SNAP) * SNAP;
     const qx = Math.max(pad.l, Math.min(page.w - pad.r - box.w, snap(Number(x.x))));
     const qy = Math.max(pad.t, Math.min(page.h - pad.b - box.h, snap(Number(x.y))));
     if (qx !== snap(Number(x.x)) || qy !== snap(Number(x.y))) fixes.push("QR code kept inside the page margin");
     places.qr = { x: qx, y: qy };
   }
 
-  return { layout, accent, font, heading, band, shapes, reason, text, free, places, fixes };
+  return { layout, accent, font, heading, band, shapes, reason, text, free, places, fixes, ...(lowContrast.length && { lowContrast }) };
 }
 
 /** What to draw for a FreeShape (points; the opacity is applied by the caller). */
@@ -485,14 +530,20 @@ export function programFromStyle(s: Omit<AiStyle, "fixes">): string {
   const texts: string[] = [];
   const t = s.text ?? {};
   // TextStyle(target, font, size, color[, align, weight]): the last two only when set, so older programs read and write the same
-  const tail = (align?: string, weight?: string) => (align || weight ? `, ${align ? q(align) : "null"}${weight ? `, ${q(weight)}` : ""}` : "");
-  if (t.name && (t.name.font || t.name.size || t.name.color || t.name.align || t.name.weight)) texts.push(`TextStyle("name", ${t.name.font ? q(t.name.font) : "null"}, ${t.name.size ?? "null"}, ${t.name.color ? q(t.name.color) : "null"}${tail(t.name.align, t.name.weight)})`);
-  if (t.headings && (t.headings.font || t.headings.color || t.headings.align || t.headings.weight)) texts.push(`TextStyle("headings", ${t.headings.font ? q(t.headings.font) : "null"}, null, ${t.headings.color ? q(t.headings.color) : "null"}${tail(t.headings.align, t.headings.weight)})`);
+  const tail = (align?: string, weight?: string, on?: string) => (on ? `, ${align ? q(align) : "null"}, ${weight ? q(weight) : "null"}, ${q(on)}` : align || weight ? `, ${align ? q(align) : "null"}${weight ? `, ${q(weight)}` : ""}` : "");
+  if (t.name && (t.name.font || t.name.size || t.name.color || t.name.align || t.name.weight)) texts.push(`TextStyle("name", ${t.name.font ? q(t.name.font) : "null"}, ${t.name.size ?? "null"}, ${t.name.color ? q(t.name.color) : "null"}${tail(t.name.align, t.name.weight, t.name.on)})`);
+  if (t.headings && (t.headings.font || t.headings.color || t.headings.align || t.headings.weight)) texts.push(`TextStyle("headings", ${t.headings.font ? q(t.headings.font) : "null"}, null, ${t.headings.color ? q(t.headings.color) : "null"}${tail(t.headings.align, t.headings.weight, t.headings.on)})`);
   if (t.body?.font || t.body?.align) texts.push(t.body.align ? `TextStyle("body", ${t.body.font ? q(t.body.font) : "null"}, null, null, ${q(t.body.align)})` : `TextStyle("body", ${q(t.body.font!)})`);
   const textRefs = texts.map((_, i) => `t${i + 1}`);
   const free = s.free ?? [];
   const freeRefs = free.map((_, i) => `f${i + 1}`);
-  const places = s.places?.qr ? [`Place("qr", ${s.places.qr.x}, ${s.places.qr.y})`] : [];
+  const places = [
+    ...(s.places?.qr ? [`Place("qr", ${s.places.qr.x}, ${s.places.qr.y})`] : []),
+    ...(["name", "photo"] as const).flatMap((k) => {
+      const at = s.places?.[k];
+      return at ? [`Place("${k}", ${at.x}, ${at.y}${at.loose ? ", true" : ""})`] : [];
+    }),
+  ];
   const placeRefs = places.map((_, i) => `p${i + 1}`);
   lines.push(`card = StyleCard(${q(s.reason ?? "")}, ${q(s.accent)}, layout, font, section, [${shapeRefs.join(", ")}], ${s.band ? "band" : "null"}, [${textRefs.join(", ")}], [${freeRefs.join(", ")}], [${placeRefs.join(", ")}])`);
   lines.push(`layout = Layout(${q(s.layout)})`, `font = FontPair(${q(s.font)})`, `section = SectionStyle(${q(s.heading)})`);

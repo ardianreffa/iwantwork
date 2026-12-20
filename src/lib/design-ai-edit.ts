@@ -85,6 +85,11 @@ export function summarizeEdit(before: StyleLike, after: StyleLike, lang: "en" | 
   if (bq?.x !== aq?.x || bq?.y !== aq?.y) {
     out.push(aq ? L(`The QR code moves to the ${whereOnPage({ ...aq, ...qrBox(after.layout) }, "en")}.`, `QR dipindah ke ${whereOnPage({ ...aq, ...qrBox(after.layout) }, "id")}.`) : L("The QR code goes back to the template's place.", "QR kembali ke tempat bawaan template."));
   }
+  for (const [k, en, id] of [["name", "The name block", "Blok nama"], ["photo", "The photo", "Foto"]] as const) {
+    const b = before.places?.[k];
+    const a = after.places?.[k];
+    if (b?.x !== a?.x || b?.y !== a?.y) out.push(a ? L(`${en} moves to the ${whereOnPage({ ...a, w: 120, h: 60 }, "en")}.`, `${id} dipindah ke ${whereOnPage({ ...a, w: 120, h: 60 }, "id")}.`) : L(`${en} goes back to the template's place.`, `${id} kembali ke tempat bawaan template.`));
+  }
   return out;
 }
 
@@ -130,7 +135,7 @@ export function limitToCommand(before: StyleLike, after: StyleLike, command: str
   // clause by clause: "move the QR bottom right, add a green circle top left, headings in Noto Serif"
   // (the green belongs to the circle, not to the headings)
   const allowText: Record<"name" | "headings" | "body", Set<string>> = { name: new Set(), headings: new Set(), body: new Set() };
-  const want = { accent: false, fontPair: false, heading: false, band: false, shapes: false, qr: false };
+  const want = { accent: false, fontPair: false, heading: false, band: false, shapes: false, qr: false, placeName: false, placePhoto: false };
   const kinds = new Map<FreeKind, number>(); // kind → how many may be added
   let anyShape = false;
   let anyKind = false;
@@ -149,6 +154,12 @@ export function limitToCommand(before: StyleLike, after: StyleLike, command: str
     const weightWord = has(c, WEIGHTW);
     const anyTarget = name || head || body || shape || qr || band || has(c, "aksen|accent|tema|theme|bagian|section");
     if (qr) want.qr = true;
+    // moving the name block / the photo: a move word with "name" / "photo" (a font or colour for the name is not a move)
+    const moveWord = has(c, "pindah|pindahkan|geser|taruh|letakkan|move|put|place|position|posisi|ke kanan|ke kiri|ke bawah|ke atas|to the|pojok|corner|bottom|top|bawah|atas");
+    // ("left" / "right" can be a corner too: only real alignment words keep it an alignment)
+    const placeHere = name && moveWord && !font && !size && !colour && !weightWord && !has(c, "rata|perataan|align|aligned|justify|justified|centre|center|tengah");
+    if (placeHere) want.placeName = true;
+    if (has(c, "foto|photo|picture|gambar diri") && moveWord) want.placePhoto = true;
     if (shape) {
       want.shapes = true;
       anyShape = true;
@@ -163,7 +174,7 @@ export function limitToCommand(before: StyleLike, after: StyleLike, command: str
     if (has(c, "aksen|accent|tema|theme") || (colour && !anyTarget)) want.accent = true;
     if (has(c, "gaya judul|heading style|section|bagian|nomor|numbered|pill|caps|kapital|underline|garis bawah")) want.heading = true;
     if (name) {
-      if (alignWord) allowText.name.add("align");
+      if (alignWord && !placeHere) allowText.name.add("align");
       if (weightWord) allowText.name.add("weight");
       if (font) allowText.name.add("font");
       if (size) allowText.name.add("size");
@@ -190,7 +201,12 @@ export function limitToCommand(before: StyleLike, after: StyleLike, command: str
   if (want.heading) applied.heading = after.heading;
   if (want.band) applied.band = after.band;
   if (want.shapes) applied.shapes = after.shapes;
-  if (want.qr) applied.places = after.places;
+  const places = { ...(before.places ?? {}) };
+  if (want.qr) places.qr = after.places?.qr;
+  if (want.placeName) places.name = after.places?.name;
+  if (want.placePhoto) places.photo = after.places?.photo;
+  for (const k of ["qr", "name", "photo"] as const) if (!places[k]) delete places[k];
+  applied.places = places;
   const text: StyleLike["text"] = {};
   for (const k of ["name", "headings", "body"] as const) {
     const out = { ...((before.text ?? {})[k] ?? {}) } as Record<string, unknown>;

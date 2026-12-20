@@ -11,7 +11,7 @@
  * 3. Rate: per visitor (IP address) per minute and per day, plus a daily cap for all visitors.
  */
 
-export type GuardKind = "ai" | "jobs" | "tts";
+export type GuardKind = "ai" | "jobs" | "tts" | "stt";
 
 const n = (v: string | undefined, d: number) => (Number(v) > 0 ? Number(v) : d);
 
@@ -23,10 +23,12 @@ export const LIMITS = {
   ai: { perMinute: n(process.env.LIMIT_AI_MINUTE, 15), perDay: n(process.env.LIMIT_AI_DAY, 200), allDay: n(process.env.LIMIT_AI_ALL_DAY, 3000), maxBytes: 300_000 },
   jobs: { perMinute: n(process.env.LIMIT_JOBS_MINUTE, 10), perDay: n(process.env.LIMIT_JOBS_DAY, 60), allDay: n(process.env.LIMIT_JOBS_ALL_DAY, 600), maxBytes: 4_000 },
   tts: { perMinute: n(process.env.LIMIT_TTS_MINUTE, 30), perDay: n(process.env.LIMIT_TTS_DAY, 300), allDay: n(process.env.LIMIT_TTS_ALL_DAY, 4000), maxBytes: 4_000 },
+  // speech-to-text (ElevenLabs Scribe): one recording of at most 60 s per request
+  stt: { perMinute: n(process.env.LIMIT_STT_MINUTE, 6), perDay: n(process.env.LIMIT_STT_DAY, 60), allDay: n(process.env.LIMIT_STT_ALL_DAY, 600), maxBytes: 3_000_000 },
 } as const;
 
 type Count = { minute: number; minuteStart: number; day: number };
-const state = { day: "", visitors: new Map<string, Count>(), all: { ai: 0, jobs: 0, tts: 0 } as Record<GuardKind, number> };
+const state = { day: "", visitors: new Map<string, Count>(), all: { ai: 0, jobs: 0, tts: 0, stt: 0 } as Record<GuardKind, number> };
 
 function today() {
   return new Date().toISOString().slice(0, 10);
@@ -56,7 +58,7 @@ export function sameOrigin(req: Request) {
 /** Friendly message in both app languages; the page shows the one that fits. */
 export function limited(kind: GuardKind, scope: "minute" | "day" | "all") {
   const wait = scope === "minute" ? { en: "Please wait a minute and try again.", id: "Tunggu sebentar (sekitar satu menit) lalu coba lagi." } : { en: "Please come back tomorrow.", id: "Silakan kembali besok." };
-  const what = { ai: { en: "AI screens", id: "layar AI" }, jobs: { en: "job searches", id: "pencarian lowongan" }, tts: { en: "interviewer voice", id: "suara pewawancara" } }[kind];
+  const what = { ai: { en: "AI screens", id: "layar AI" }, jobs: { en: "job searches", id: "pencarian lowongan" }, tts: { en: "interviewer voice", id: "suara pewawancara" }, stt: { en: "voice dictation", id: "dikte suara" } }[kind];
   const body = {
     error: {
       type: "rate_limited",
@@ -72,18 +74,20 @@ export function limited(kind: GuardKind, scope: "minute" | "day" | "all") {
  * Checks the request and returns the body text, or the Response to send back instead.
  * Counts the request only when it passes the origin and size checks.
  */
-export async function guard(req: Request, kind: GuardKind): Promise<{ body: string } | { refuse: Response }> {
+export async function guard(req: Request, kind: GuardKind): Promise<{ body: string } | { refuse: Response }>;
+export async function guard(req: Request, kind: GuardKind, as: "bytes"): Promise<{ body: ArrayBuffer } | { refuse: Response }>;
+export async function guard(req: Request, kind: GuardKind, as: "text" | "bytes" = "text"): Promise<{ body: string | ArrayBuffer } | { refuse: Response }> {
   const limit = LIMITS[kind];
   if (!sameOrigin(req)) return { refuse: Response.json({ error: { type: "forbidden", message: "Requests must come from the iwantwork app." } }, { status: 403 }) };
 
   const declared = Number(req.headers.get("content-length") ?? 0);
   if (declared > limit.maxBytes) return { refuse: tooLarge() };
-  const body = await req.text().catch(() => "");
-  if (body.length > limit.maxBytes) return { refuse: tooLarge() };
+  const body: string | ArrayBuffer = as === "bytes" ? await req.arrayBuffer().catch(() => new ArrayBuffer(0)) : await req.text().catch(() => "");
+  if ((typeof body === "string" ? body.length : body.byteLength) > limit.maxBytes) return { refuse: tooLarge() };
 
   const now = Date.now();
   const day = today();
-  if (state.day !== day) Object.assign(state, { day, visitors: new Map(), all: { ai: 0, jobs: 0, tts: 0 } });
+  if (state.day !== day) Object.assign(state, { day, visitors: new Map(), all: { ai: 0, jobs: 0, tts: 0, stt: 0 } });
   const id = `${kind}:${visitorOf(req)}`;
   const c = state.visitors.get(id) ?? { minute: 0, minuteStart: now, day: 0 };
   if (now - c.minuteStart >= 60_000) Object.assign(c, { minute: 0, minuteStart: now });

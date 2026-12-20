@@ -20,6 +20,7 @@ import { DictationContext } from "@/components/genui/dictation-review";
 import { applyFixes } from "@/lib/dictation";
 import { closeMedia, openMedia, stopAllMedia, stopMediaOnPageExit } from "@/lib/media";
 import { answerProblem, answerProblemText, fixInterviewerNameInProgram, isReminder, MAX_ANSWER, MAX_REMINDERS, reminderText, sessionCallLimit } from "@/lib/interview-guard";
+import { scribeSupported, useScribe, SCRIBE_MAX_SECONDS } from "@/lib/scribe";
 import { DICTATION_SILENT, dictationErrorText, dictationSupport, prefetchSpeech, say, type SpeakOpts, stopSpeaking, useDictation } from "@/lib/voice";
 
 export default function InterviewPage() {
@@ -109,12 +110,24 @@ function Setup({ jobParam, onStart, onOpen }: { jobParam: string | null; onStart
   const [input, setInput] = useState<"voice" | "type">("type");
   // dictation only where it really works (Chrome, Edge); checked after mount, Type is chosen otherwise
   const [dictOk, setDictOk] = useState(true);
+  // ElevenLabs dictation (Scribe): any browser that can record, when the server has it
+  const [sttOk, setSttOk] = useState(false);
+  const [engine, setEngine] = useState<"browser" | "eleven">("browser");
   useEffect(() => {
     const ok = dictationSupport().ok;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- browser check after mount
     setDictOk(ok);
-    if (!ok) setInput("type");
+    if (!ok) setEngine("eleven");
+    fetch("/api/stt")
+      .then((r) => r.json())
+      .then((d: { available?: boolean }) => {
+        const can = !!d.available && scribeSupported();
+        setSttOk(can);
+        if (!ok && !can) setInput("type");
+      })
+      .catch(() => !ok && setInput("type"));
   }, []);
+  const voiceOk = dictOk || sttOk;
   const [readAloud, setReadAloud] = useState(true);
   const [eleven, setEleven] = useState<{ available: boolean; perSession: number }>({ available: false, perSession: 0 });
   const [useEleven, setUseEleven] = useState(false);
@@ -184,7 +197,7 @@ function Setup({ jobParam, onStart, onOpen }: { jobParam: string | null; onStart
     add({ ...settings, id, startedAt: new Date().toISOString(), endedAt: null, turns: [], summary: null, summaryMeta: null, scores: null, ttsChars: 0 });
     closeMedia(streamRef.current);
     streamRef.current = null;
-    sessionStorage.setItem("iwantwork-interview-options", JSON.stringify({ input, readAloud, useEleven: useEleven && eleven.available, elevenAvailable: eleven.available, camera: camera === "on" }));
+    sessionStorage.setItem("iwantwork-interview-options", JSON.stringify({ input, engine: engine === "eleven" && sttOk ? "eleven" : "browser", readAloud, useEleven: useEleven && eleven.available, elevenAvailable: eleven.available, camera: camera === "on" }));
     onStart(id);
   }
 
@@ -283,25 +296,48 @@ function Setup({ jobParam, onStart, onOpen }: { jobParam: string | null; onStart
               <button type="button" className={seg(input === "type")} onClick={() => setInput("type")} data-testid="iv-type">
                 {L("Type", "Ketik")}
               </button>
-              <button type="button" className={seg(input === "voice")} onClick={() => setInput("voice")} disabled={!dictOk} title={dictOk ? undefined : L("Voice dictation needs Google Chrome or Microsoft Edge.", "Dikte suara butuh Google Chrome atau Microsoft Edge.")} data-testid="iv-voice">
+              <button type="button" className={seg(input === "voice")} onClick={() => setInput("voice")} disabled={!voiceOk} title={voiceOk ? undefined : L("Voice dictation needs Google Chrome or Microsoft Edge.", "Dikte suara butuh Google Chrome atau Microsoft Edge.")} data-testid="iv-voice">
                 {L("Speak (dictation)", "Bicara (dikte)")}
               </button>
-              <span className="small muted" style={{ alignSelf: "center" }} data-testid="iv-voice-browser">
-                {L("Needs Google Chrome or Microsoft Edge.", "Butuh Google Chrome atau Microsoft Edge.")}
-              </span>
+              {!sttOk && (
+                <span className="small muted" style={{ alignSelf: "center" }} data-testid="iv-voice-browser">
+                  {L("Needs Google Chrome or Microsoft Edge.", "Butuh Google Chrome atau Microsoft Edge.")}
+                </span>
+              )}
             </div>
-            {!dictOk && (
+            {!voiceOk && (
               <p className="notice small" data-testid="iv-voice-unsupported">
                 {L("Voice dictation needs Google Chrome or Microsoft Edge. In this browser, use Type.", "Dikte suara butuh Google Chrome atau Microsoft Edge. Di browser ini, pakai Ketik.")}
               </p>
             )}
             {input === "voice" && (
-              <p className="notice small">
-                {L(
-                  "Dictation uses Chrome's speech recognition, which sends your audio to Google to turn it into text. You can correct the text before sending, or switch to typing at any time.",
-                  "Dikte memakai pengenalan suara Chrome, yang mengirim suaramu ke Google untuk diubah menjadi teks. Teksnya bisa kamu koreksi sebelum dikirim, atau ganti ke mengetik kapan saja.",
+              <div className="stack gap-8" role="radiogroup" aria-label={L("Dictation", "Dikte")} data-testid="iv-engine">
+                <label className={`row gap-8 small ${dictOk ? "" : "muted"}`} style={{ alignItems: "flex-start" }} title={dictOk ? undefined : L("Needs Google Chrome or Microsoft Edge.", "Butuh Google Chrome atau Microsoft Edge.")}>
+                  <input type="radio" name="engine" checked={engine === "browser"} disabled={!dictOk} onChange={() => setEngine("browser")} data-testid="iv-engine-browser" />
+                  <span>
+                    <strong>{L("Chrome/Edge dictation (free)", "Dikte Chrome/Edge (gratis)")}</strong>
+                    <span className="muted" style={{ display: "block" }}>
+                      {dictOk
+                        ? L("Uses Chrome's speech recognition, which sends your audio to Google to turn it into text.", "Memakai pengenalan suara Chrome, yang mengirim suaramu ke Google untuk diubah menjadi teks.")
+                        : L("Needs Google Chrome or Microsoft Edge.", "Butuh Google Chrome atau Microsoft Edge.")}
+                    </span>
+                  </span>
+                </label>
+                {sttOk && (
+                  <label className="row gap-8 small" style={{ alignItems: "flex-start" }}>
+                    <input type="radio" name="engine" checked={engine === "eleven"} onChange={() => setEngine("eleven")} data-testid="iv-engine-eleven" />
+                    <span>
+                      <strong>{L("ElevenLabs dictation", "Dikte ElevenLabs")}</strong>
+                      <span className="muted" style={{ display: "block" }} data-testid="iv-eleven-privacy">
+                        {L("Works in every browser, up to 60 seconds per recording. Your voice is sent to ElevenLabs to turn it into text; it is not stored by iwantwork.", "Jalan di semua browser, maks 60 detik per rekaman. Suaramu dikirim ke ElevenLabs untuk diubah jadi teks, tidak disimpan oleh iwantwork.")}
+                      </span>
+                    </span>
+                  </label>
                 )}
-              </p>
+                <p className="small muted" style={{ margin: 0 }}>
+                  {L("You can correct the text before sending, or switch to typing at any time.", "Teksnya bisa kamu koreksi sebelum dikirim, atau ganti ke mengetik kapan saja.")}
+                </p>
+              </div>
             )}
             <label className="row gap-8 small">
               <input type="checkbox" checked={readAloud} onChange={(e) => setReadAloud(e.target.checked)} data-testid="iv-read-aloud" />
@@ -407,7 +443,7 @@ function Room({ id, viewOnly, startInSummary, onExit, onRestart }: { id: string;
   const cvAi = useAiScreen();
   const options = useMemo(() => {
     try {
-      return JSON.parse(sessionStorage.getItem("iwantwork-interview-options") || "{}") as { input?: "voice" | "type"; readAloud?: boolean; useEleven?: boolean; elevenAvailable?: boolean; camera?: boolean };
+      return JSON.parse(sessionStorage.getItem("iwantwork-interview-options") || "{}") as { engine?: "browser" | "eleven"; input?: "voice" | "type"; readAloud?: boolean; useEleven?: boolean; elevenAvailable?: boolean; camera?: boolean };
     } catch {
       return {};
     }
@@ -475,6 +511,19 @@ function Room({ id, viewOnly, startInSummary, onExit, onRestart }: { id: string;
     dictated.current = true;
     setAnswer((a) => `${a}${a && !a.endsWith(" ") ? " " : ""}${t}`.slice(0, MAX_ANSWER));
   });
+  // ElevenLabs dictation (chosen in the setup, or where the browser's own dictation cannot work)
+  const engine: "browser" | "eleven" = options.engine === "eleven" ? "eleven" : "browser";
+  const scribe = useScribe(session?.id ?? "none", lang, (t) => {
+    dictated.current = true;
+    setAnswer((a) => `${a}${a && !a.endsWith(" ") ? " " : ""}${t}`.slice(0, MAX_ANSWER));
+  });
+  // every recording counts in the session's AI budget
+  const scribeLeft = session ? sessionCallLimit(session.minutes) - (session.aiCalls ?? 0) : 0;
+  const startScribe = () => {
+    if (!session || scribeLeft <= 0) return;
+    update(session.id, (x) => ({ ...x, aiCalls: (x.aiCalls ?? 0) + 1 }));
+    void scribe.start();
+  };
   useEffect(() => {
     if (!dictation.listening) return;
     const t0 = Date.now();
@@ -593,6 +642,7 @@ function Room({ id, viewOnly, startInSummary, onExit, onRestart }: { id: string;
       if (!session || finishing.current) return;
       finishing.current = true;
       dictation.cancel();
+      scribe.cancel();
       stopAllMedia();
       stopSpeaking();
       // keep an answer that was typed but not sent yet
@@ -624,7 +674,7 @@ function Room({ id, viewOnly, startInSummary, onExit, onRestart }: { id: string;
         if (bye && !closingSaid) void talk(restore(unquote(bye[1]), profile));
       }
     },
-    [session, answer, dictation, update, summaryAi, baseBody, L, talk, profile, fixIv],
+    [session, answer, dictation, scribe, update, summaryAi, baseBody, L, talk, profile, fixIv],
   );
   useEffect(() => {
     finishRef.current = finish;
@@ -743,6 +793,7 @@ function Room({ id, viewOnly, startInSummary, onExit, onRestart }: { id: string;
       return;
     }
     dictation.stop();
+    scribe.cancel();
     stopSpeaking();
     const text = answer.trim();
     const wasDictated = dictated.current;
@@ -901,6 +952,7 @@ function Room({ id, viewOnly, startInSummary, onExit, onRestart }: { id: string;
                 // sound and the microphone stop first
                 stopSpeaking();
                 dictation.cancel();
+                scribe.cancel();
                 onRestart(true);
               }}
               data-testid="iv-restart"
@@ -987,16 +1039,46 @@ function Room({ id, viewOnly, startInSummary, onExit, onRestart }: { id: string;
             <div className="card stack gap-8 iv-answer" data-testid="iv-answer-box">
               <div className="row gap-8" style={{ alignItems: "center" }}>
                 <strong className="grow">{L("Your answer", "Jawabanmu")}</strong>
-                <button type="button" className={`chip ${mode === "type" ? "on" : ""}`} onClick={() => (dictation.stop(), setMode("type"))}>
+                <button type="button" className={`chip ${mode === "type" ? "on" : ""}`} onClick={() => (dictation.stop(), scribe.cancel(), setMode("type"))}>
                   {L("Type", "Ketik")}
                 </button>
-                {dictation.supported && (
+                {(dictation.supported || engine === "eleven") && (
                   <button type="button" className={`chip ${mode === "voice" ? "on" : ""}`} onClick={() => setMode("voice")}>
                     {L("Speak", "Bicara")}
                   </button>
                 )}
               </div>
-              {mode === "voice" && (
+              {mode === "voice" && engine === "eleven" && (
+                <div className="stack gap-8" data-testid="iv-scribe">
+                  <p className="small muted" style={{ margin: 0 }} data-testid="iv-dictation-steps">
+                    {L(`1. Click Start speaking. 2. Speak (up to ${SCRIBE_MAX_SECONDS} seconds). 3. Click Done speaking. The text appears in the box: check it, then click Send answer.`, `1. Klik Mulai bicara. 2. Bicaralah (maks ${SCRIBE_MAX_SECONDS} detik). 3. Klik Selesai bicara. Teksnya muncul di kotak: cek, lalu klik Kirim jawaban.`)}
+                  </p>
+                  <div className="row gap-8 small" style={{ alignItems: "center" }}>
+                    <button type="button" className={`btn btn-sm ${scribe.recording ? "btn-rec" : "btn-ghost"}`} onClick={() => (scribe.recording ? scribe.stop() : startScribe())} disabled={!canAnswer || scribe.busy || (!scribe.recording && scribeLeft <= 0)} data-testid="iv-mic" data-listening={scribe.recording ? "1" : "0"}>
+                      {scribe.recording ? L("■ Done speaking", "■ Selesai bicara") : L("🎙 Start speaking", "🎙 Mulai bicara")}
+                    </button>
+                    {scribe.recording && (
+                      <span className="rec-indicator" role="status" data-testid="iv-recording">
+                        <span className="rec-dot" aria-hidden />
+                        {L("Recording", "Merekam")} <span className="mono" data-testid="iv-rec-secs">{mmss(scribe.secs)}</span> · {L("left", "sisa")} <span className="mono" data-testid="iv-rec-left">{mmss(scribe.left)}</span>
+                      </span>
+                    )}
+                    {scribe.busy && (
+                      <span className="muted" role="status" data-testid="iv-scribe-busy">
+                        {L("Turning your voice into text…", "Mengubah suaramu jadi teks…")}
+                      </span>
+                    )}
+                    {!scribe.recording && !scribe.busy && <span className="muted">{L("Your voice is sent to ElevenLabs to turn it into text; it is not stored by iwantwork.", "Suaramu dikirim ke ElevenLabs untuk diubah jadi teks, tidak disimpan oleh iwantwork.")}</span>}
+                  </div>
+                  {scribeLeft <= 0 && !scribe.recording && (
+                    <p className="small notice" data-testid="iv-scribe-limit">
+                      {L("This session has used its AI budget, so voice dictation is off now. Please type your answer.", "Sesi ini sudah memakai jatah AI-nya, jadi dikte suara mati sekarang. Silakan ketik jawabanmu.")}
+                    </p>
+                  )}
+                  {scribe.error && <p className="small notice-danger" data-testid="iv-scribe-error">{scribe.error.message}</p>}
+                </div>
+              )}
+              {mode === "voice" && engine === "browser" && (
                 <div className="stack gap-8">
                   <p className="small muted" style={{ margin: 0 }} data-testid="iv-dictation-steps">
                     {L("1. Click Start speaking. 2. Speak. 3. Click Done speaking when your answer is finished. Then check the text and click Send answer.", "1. Klik Mulai bicara. 2. Bicaralah. 3. Klik Selesai bicara saat jawabanmu selesai. Lalu cek teksnya dan klik Kirim jawaban.")}

@@ -375,6 +375,8 @@ function StoryBox({ agreed, setAgreed }: { agreed: boolean; setAgreed: (v: boole
                   setText(e.story);
                   setCvLang(e.lang);
                   useApp.getState().setCvLang(e.lang);
+                  // a US résumé example also picks the US format (no photo, no date of birth, Letter paper)
+                  if (e.format) setFormat(e.format);
                   setNameIn("");
                   setPicking(false);
                 }}
