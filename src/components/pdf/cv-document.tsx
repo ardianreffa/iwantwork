@@ -564,6 +564,51 @@ function Photo({ src, w, h, radius = 0, style = {} }: { src: string; w: number; 
   return <Image src={src} style={{ width: w, height: h, objectFit: "cover", objectPosition: "50% 30%", borderRadius: radius, ...style }} />;
 }
 
+/* ---- the name block and the photo, placed freely in the design editor (Place("name"/"photo", x, y)) ---- */
+const MARK_URL = { name: "https://iwantwork.app/editor#name", photo: "https://iwantwork.app/editor#photo" } as const;
+const PAGE_W = { a4: 595.28, letter: 612 } as const;
+const placedAt = (p: CvDocumentProps, what: "name" | "photo") => (p.aiStyle?.places?.[what] && !isAts(p.template) ? p.aiStyle.places[what] : undefined);
+
+/**
+ * A box around the name block or the photo. In the editor's view (bare) it is a link to a fixed
+ * address, so the editor finds the exact box in the PDF; otherwise a plain View (the same layout).
+ */
+function Mark({ p, what, children, style = {} }: { p: CvDocumentProps; what: "name" | "photo"; children: React.ReactNode; style?: Record<string, unknown> }) {
+  return p.bare ? (
+    <Link src={MARK_URL[what]} style={style as never}>
+      {children}
+    </Link>
+  ) : (
+    <View style={style as never}>{children}</View>
+  );
+}
+
+/** The name block / photo where the user placed it on page 1 (drawn before the text, never paginated). */
+function Placed({ p, what, children }: { p: CvDocumentProps; what: "name" | "photo"; children: React.ReactNode }) {
+  const at = placedAt(p, what);
+  if (!at) return null;
+  const width = PAGE_W[p.paper ?? "a4"] - at.x - 24;
+  return (
+    <View style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1 }}>
+      <View style={{ position: "absolute", left: at.x, top: at.y, width: what === "name" ? Math.max(80, width) : undefined }}>
+        <Mark p={p} what={what}>
+          {children}
+        </Mark>
+      </View>
+    </View>
+  );
+}
+
+/** In the flow: the block where the template puts it, unless it was placed elsewhere (then the gap closes). */
+function InFlow({ p, what, children, style }: { p: CvDocumentProps; what: "name" | "photo"; children: React.ReactNode; style?: Record<string, unknown> }) {
+  if (placedAt(p, what)) return null;
+  return (
+    <Mark p={p} what={what} style={style}>
+      {children}
+    </Mark>
+  );
+}
+
 /**
  * Sections with flexible space between them: on a short CV the free space at the bottom of
  * the page is shared out between sections (up to `max` each), so the page looks filled and
@@ -749,16 +794,23 @@ function GridPage(props: CvDocumentProps) {
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, padding: 38 })}>
       <AiShapes p={props} />
       <PlacedQr p={props} />
+      <Placed p={props} what="name">
+        <Text style={{ fontFamily: F.name, fontWeight: nameW(props), fontSize: nameSize(props, 19 + 3 * t.k), marginTop: 10, color: nameColor(props), textAlign: nameAl(props, "left") }}>{profile.fullName}</Text>
+        {cv.headline ? <Text style={{ fontSize: t.title, color: MUTED, marginTop: 3, textAlign: nameAl(props, "left") }}>{cv.headline}</Text> : null}
+      </Placed>
+      {wantsPhoto(props) ? <Placed p={props} what="photo"><Photo src={profile.photo} w={84} h={112} /></Placed> : null}
       <RunningHead p={props} />
       <View style={{ flexDirection: "row", borderBottomWidth: 0.6, borderBottomColor: rule, paddingBottom: 16 + 8 * t.k }}>
         <View style={{ flex: 1 }}>
           <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: 50 + 10 * t.k, letterSpacing: -1.8, lineHeight: 1 }}>
             Resume<Text style={{ color: accent }}>.</Text>
           </Text>
-          <Text style={{ fontFamily: F.name, fontWeight: nameW(props), fontSize: nameSize(props, 19 + 3 * t.k), marginTop: 10, color: nameColor(props), textAlign: nameAl(props, "left") }}>{profile.fullName}</Text>
-          {cv.headline ? <Text style={{ fontSize: t.title, color: MUTED, marginTop: 3, textAlign: nameAl(props, "left") }}>{cv.headline}</Text> : null}
+          <InFlow p={props} what="name">
+            <Text style={{ fontFamily: F.name, fontWeight: nameW(props), fontSize: nameSize(props, 19 + 3 * t.k), marginTop: 10, color: nameColor(props), textAlign: nameAl(props, "left") }}>{profile.fullName}</Text>
+            {cv.headline ? <Text style={{ fontSize: t.title, color: MUTED, marginTop: 3, textAlign: nameAl(props, "left") }}>{cv.headline}</Text> : null}
+          </InFlow>
         </View>
-        {wantsPhoto(props) ? <Photo src={profile.photo} w={84} h={112} style={{ borderWidth: 0.6, borderColor: rule }} /> : null}
+        {wantsPhoto(props) ? <InFlow p={props} what="photo"><Photo src={profile.photo} w={84} h={112} style={{ borderWidth: 0.6, borderColor: rule }} /></InFlow> : null}
         <QrBlock p={props} size={56} align="center" style={{ marginLeft: 16, alignSelf: "flex-end" }} />
       </View>
       {/* no "Contact" heading without contact details (all templates) */}
@@ -864,21 +916,34 @@ function HighlightPage(props: CvDocumentProps) {
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 46, paddingLeft: 50, paddingRight: 70 })}>
       <AiShapes p={props} />
       <PlacedQr p={props} />
+      <Placed p={props} what="name">
+        <Text style={{ fontFamily: F.name, fontWeight: nameW(props), fontSize: nameSize(props, 32 + 6 * t.k), letterSpacing: -1, lineHeight: 1.05, textAlign: nal, color: nameColor(props) }}>{profile.fullName}</Text>
+        {cv.headline ? (
+        <View style={{ flexDirection: "row", marginTop: 8, justifyContent: flexOf(nal) }}>
+        <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.title + 1.5, color: "#ffffff", backgroundColor: accent, paddingVertical: 4, paddingHorizontal: 10 }}>
+        {cv.headline}
+        </Text>
+        </View>
+        ) : null}
+      </Placed>
+      {wantsPhoto(props) ? <Placed p={props} what="photo"><Photo src={profile.photo} w={60} h={80} radius={4} /></Placed> : null}
       <RunningHead p={props} />
       <View style={{ position: "absolute", top: 130, right: -12, transform: "rotate(90deg)" }}>
         <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: 12, letterSpacing: 6, color: tint(accent, 0.35) }}>RESUME</Text>
       </View>
       <View style={{ flexDirection: centred ? "column" : "row", alignItems: "center" }}>
-        {wantsPhoto(props) ? <Photo src={profile.photo} w={60} h={80} radius={4} style={centred ? { marginBottom: 12 } : { marginRight: 18 }} /> : null}
+        {wantsPhoto(props) ? <InFlow p={props} what="photo"><Photo src={profile.photo} w={60} h={80} radius={4} style={centred ? { marginBottom: 12 } : { marginRight: 18 }} /></InFlow> : null}
         <View style={centred ? { alignSelf: "stretch", alignItems: flexOf(nal) } : { flex: 1, alignItems: flexOf(nal) }}>
-          <Text style={{ fontFamily: F.name, fontWeight: nameW(props), fontSize: nameSize(props, 32 + 6 * t.k), letterSpacing: -1, lineHeight: 1.05, textAlign: nal, color: nameColor(props) }}>{profile.fullName}</Text>
-          {cv.headline ? (
-            <View style={{ flexDirection: "row", marginTop: 8, justifyContent: flexOf(nal) }}>
-              <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.title + 1.5, color: "#ffffff", backgroundColor: accent, paddingVertical: 4, paddingHorizontal: 10 }}>
-                {cv.headline}
-              </Text>
-            </View>
-          ) : null}
+          <InFlow p={props} what="name">
+            <Text style={{ fontFamily: F.name, fontWeight: nameW(props), fontSize: nameSize(props, 32 + 6 * t.k), letterSpacing: -1, lineHeight: 1.05, textAlign: nal, color: nameColor(props) }}>{profile.fullName}</Text>
+            {cv.headline ? (
+              <View style={{ flexDirection: "row", marginTop: 8, justifyContent: flexOf(nal) }}>
+                <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.title + 1.5, color: "#ffffff", backgroundColor: accent, paddingVertical: 4, paddingHorizontal: 10 }}>
+                  {cv.headline}
+                </Text>
+              </View>
+            ) : null}
+          </InFlow>
         </View>
         {centred ? null : <QrBlock p={props} size={54} align="center" style={{ marginLeft: 12 }} />}
       </View>
@@ -1250,11 +1315,17 @@ function SwissCleanPage(props: CvDocumentProps) {
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 40, paddingHorizontal: 42 })}>
       <AiShapes p={props} />
       <PlacedQr p={props} />
+      <Placed p={props} what="name">
+        <Text style={{ fontFamily: F.name, fontWeight: nameW(props), fontSize: nameSize(props, 15 + 2 * t.k), letterSpacing: 0.3, color: nameColor(props), textAlign: nameAl(props, "left") }}>{profile.fullName.toUpperCase()}</Text>
+        {cv.headline ? <Text style={{ fontSize: t.body + 0.5, marginTop: 2, color: accent, textAlign: nameAl(props, "left") }}>{cv.headline}</Text> : null}
+      </Placed>
       <RunningHead p={props} />
       <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
         <View style={{ flex: 1, paddingRight: 24 }}>
-          <Text style={{ fontFamily: F.name, fontWeight: nameW(props), fontSize: nameSize(props, 15 + 2 * t.k), letterSpacing: 0.3, color: nameColor(props), textAlign: nameAl(props, "left") }}>{profile.fullName.toUpperCase()}</Text>
-          {cv.headline ? <Text style={{ fontSize: t.body + 0.5, marginTop: 2, color: accent, textAlign: nameAl(props, "left") }}>{cv.headline}</Text> : null}
+          <InFlow p={props} what="name">
+            <Text style={{ fontFamily: F.name, fontWeight: nameW(props), fontSize: nameSize(props, 15 + 2 * t.k), letterSpacing: 0.3, color: nameColor(props), textAlign: nameAl(props, "left") }}>{profile.fullName.toUpperCase()}</Text>
+            {cv.headline ? <Text style={{ fontSize: t.body + 0.5, marginTop: 2, color: accent, textAlign: nameAl(props, "left") }}>{cv.headline}</Text> : null}
+          </InFlow>
           {contactLines(props).length ? heading(labels.contact) : null}
           {contactLines(props).map((l) => (
             <Text key={l.text} style={{ fontSize: t.body, lineHeight: 1.45 }}>
@@ -1334,14 +1405,22 @@ function AccentGridPage(props: CvDocumentProps) {
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 38, paddingHorizontal: 40 })}>
       <AiShapes p={props} />
       <PlacedQr p={props} />
+      <Placed p={props} what="name">
+        <Text style={{ fontFamily: F.name, fontWeight: nameW(props, 500), fontSize: nameSz, lineHeight: 1, letterSpacing: -0.6, color: nameColor(props), textAlign: nameAl(props, "left") }}>{first.toUpperCase()}</Text>
+        {rest ? <Text style={{ fontFamily: F.name, fontWeight: nameW(props, 500), fontSize: nameSz, lineHeight: 1, letterSpacing: -0.6, color: nameColor(props), textAlign: nameAl(props, "left") }}>{rest.toUpperCase()}</Text> : null}
+        {cv.headline ? <Text style={{ fontSize: t.title, color: accent, marginTop: 6, textAlign: nameAl(props, "left") }}>{cv.headline}</Text> : null}
+      </Placed>
+      {wantsPhoto(props) ? <Placed p={props} what="photo"><Photo src={profile.photo} w={102} h={136} /></Placed> : null}
       <RunningHead p={props} />
       <View style={{ flexDirection: "row", alignItems: "stretch" }}>
         <View style={{ flex: 1, justifyContent: "flex-end" }}>
-          <Text style={{ fontFamily: F.name, fontWeight: nameW(props, 500), fontSize: nameSz, lineHeight: 1, letterSpacing: -0.6, color: nameColor(props), textAlign: nameAl(props, "left") }}>{first.toUpperCase()}</Text>
-          {rest ? <Text style={{ fontFamily: F.name, fontWeight: nameW(props, 500), fontSize: nameSz, lineHeight: 1, letterSpacing: -0.6, color: nameColor(props), textAlign: nameAl(props, "left") }}>{rest.toUpperCase()}</Text> : null}
-          {cv.headline ? <Text style={{ fontSize: t.title, color: accent, marginTop: 6, textAlign: nameAl(props, "left") }}>{cv.headline}</Text> : null}
+          <InFlow p={props} what="name">
+            <Text style={{ fontFamily: F.name, fontWeight: nameW(props, 500), fontSize: nameSz, lineHeight: 1, letterSpacing: -0.6, color: nameColor(props), textAlign: nameAl(props, "left") }}>{first.toUpperCase()}</Text>
+            {rest ? <Text style={{ fontFamily: F.name, fontWeight: nameW(props, 500), fontSize: nameSz, lineHeight: 1, letterSpacing: -0.6, color: nameColor(props), textAlign: nameAl(props, "left") }}>{rest.toUpperCase()}</Text> : null}
+            {cv.headline ? <Text style={{ fontSize: t.title, color: accent, marginTop: 6, textAlign: nameAl(props, "left") }}>{cv.headline}</Text> : null}
+          </InFlow>
         </View>
-        {wantsPhoto(props) ? <Photo src={profile.photo} w={102} h={136} style={{ marginHorizontal: 18 }} /> : null}
+        {wantsPhoto(props) ? <InFlow p={props} what="photo"><Photo src={profile.photo} w={102} h={136} style={{ marginHorizontal: 18 }} /></InFlow> : null}
         <View style={{ width: 150, alignItems: "flex-end", justifyContent: "space-between" }}>
           <View style={{ alignItems: "flex-end" }}>
             {contactLines(props).map((l) => (
@@ -1406,14 +1485,21 @@ function BoldNamePage(props: CvDocumentProps) {
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 40, paddingHorizontal: 42 })}>
       <AiShapes p={props} />
       <PlacedQr p={props} />
+      <Placed p={props} what="name">
+        <Text style={nameStyle}>{first.toUpperCase()}</Text>
+        {rest ? <Text style={nameStyle}>{rest.toUpperCase()}</Text> : null}
+      </Placed>
+      {wantsPhoto(props) ? <Placed p={props} what="photo"><Photo src={profile.photo} w={51} h={68} /></Placed> : null}
       <RunningHead p={props} />
       <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
         <View style={{ flex: 1 }}>
-          <Text style={nameStyle}>{first.toUpperCase()}</Text>
-          {rest ? <Text style={nameStyle}>{rest.toUpperCase()}</Text> : null}
+          <InFlow p={props} what="name">
+            <Text style={nameStyle}>{first.toUpperCase()}</Text>
+            {rest ? <Text style={nameStyle}>{rest.toUpperCase()}</Text> : null}
+          </InFlow>
         </View>
         <View style={{ width: 150, paddingLeft: 12 }}>
-          {wantsPhoto(props) ? <Photo src={profile.photo} w={51} h={68} style={{ marginBottom: 8 }} /> : null}
+          {wantsPhoto(props) ? <InFlow p={props} what="photo" style={{ alignSelf: "flex-start" }}><Photo src={profile.photo} w={51} h={68} style={{ marginBottom: 8 }} /></InFlow> : null}
           {contactLines(props).map((l) => (
             <Text key={l.text} style={{ fontSize: t.meta + 0.3, lineHeight: 1.5 }}>
               {contactNode(l, INK, 0)}
@@ -1487,14 +1573,23 @@ function SideProfilePage(props: CvDocumentProps) {
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 44, paddingHorizontal: 44 })}>
       <AiShapes p={props} />
       <PlacedQr p={props} />
+      <Placed p={props} what="name">
+        <Text style={{ fontFamily: F.name, fontWeight: nameW(props), fontSize: size, lineHeight: 1, letterSpacing: -0.6, color: nameColor(props), textAlign: nameAl(props, "left") }}>{first.toUpperCase()}</Text>
+        {rest ? <Text style={{ fontFamily: F.name, fontWeight: nameW(props), fontSize: size, lineHeight: 1, letterSpacing: -0.6, color: nameColor(props), textAlign: nameAl(props, "left") }}>{rest.toUpperCase()}</Text> : null}
+        <View style={{ width: 26, height: 2.5, backgroundColor: accent, marginTop: 10 }} />
+        {cv.headline ? <Text style={{ fontSize: t.body, marginTop: 10, textAlign: nameAl(props, "left") }}>{cv.headline}</Text> : null}
+      </Placed>
+      {wantsPhoto(props) ? <Placed p={props} what="photo"><Photo src={profile.photo} w={60} h={80} /></Placed> : null}
       <RunningHead p={props} />
       <View style={{ flexDirection: flip(props) ? "row-reverse" : "row" }}>
         <View style={flip(props) ? { width: "40%", paddingLeft: 26 } : { width: "40%", paddingRight: 26 }}>
-          {wantsPhoto(props) ? <Photo src={profile.photo} w={60} h={80} style={{ marginBottom: 22 }} /> : null}
-          <Text style={{ fontFamily: F.name, fontWeight: nameW(props), fontSize: size, lineHeight: 1, letterSpacing: -0.6, color: nameColor(props), textAlign: nameAl(props, "left") }}>{first.toUpperCase()}</Text>
-          {rest ? <Text style={{ fontFamily: F.name, fontWeight: nameW(props), fontSize: size, lineHeight: 1, letterSpacing: -0.6, color: nameColor(props), textAlign: nameAl(props, "left") }}>{rest.toUpperCase()}</Text> : null}
-          <View style={{ width: 26, height: 2.5, backgroundColor: accent, marginTop: 10 }} />
-          {cv.headline ? <Text style={{ fontSize: t.body, marginTop: 10, textAlign: nameAl(props, "left") }}>{cv.headline}</Text> : null}
+          {wantsPhoto(props) ? <InFlow p={props} what="photo" style={{ alignSelf: flip(props) ? "flex-end" : "flex-start" }}><Photo src={profile.photo} w={60} h={80} style={{ marginBottom: 22 }} /></InFlow> : null}
+          <InFlow p={props} what="name">
+            <Text style={{ fontFamily: F.name, fontWeight: nameW(props), fontSize: size, lineHeight: 1, letterSpacing: -0.6, color: nameColor(props), textAlign: nameAl(props, "left") }}>{first.toUpperCase()}</Text>
+            {rest ? <Text style={{ fontFamily: F.name, fontWeight: nameW(props), fontSize: size, lineHeight: 1, letterSpacing: -0.6, color: nameColor(props), textAlign: nameAl(props, "left") }}>{rest.toUpperCase()}</Text> : null}
+            <View style={{ width: 26, height: 2.5, backgroundColor: accent, marginTop: 10 }} />
+            {cv.headline ? <Text style={{ fontSize: t.body, marginTop: 10, textAlign: nameAl(props, "left") }}>{cv.headline}</Text> : null}
+          </InFlow>
           {profile.city ? <Text style={{ fontSize: t.body, color: GREY }}>{profile.city}</Text> : null}
           {cv.summary.trim() ? <BodyText style={{ fontSize: t.body, lineHeight: t.lh, marginTop: G }}>{cv.summary}</BodyText> : null}
           {/* contact right under the summary */}

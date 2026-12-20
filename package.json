@@ -45,6 +45,7 @@
     "test:editor2-guides": "node scripts/test-editor2-guides.mjs",
     "test:editor2-toolbar": "node scripts/test-editor2-toolbar.mjs",
     "test:extras-shapes": "node scripts/test-extras-shapes.mjs",
+    "test:extras-place": "node scripts/test-extras-place.mjs",
     "test:editor-ai": "node scripts/test-editor-ai.mjs",
     "test:header-download": "node scripts/test-header-download.mjs",
     "test:pdf-layout": "esbuild scripts/test-pdf-layout.tsx --bundle --platform=node --format=esm --jsx=automatic --packages=external --alias:@=./src --outfile=.test-build/test-pdf-layout.mjs --log-level=error && node .test-build/test-pdf-layout.mjs",

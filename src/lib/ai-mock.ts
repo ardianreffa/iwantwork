@@ -275,6 +275,12 @@ function styleEditMock(input: Extract<TaskInput, { task: "style-edit" }>): strin
   // one clause at a time: "move the QR bottom right, add a green circle top left, headings in Noto Serif"
   for (const w of input.command.toLowerCase().split(/[,;]|\bdan\b|\band\b|\blalu\b|\bthen\b/)) {
     const corner = /kanan bawah|bottom[- ]right/.test(w) ? "br" : /kiri bawah|bottom[- ]left/.test(w) ? "bl" : /kanan atas|top[- ]right/.test(w) ? "tr" : /kiri atas|top[- ]left/.test(w) ? "tl" : null;
+    if (/\b(nama|name|foto|photo)\b/.test(w) && /pindah|geser|move|taruh|put/.test(w) && corner) {
+      const k = /foto|photo/.test(w) ? "photo" : "name";
+      const p = { tl: [40, 40], tr: [380, 40], bl: [40, 720], br: [380, 720] }[corner];
+      st.places = { ...st.places, [k]: { x: p[0], y: p[1] } };
+      continue;
+    }
     if (/\bqr\b/.test(w) && corner) {
       const p = { tl: f.qr.topLeft, tr: f.qr.topRight, bl: f.qr.bottomLeft, br: f.qr.bottomRight }[corner];
       st.places = { qr: { x: p[0], y: p[1] } };

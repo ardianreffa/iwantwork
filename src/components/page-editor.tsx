@@ -15,8 +15,8 @@
  */
 import { useEffect, useRef, useState } from "react";
 
-import { blend, contrast, FREE_KINDS, type FreeKind, freePrims, readableOn, TEXT_INK, type FreeShapeT, inMargin, LAYOUT_PAD, GRID, MAX_ALL_SHAPES, opacityCap, worstContrast, PAGE_PT, QR_SIZE, qrBox, styleFromProgram } from "@/lib/ai-style";
-import { commit, type Editable, useDesignUi, useEditable } from "@/lib/design-edit";
+import { blend, contrast, FREE_KINDS, type FreeKind, freePrims, readableOn, TEXT_INK, type FreeShapeT, inMargin, LAYOUT_PAD, GRID, MAX_ALL_SHAPES, opacityCap, worstContrast, PAGE_PT, PLACE_LAYOUTS, PLACE_WHY, QR_SIZE, qrBox, styleFromProgram } from "@/lib/ai-style";
+import { commit, type Editable, undo, useDesignUi, useEditable } from "@/lib/design-edit";
 import { qrPath } from "@/lib/qr-path";
 import { useApp } from "@/lib/store";
 import { useCvLabels } from "@/lib/use-doc-props";
@@ -24,9 +24,11 @@ import { useCvLabels } from "@/lib/use-doc-props";
 import { AdjustNotes, HistoryButtons } from "./design-editor";
 
 type Box = { x: number; y: number; w: number; h: number };
-type Geo = { scale: number; W: number; H: number; texts: (Box & { s: string })[]; qr: Box | null };
+type Geo = { scale: number; W: number; H: number; texts: (Box & { s: string })[]; qr: Box | null; name: Box | null; photo: Box | null };
+type Block = "name" | "photo";
+const MARK_URL: Record<Block, string> = { name: "https://iwantwork.app/editor#name", photo: "https://iwantwork.app/editor#photo" };
 /** gx / gy: where a guide line caught the box (points); guides: the lines to draw while dragging. */
-type Drag = { what: "shape" | "qr"; i: number; mode: "move" | "size"; sx: number; sy: number; orig: Box; dx: number; dy: number; gx?: number; gy?: number; guides?: { v: number[]; h: number[] } };
+type Drag = { what: "shape" | "qr" | Block; i: number; mode: "move" | "size"; sx: number; sy: number; orig: Box; dx: number; dy: number; gx?: number; gy?: number; guides?: { v: number[]; h: number[] } };
 /** Guide lines catch within this many screen pixels (Alt switches them off while dragging). */
 const CATCH_PX = 6;
 
@@ -131,6 +133,10 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
   // a shape the reader refused (should not happen; shown instead of doing nothing)
   const [addFailed, setAddFailed] = useState<{ kind: FreeKind; why: string } | null>(null);
   const fullName = useApp((s) => s.profile.fullName);
+  // name / photo moving: the copied pixels (and the empty place they left), the place being checked, a refusal
+  const [ghost, setGhost] = useState<{ what: Block; src: string; box: Box; from: Box } | null>(null);
+  const [pending, setPending] = useState<{ what: Block; blob: Blob | null } | null>(null);
+  const [refused, setRefused] = useState<{ what: Block; over: string } | null>(null);
   const labels = useCvLabels();
   // zoom (saved in this browser) and the room the column gives the page
   const [zoom, setZoomState] = useState<Zoom>(readZoom);
@@ -187,13 +193,19 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
             const h = i.height || Math.hypot(i.transform[2], i.transform[3]);
             return { s: i.str!, x: i.transform[4], y: vp1.height - i.transform[5] - h * 0.8, w: i.width, h: h * 1.0 };
           });
-        const links = (await page.getAnnotations()).filter((a: { subtype: string; rect: number[] }) => a.subtype === "Link" && Math.abs(a.rect[2] - a.rect[0] - (a.rect[3] - a.rect[1])) < 1 && a.rect[2] - a.rect[0] > 40) as { rect: number[] }[];
+        const anns = (await page.getAnnotations()) as { subtype: string; rect: number[]; url?: string }[];
+        // the name block and the photo carry an invisible link in the editor's view (see Mark in cv-document)
+        const markBox = (url: string) => {
+          const a = anns.find((x) => x.subtype === "Link" && x.url === url);
+          return a ? { x: a.rect[0], y: vp1.height - a.rect[3], w: a.rect[2] - a.rect[0], h: a.rect[3] - a.rect[1] } : null;
+        };
+        const links = anns.filter((a: { subtype: string; rect: number[] }) => a.subtype === "Link" && Math.abs(a.rect[2] - a.rect[0] - (a.rect[3] - a.rect[1])) < 1 && a.rect[2] - a.rect[0] > 40) as { rect: number[] }[];
         const r = links[0]?.rect;
         if (gone) return;
         cv.width = off.width;
         cv.height = off.height;
         cv.getContext("2d")!.drawImage(off, 0, 0);
-        setGeo({ scale, W: vp1.width, H: vp1.height, texts, qr: r ? { x: r[0], y: vp1.height - r[3], w: r[2] - r[0], h: r[3] - r[1] } : null });
+        setGeo({ scale, W: vp1.width, H: vp1.height, texts, qr: r ? { x: r[0], y: vp1.height - r[3], w: r[2] - r[0], h: r[3] - r[1] } : null, name: markBox(MARK_URL.name), photo: markBox(MARK_URL.photo) });
         setErr(false);
       } catch {
         if (!gone) setErr(true);
@@ -203,6 +215,48 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
       gone = true;
     };
   }, [blob, stageW]);
+
+  // a new page picture: the copied pixels go; a just-placed name / photo is checked against the text
+  useEffect(() => {
+    if (!geo) return;
+    const t = setTimeout(() => {
+      if (!live.current) setGhost(null);
+      if (!shown) return;
+      // its own text: the middle of the word lies in its box (big type has glyph boxes taller than its lines)
+      const within = (box: Box, t: Box) => { const cx = t.x + t.w / 2; const cy = t.y + t.h / 2; return cx >= box.x - 4 && cx <= box.x + box.w + 4 && cy >= box.y - 4 && cy <= box.y + box.h + 4; };
+      if (!pending) {
+        // placed by "Change with AI" (or restored): the same rule, back to the template's place when it covers text
+        for (const b of ["name", "photo"] as Block[]) {
+          const at = shown.places[b];
+          const bx = geo[b];
+          if (!at || at.loose || !bx) continue;
+          const over = geo.texts.find((t) => !within(bx, t) && overlaps(bx, t));
+          if (over) {
+            const places = { ...shown.places };
+            delete places[b];
+            commit({ ...shown, places });
+            setRefused({ what: b, over: over.s.trim().slice(0, 40) });
+            return;
+          }
+        }
+        return;
+      }
+      if (pending.blob === blob) return;
+      setPending(null);
+      const box = geo[pending.what];
+      if (!box) return;
+      // its own text: the middle of the word lies in its box (big type has glyph boxes taller than its lines)
+      const inside = (t: Box) => { const cx = t.x + t.w / 2; const cy = t.y + t.h / 2; return cx >= box.x - 4 && cx <= box.x + box.w + 4 && cy >= box.y - 4 && cy <= box.y + box.h + 4; };
+      const clash = geo.texts.find((t) => !inside(t) && overlaps(box, t));
+      // covering text is only allowed with Free design: otherwise back to where it was, with a note
+      if (clash && !shown.places[pending.what]?.loose) {
+        undo();
+        setRefused({ what: pending.what, over: clash.s.trim().slice(0, 40) });
+      }
+    }, 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs for each new page picture
+  }, [geo]);
 
   // arrow keys move the selected shape or the QR code by 1 point (Shift: 10); one Undo step per burst of presses
   useEffect(() => {
@@ -220,6 +274,15 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
         if (!f) return;
         e.preventDefault();
         commit({ ...shown, free: shown.free.map((x, j) => (j === selected.i ? { ...x, x: Math.round(clamp(x.x + dx, 0, PW - x.w)), y: Math.round(clamp(x.y + dy, 0, PH - x.h)) } : x)) }, 400);
+      } else if (selected.kind === "name" || selected.kind === "photo") {
+        const b = selected.kind;
+        const cur = shown.places[b] ?? geo?.[b];
+        if (!cur || !PLACE_LAYOUTS[b].includes(shown.layout)) return;
+        e.preventDefault();
+        const at = { x: Math.round(clamp(cur.x + dx, 0, PW - 40)), y: Math.round(clamp(cur.y + dy, 0, PH - 40)) };
+        setPending({ what: b, blob });
+        setRefused(null);
+        commit({ ...shown, places: { ...shown.places, [b]: { ...at, ...(shown.places[b]?.loose && { loose: true }) } } }, 400);
       } else if (qr) {
         const at = shown.places.qr ?? (geo?.qr ? { x: geo.qr.x, y: geo.qr.y - QR_LABEL_H } : null);
         if (!at) return;
@@ -229,7 +292,7 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [shown, selected, geo, qr]);
+  }, [shown, selected, geo, qr, blob]);
 
   if (!shown) return null;
   const free = shown.free ?? [];
@@ -252,11 +315,37 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
   // free dragging lands on the 4 pt grid; a guide line or the arrow keys give exact points
   const snap = (n: number) => Math.round(n / GRID) * GRID;
 
+  /** Where the name block / photo is now (from the PDF), if this layout lets it move. */
+  function blockNow(b: Block): Box | null {
+    if (!shown || !PLACE_LAYOUTS[b].includes(shown.layout)) return null;
+    return geo?.[b] ?? null;
+  }
+  /** The pixels of a box of the page picture, as an image (moves with the pointer while the PDF is redrawn). */
+  function snapshot(b: Box) {
+    const cv = canvas.current!;
+    const sx = cv.width / (geo?.W ?? PAGE_PT.a4.w);
+    const off = document.createElement("canvas");
+    off.width = Math.max(1, Math.round(b.w * sx));
+    off.height = Math.max(1, Math.round(b.h * sx));
+    off.getContext("2d")!.drawImage(cv, b.x * sx, b.y * sx, b.w * sx, b.h * sx, 0, 0, off.width, off.height);
+    return off.toDataURL();
+  }
+  /** Writes Place("name"/"photo", x, y); once the PDF is redrawn the new place is checked against the text. */
+  function placeBlock(b: Block, at: { x: number; y: number }, from: Box, wait = 0) {
+    if (!shown) return;
+    const loose = shown.places[b]?.loose;
+    setGhost((g) => (g && g.what === b ? { ...g, box: { ...from, x: at.x, y: at.y } } : g));
+    setPending({ what: b, blob: blob });
+    setRefused(null);
+    commit({ ...shown, places: { ...shown.places, [b]: { ...at, ...(loose && { loose: true }) } } }, wait);
+  }
   function start(e: React.PointerEvent, what: Drag["what"], i: number, mode: Drag["mode"], orig: Box) {
     e.preventDefault();
     e.stopPropagation();
     (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-    select(what === "qr" ? { kind: "qr" } : { kind: "shape", i });
+    select(what === "shape" ? { kind: "shape", i } : { kind: what });
+    // the name / photo is drawn in the PDF picture: a copy of its pixels moves with the pointer (no waiting for the PDF)
+    if ((what === "name" || what === "photo") && canvas.current) setGhost({ what, src: snapshot(orig), box: orig, from: orig });
     live.current = { what, i, mode, sx: e.clientX, sy: e.clientY, orig, dx: 0, dy: 0 };
     setDrag(live.current);
   }
@@ -272,6 +361,7 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
     };
     free.forEach((f, j) => !(d.what === "shape" && j === d.i) && add(f));
     if (d.what !== "qr" && qrNow) add(qrNow);
+    for (const b of ["name", "photo"] as Block[]) if (d.what !== b && blockNow(b)) add(blockNow(b)!);
     return { xs, ys };
   }
   function move(e: React.PointerEvent) {
@@ -307,7 +397,18 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
     live.current = null;
     setDrag(null);
     if (!d || !shown) return;
-    if (Math.abs(d.dx) < 2 && Math.abs(d.dy) < 2) return; // a click selects only
+    if (Math.abs(d.dx) < 2 && Math.abs(d.dy) < 2) {
+      setGhost(null);
+      return; // a click selects only
+    }
+    if (d.what === "name" || d.what === "photo") {
+      const from = blockNow(d.what);
+      if (!from) return;
+      const b = withDrag(from, d.what, 0, d);
+      const at = { x: d.gx !== undefined ? Math.round(b.x) : snap(b.x), y: d.gy !== undefined ? Math.round(b.y) : snap(b.y) };
+      placeBlock(d.what, at, from);
+      return;
+    }
     if (d.what === "qr" && qrNow) {
       const b = withDrag(qrNow, "qr", 0, d);
       commit({ ...shown, places: { ...shown.places, qr: { x: d.gx !== undefined ? Math.round(b.x) : snap(b.x), y: d.gy !== undefined ? Math.round(b.y) : snap(b.y) } } });
@@ -486,6 +587,48 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
               </span>
             )}
           </div>
+        ) : (selected?.kind === "name" || selected?.kind === "photo") && blockNow(selected.kind) ? (
+          <div className="card-soft stack gap-4" style={{ padding: "8px 12px", height: "100%", boxSizing: "border-box", overflow: "hidden", justifyContent: "center" }} data-testid="block-panel">
+            <div className="row gap-12 wrap" style={{ alignItems: "center" }}>
+              <strong className="small">{selected.kind === "name" ? L("Name and job title", "Nama dan jabatan") : L("Photo", "Foto")}</strong>
+              <span className="mono small muted" data-testid="pos-readout">
+                x {Math.round(blockNow(selected.kind)!.x)} · y {Math.round(blockNow(selected.kind)!.y)} pt
+              </span>
+              <label className="row gap-4 small" style={{ alignItems: "center" }} title={L("Allows it to overlap text", "Mengizinkannya menumpuk teks")}>
+                <input
+                  type="checkbox"
+                  checked={!!shown.places[selected.kind]?.loose}
+                  onChange={(e) => {
+                    const b = selected.kind as Block;
+                    const cur = shown.places[b] ?? blockNow(b)!;
+                    commit({ ...shown, places: { ...shown.places, [b]: { x: Math.round(cur.x), y: Math.round(cur.y), ...(e.target.checked && { loose: true }) } } });
+                  }}
+                  data-testid="place-free"
+                />
+                {L("Free design", "Desain bebas")}
+              </label>
+              {shown.places[selected.kind] && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    const places = { ...shown.places };
+                    delete places[selected.kind as Block];
+                    setRefused(null);
+                    commit({ ...shown, places });
+                  }}
+                  data-testid="place-reset"
+                >
+                  {L("Back to the template's place", "Kembali ke posisi template")}
+                </button>
+              )}
+            </div>
+            <span className="small muted">
+              {shown.places[selected.kind]?.loose
+                ? L("Free design is on: it may cover text, so check that everything stays readable.", "Desain bebas aktif: boleh menumpuk teks, jadi pastikan semua tetap terbaca.")
+                : L("Drag it or use the arrow keys (1 pt, Shift 10 pt). If it would cover text it goes back, unless Free design is on.", "Seret atau pakai tombol panah (1 pt, Shift 10 pt). Kalau menumpuk teks akan dikembalikan, kecuali Desain bebas dicentang.")}
+            </span>
+          </div>
         ) : selected?.kind === "qr" && qrNow ? (
           <div className="small muted" style={{ padding: "8px 12px" }} data-testid="qr-readout">
             QR · <span className="mono" data-testid="pos-readout">x {Math.round(qrNow.x)} · y {Math.round(qrNow.y)} pt</span> · {L("arrow keys move 1 pt, Shift + arrow 10 pt", "tombol panah menggeser 1 pt, Shift + panah 10 pt")}
@@ -499,6 +642,20 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
      </div>
 
       <AdjustNotes L={L} />
+      {refused && (
+        <div className="notice notice-warn small" data-testid="place-refused" data-over={refused.over}>
+          {refused.what === "name"
+            ? L("The name would cover text there, so it went back to its place. Tick Free design to keep it there anyway.", "Nama akan menumpuk teks di sana, jadi dikembalikan ke posisi semula. Centang Desain bebas untuk tetap menaruhnya di sana.")
+            : L("The photo would cover text there, so it went back to its place. Tick Free design to keep it there anyway.", "Foto akan menumpuk teks di sana, jadi dikembalikan ke posisi semula. Centang Desain bebas untuk tetap menaruhnya di sana.")}
+          {refused.over && <span className="mono"> (“{refused.over}”)</span>}
+        </div>
+      )}
+      {PLACE_WHY[shown.layout] && (
+        <div className="small muted" data-testid="place-why">
+          {L("The name and photo cannot be moved in this design: ", "Nama dan foto tidak bisa dipindah di desain ini: ")}
+          {PLACE_WHY[shown.layout]![lang === "en" ? 0 : 1]}
+        </div>
+      )}
       {addFailed && (
         <div className="notice notice-warn small" data-testid="add-failed">
           {L(`The ${KIND_NAMES[addFailed.kind][0].toLowerCase()} could not be added (the page rules did not accept it). Try another kind or Undo.`, `${KIND_NAMES[addFailed.kind][1]} tidak bisa ditambahkan (aturan halaman tidak menerimanya). Coba jenis lain atau Urungkan.`)}
@@ -562,6 +719,22 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
                 <QrVisual href={qr.href} label={qr.label} b={withDrag(qrNow, "qr", 0)} k={k} dark={shown.layout === "sidebar"} size={QR_SIZE[shown.layout] ?? 54} />
               </div>
             )}
+            {(["name", "photo"] as Block[]).map((b) => {
+              const at = blockNow(b);
+              if (!at) return null;
+              const box = withDrag(at, b, 0);
+              return (
+                <div
+                  key={b}
+                  className={`pe-handle ${selected?.kind === b ? "on" : ""}`}
+                  style={{ left: box.x * k, top: box.y * k, width: box.w * k, height: box.h * k }}
+                  onPointerDown={(e) => start(e, b, 0, "move", at)}
+                  data-testid={`${b}-handle`}
+                  data-box={`${at.x},${at.y},${at.w},${at.h}`}
+                  title={b === "name" ? L("Name and job title: drag to move", "Nama dan jabatan: seret untuk memindah") : L("Photo: drag to move", "Foto: seret untuk memindah")}
+                />
+              );
+            })}
             {free.map((f, i) => {
               const b = withDrag(f, "shape", i);
               const on = selected?.kind === "shape" && selected.i === i;
@@ -589,6 +762,15 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
                 title="QR"
               />
             )}
+            {ghost && (
+              <>
+                {/* the place the name / photo left (white page) and its copied pixels at the new place */}
+                <div aria-hidden style={{ position: "absolute", left: ghost.from.x * k, top: ghost.from.y * k, width: ghost.from.w * k, height: ghost.from.h * k, background: "#fff", pointerEvents: "none" }} data-testid={`ghost-mask-${ghost.what}`} />
+                {/* eslint-disable-next-line @next/next/no-img-element -- a local data URL copy of the page picture */}
+                <img alt="" src={ghost.src} style={{ position: "absolute", left: withDrag(ghost.box, ghost.what, 0).x * k, top: withDrag(ghost.box, ghost.what, 0).y * k, width: ghost.box.w * k, height: ghost.box.h * k, pointerEvents: "none" }} data-testid={`ghost-${ghost.what}`} />
+              </>
+            )}
+
           </>
         )}
       </div>

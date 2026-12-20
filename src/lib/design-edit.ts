@@ -14,7 +14,7 @@ import { later } from "./later";
 import { type TemplateId, useApp } from "./store";
 
 export type Editable = Omit<AiStyle, "fixes">;
-export type Selection = { kind: "shape"; i: number } | { kind: "qr" } | null;
+export type Selection = { kind: "shape"; i: number } | { kind: "qr" } | { kind: "name" } | { kind: "photo" } | null;
 /** A colour the reader changed so text stays readable: shown as before → after. */
 export type Adjust = { what: "name" | "headings" | "accent" | "shape"; before: string; after: string; lighter: boolean; index?: number };
 

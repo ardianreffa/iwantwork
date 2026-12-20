@@ -2,7 +2,7 @@
  * Server-only: the fixed instructions for each AI task. The browser sends only the task name,
  * the language and the (already anonymised) user text; it can never change these instructions.
  */
-import { AI_LAYOUTS, type AiLayout, EDITOR_FONTS, FREE_KINDS, LAYOUT_NOTES, MAX_ALL_SHAPES, MAX_REASON_WORDS, MAX_SHAPES, NAME_SIZE, isAiLayout, wishChangesLayout } from "@/lib/ai-style";
+import { AI_LAYOUTS, type AiLayout, EDITOR_FONTS, PLACE_LAYOUTS, FREE_KINDS, LAYOUT_NOTES, MAX_ALL_SHAPES, MAX_REASON_WORDS, MAX_SHAPES, NAME_SIZE, isAiLayout, wishChangesLayout } from "@/lib/ai-style";
 import { pageFacts } from "@/lib/design-ai-edit";
 import { redactContactPatterns } from "@/lib/pii";
 
@@ -363,7 +363,7 @@ export function buildPrompt(input: TaskInput): string {
       'layout = Layout("<id>"); font = FontPair("display"|"serif"|"tinos"|"arimo"); section = SectionStyle("underline"|"pill"|"caps"|"number"|"template"); band = AccentBand("top"|"bottom"|"left", "thin"|"thick")',
       `TextStyle(target, font, size, color, align, weight): target "name" | "headings" | "body"; font ${EDITOR_FONTS.join(" | ")} or null (display = Host Grotesk, serif = Noto Serif, sans = Noto Sans, tinos = Times, arimo = Arial, carlito = Calibri); size only for the name (${NAME_SIZE.min}-${NAME_SIZE.max}) else null; color "#rrggbb" or null (body has no colour); align (optional) "left" | "center" | "right" for name and headings, "left" | "justify" for body; weight (optional) "bold" | "regular" for name and headings. A layout that cannot do an alignment ignores it.`,
       `FreeShape(kind, x, y, w, h, color, opacity): kind ${FREE_KINDS.join(" | ")}; x, y = top-left corner in points from the top-left of page 1; opacity 0.05-1.`,
-      'Place("qr", x, y): where the portfolio QR code goes (its top-left corner, in points).',
+      `Place("qr", x, y): where the portfolio QR code goes (its top-left corner, in points). Place("name", x, y) moves the block with the name and job title, Place("photo", x, y) the photo (only in the layouts ${PLACE_LAYOUTS.name.join(", ")} for the name and ${PLACE_LAYOUTS.photo.join(", ")} for the photo). Never write a 4th argument (it is the user's own Free design switch).`,
       "RULES:",
       "- Answer in EXACTLY the form of the CURRENT PROGRAM: one `root = Col([card])`, ONE StyleCard named card, one statement per part, nothing after the last statement. Never write a second StyleCard, a second root or a statement that is not used.",
       "- A TextStyle, FreeShape or Place counts ONLY when its name is listed in the matching list inside card (the last three arguments of StyleCard). To add a circle: write `fN = FreeShape(\"circle\", 20, 20, 96, 96, \"#2f6b3a\", 0.6)` with the next free number N AND put fN at the end of the FreeShape list in card.",

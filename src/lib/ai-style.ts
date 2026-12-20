@@ -49,7 +49,16 @@ export const MAX_ALL_SHAPES = 8;
 export const SNAP = 1;
 /** The page editor's own grid while dragging freely (guide lines and arrow keys are exact). */
 export const GRID = 4;
-export const PLACE_TARGETS = ["qr"] as const;
+export const PLACE_TARGETS = ["qr", "name", "photo"] as const;
+/** Layouts where the name block (name + job title) and the photo can be placed freely (the others say why). */
+export const PLACE_LAYOUTS: Record<"name" | "photo", readonly AiLayout[]> = {
+  name: ["grid", "highlight", "swissclean", "accentgrid", "boldname", "sideprofile"],
+  photo: ["grid", "highlight", "accentgrid", "boldname", "sideprofile"],
+};
+export const PLACE_WHY: Partial<Record<AiLayout, [string, string]>> = {
+  sidebar: ["In this design the name and photo sit on the dark side panel.", "Di desain ini nama dan foto ada di panel gelap samping."],
+  minimal: ["In this design the name and photo are part of the left column.", "Di desain ini nama dan foto bagian dari kolom kiri."],
+};
 /** QR code size per creative layout (keep in step with QrBlock in cv-document.tsx); the label adds ~10 pt. */
 export const QR_SIZE: Record<string, number> = { grid: 56, sidebar: 64, highlight: 54, minimal: 56, swissclean: 56, accentgrid: 54, boldname: 50, sideprofile: 56 };
 /** Name size range of TextStyle (points); a template may still shrink a long name to fit its column. */
@@ -87,11 +96,11 @@ export const shapeProps = z.object({
 // lenient types: the reader checks every value (a wrong one drops only that value)
 export const textStyleProps = z.object({ target: z.string(), font: z.string().optional(), size: z.number().optional(), color: z.string().optional(), align: z.string().optional(), weight: z.string().optional(), on: z.string().optional() });
 export const freeShapeProps = z.object({ kind: z.string(), x: z.number(), y: z.number(), w: z.number(), h: z.number(), color: z.string().optional(), opacity: z.number().optional(), free: z.boolean().optional() });
-export const placeProps = z.object({ target: z.string(), x: z.number(), y: z.number() });
+export const placeProps = z.object({ target: z.string(), x: z.number(), y: z.number(), free: z.boolean().optional() });
 
 export const DESCRIPTIONS = {
   FreeShape: `A decorative shape at a free place on page 1, drawn BEHIND the text. kind: ${FREE_KINDS.join(", ")}. x, y: top-left corner in points from the top-left of the page (A4 is 595 x 842); w, h: size in points. color: #rrggbb. opacity: 0.05-1. A shape over the text area is made pale automatically so text keeps contrast 4.5:1; only shapes in the page margin may be strong. free: true (set only by the user's own "Free design" switch; never write it) lifts that limit for one shape. At most ${MAX_ALL_SHAPES} shapes in all.`,
-  Place: "Moves one element on page 1. target: qr (the portfolio QR code). x, y: its top-left corner in points from the top-left of the page; it stays inside the page margin.",
+  Place: "Moves one element on page 1. target: qr (the portfolio QR code), name (the block with the name and job title) or photo (creative layouts that allow it). x, y: its top-left corner in points from the top-left of the page; the QR stays inside the page margin. free: true only by the user's own \"Free design\" switch (the editor then allows it to overlap text).",
   TextStyle: `Font, size and colour of one kind of text. target: name, headings or body. font: ${EDITOR_FONTS.join(", ")} (display = modern grotesk, serif = Noto Serif, sans = Noto Sans, tinos = Times-like, arimo = Arial-like, carlito = Calibri-like). size: only for the name, ${NAME_SIZE.min}-${NAME_SIZE.max} points. color: #rrggbb for the name or the headings (the app darkens or lightens it until text contrast is at least 4.5:1). Body text keeps the ink colour. align: name and headings left, center or right; body left or justify (a layout that cannot do an alignment ignores it). weight: bold or regular, for the name and headings (body text stays regular). on: only with a "Free design" shape: the #rrggbb of that shape, when this text sits on it (the colour is then checked against the shape, not the white page).`,
   Layout: `The page layout: one creative CV template id (${AI_LAYOUTS.join(", ")}). ATS templates are not allowed.`,
   FontPair: "Heading and body fonts: display (modern grotesk), serif (classic serif headings, sans body), tinos (Times-like), arimo (Arial-like).",
@@ -158,7 +167,7 @@ export type AiStyle = {
   /** FreeShape: checked boxes in points on page 1 (opacity already capped over the text area). */
   free: FreeShapeT[];
   /** Place: moved elements (snapped, inside the margin). */
-  places: { qr?: { x: number; y: number } };
+  places: { qr?: { x: number; y: number }; name?: { x: number; y: number; loose?: boolean }; photo?: { x: number; y: number; loose?: boolean } };
   /** What the reader changed to keep the rules (for the card and the tests). */
   fixes: string[];
 };
@@ -426,9 +435,20 @@ export function styleFromProgram(program: string, fallback: { layout?: TemplateI
       fixes.push(`place dropped (${JSON.stringify(x.target)})`);
       continue;
     }
+    const snap = (n: number) => Math.round(n / SNAP) * SNAP;
+    if (target !== "qr") {
+      if (!PLACE_LAYOUTS[target].includes(layout)) {
+        fixes.push(`${target} cannot be moved in ${layout}`);
+        continue;
+      }
+      // inside the page (the editor checks that it does not cover text)
+      const px = Math.max(0, Math.min(page.w - 40, snap(Number(x.x))));
+      const py = Math.max(0, Math.min(page.h - 40, snap(Number(x.y))));
+      places[target] = { x: px, y: py, ...(x.free === true && { loose: true }) };
+      continue;
+    }
     const box = qrBox(layout);
     const pad = LAYOUT_PAD[layout];
-    const snap = (n: number) => Math.round(n / SNAP) * SNAP;
     const qx = Math.max(pad.l, Math.min(page.w - pad.r - box.w, snap(Number(x.x))));
     const qy = Math.max(pad.t, Math.min(page.h - pad.b - box.h, snap(Number(x.y))));
     if (qx !== snap(Number(x.x)) || qy !== snap(Number(x.y))) fixes.push("QR code kept inside the page margin");
@@ -507,7 +527,13 @@ export function programFromStyle(s: Omit<AiStyle, "fixes">): string {
   const textRefs = texts.map((_, i) => `t${i + 1}`);
   const free = s.free ?? [];
   const freeRefs = free.map((_, i) => `f${i + 1}`);
-  const places = s.places?.qr ? [`Place("qr", ${s.places.qr.x}, ${s.places.qr.y})`] : [];
+  const places = [
+    ...(s.places?.qr ? [`Place("qr", ${s.places.qr.x}, ${s.places.qr.y})`] : []),
+    ...(["name", "photo"] as const).flatMap((k) => {
+      const at = s.places?.[k];
+      return at ? [`Place("${k}", ${at.x}, ${at.y}${at.loose ? ", true" : ""})`] : [];
+    }),
+  ];
   const placeRefs = places.map((_, i) => `p${i + 1}`);
   lines.push(`card = StyleCard(${q(s.reason ?? "")}, ${q(s.accent)}, layout, font, section, [${shapeRefs.join(", ")}], ${s.band ? "band" : "null"}, [${textRefs.join(", ")}], [${freeRefs.join(", ")}], [${placeRefs.join(", ")}])`);
   lines.push(`layout = Layout(${q(s.layout)})`, `font = FontPair(${q(s.font)})`, `section = SectionStyle(${q(s.heading)})`);
