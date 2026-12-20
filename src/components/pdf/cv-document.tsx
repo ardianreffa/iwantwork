@@ -80,7 +80,9 @@ export function CvDocument(raw: CvDocumentProps) {
   const render = TEMPLATE_RENDERERS[props.template] ?? TEMPLATE_RENDERERS.classic;
   return (
     <Document title={title} author={props.profile.fullName || undefined} subject="Curriculum Vitae" creator="iwantwork" producer="iwantwork">
-      <BodyAlignCtx.Provider value={bodyAlign(props)}>{render(props)}</BodyAlignCtx.Provider>
+      <BareCtx.Provider value={!!props.bare}>
+        <BodyAlignCtx.Provider value={bodyAlign(props)}>{render(props)}</BodyAlignCtx.Provider>
+      </BareCtx.Provider>
     </Document>
   );
 }
@@ -250,6 +252,8 @@ const nameW = (p: CvDocumentProps, base: 400 | 500 | 700 = 700) => weightOf(p.ai
 const headW = (p: CvDocumentProps, base: 400 | 500 | 700 = 700) => weightOf(p.aiStyle?.text.headings?.weight, base);
 const bodyAlign = (p: CvDocumentProps) => (p.aiStyle?.text.body?.align === "justify" ? ("justify" as const) : ("left" as const));
 const BodyAlignCtx = createContext<"left" | "justify">("left");
+/** The editor's view: section headings carry an invisible link, so the editor can put a drag handle on them. */
+const BareCtx = createContext(false);
 
 /** A paragraph of body text: left, or justified when the design says so. */
 function BodyText({ style, children }: { style: Record<string, unknown>; children: React.ReactNode }) {
@@ -458,10 +462,14 @@ function SectionBody(props: { cv: Cv; k: SectionKey; labels: CvLabels; heading: 
   const color = look.color ?? INK;
   const indent = look.indent ?? 0;
   const lh = look.lh ?? 1.35;
+  const bare = useContext(BareCtx);
+  // the heading in a box: a link to "#section-<key>" in the editor's view (same layout as the plain View)
+  const head = (text: string, first = true) =>
+    bare && first ? <Link src={`https://iwantwork.app/editor#section-${props.k}`}>{props.heading(text)}</Link> : <View>{props.heading(text)}</View>;
   const keep = (text: string, first: React.ReactNode, rest: React.ReactNode = null) => (
     <>
       <View wrap={false}>
-        {props.heading(text)}
+        {head(text)}
         {first}
       </View>
       {rest}
@@ -542,7 +550,7 @@ function SectionBody(props: { cv: Cv; k: SectionKey; labels: CvLabels; heading: 
               {x.items.length <= SHORT_LIST ? (
                 // a short list (e.g. Languages with 2 items) is never split across pages
                 <View wrap={false}>
-                  {props.heading(lists.length > 1 || k === "extras" ? x.title : i === 0 ? labels[k] : x.title)}
+                  {head(lists.length > 1 || k === "extras" ? x.title : i === 0 ? labels[k] : x.title, i === 0)}
                   {x.items.map((b, j) => <BulletRow key={j} text={b} size={look.size} font={font} color={color} indent={indent} lh={lh} />)}
                 </View>
               ) : keep(

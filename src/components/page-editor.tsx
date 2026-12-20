@@ -24,7 +24,7 @@ import { useCvLabels } from "@/lib/use-doc-props";
 import { AdjustNotes, HistoryButtons } from "./design-editor";
 
 type Box = { x: number; y: number; w: number; h: number };
-type Geo = { scale: number; W: number; H: number; texts: (Box & { s: string })[]; qr: Box | null; name: Box | null; photo: Box | null };
+type Geo = { scale: number; W: number; H: number; texts: (Box & { s: string })[]; qr: Box | null; name: Box | null; photo: Box | null; sections: (Box & { key: string })[] };
 type Block = "name" | "photo";
 const MARK_URL: Record<Block, string> = { name: "https://iwantwork.app/editor#name", photo: "https://iwantwork.app/editor#photo" };
 /** gx / gy: where a guide line caught the box (points); guides: the lines to draw while dragging. */
@@ -137,6 +137,10 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
   const [ghost, setGhost] = useState<{ what: Block; src: string; box: Box; from: Box } | null>(null);
   const [pending, setPending] = useState<{ what: Block; blob: Blob | null } | null>(null);
   const [refused, setRefused] = useState<{ what: Block; over: string } | null>(null);
+  // dragging a section by its heading: which one, the pointer's y on the page (points), where it would land
+  const [secDrag, setSecDrag] = useState<{ key: string; y: number; target: { key: string; after: boolean } | null } | null>(null);
+  const [secNote, setSecNote] = useState("");
+  const updateCv = useApp((s) => s.updateCv);
   const labels = useCvLabels();
   // zoom (saved in this browser) and the room the column gives the page
   const [zoom, setZoomState] = useState<Zoom>(readZoom);
@@ -205,7 +209,7 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
         cv.width = off.width;
         cv.height = off.height;
         cv.getContext("2d")!.drawImage(off, 0, 0);
-        setGeo({ scale, W: vp1.width, H: vp1.height, texts, qr: r ? { x: r[0], y: vp1.height - r[3], w: r[2] - r[0], h: r[3] - r[1] } : null, name: markBox(MARK_URL.name), photo: markBox(MARK_URL.photo) });
+        setGeo({ scale, W: vp1.width, H: vp1.height, texts, qr: r ? { x: r[0], y: vp1.height - r[3], w: r[2] - r[0], h: r[3] - r[1] } : null, name: markBox(MARK_URL.name), photo: markBox(MARK_URL.photo), sections: anns.filter((x) => x.subtype === "Link" && x.url?.startsWith("https://iwantwork.app/editor#section-")).map((a) => ({ key: a.url!.split("#section-")[1], x: a.rect[0], y: vp1.height - a.rect[3], w: a.rect[2] - a.rect[0], h: a.rect[3] - a.rect[1] })) });
         setErr(false);
       } catch {
         if (!gone) setErr(true);
@@ -315,6 +319,47 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
   // free dragging lands on the 4 pt grid; a guide line or the arrow keys give exact points
   const snap = (n: number) => Math.round(n / GRID) * GRID;
 
+  /** The section headings in the same column as this one (x close together), from the page picture. */
+  function sameColumn(key: string) {
+    const me = geo?.sections.find((x) => x.key === key);
+    return me && geo ? geo.sections.filter((x) => Math.abs(x.x - me.x) < 40) : [];
+  }
+  function secTarget(key: string, y: number) {
+    const col = sameColumn(key).filter((x) => x.key !== key);
+    if (!col.length) return null;
+    const near = col.reduce((a, b) => (Math.abs(b.y + b.h / 2 - y) < Math.abs(a.y + a.h / 2 - y) ? b : a));
+    return { key: near.key, after: y > near.y + near.h / 2 };
+  }
+  function secStart(e: React.PointerEvent, key: string) {
+    e.preventDefault();
+    e.stopPropagation();
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+    setSecNote("");
+    const r = wrap.current!.getBoundingClientRect();
+    setSecDrag({ key, y: (e.clientY - r.top) / k, target: null });
+  }
+  function secMove(e: React.PointerEvent) {
+    if (!secDrag) return;
+    const r = wrap.current!.getBoundingClientRect();
+    const y = (e.clientY - r.top) / k;
+    setSecDrag({ ...secDrag, y, target: secTarget(secDrag.key, y) });
+  }
+  /** Drop: the section moves before / after the heading it was dropped at (the order lives in the CV data). */
+  function secEnd() {
+    const d = secDrag;
+    setSecDrag(null);
+    if (!d?.target) return;
+    const t = d.target;
+    updateCv((cv) => {
+      const order = cv.order.filter((x) => x !== d.key);
+      const i = order.indexOf(t.key as never);
+      if (i < 0) return cv;
+      order.splice(t.after ? i + 1 : i, 0, d.key as never);
+      return { ...cv, order };
+    });
+    setSecNote(L(`Moved “${labelOf(d.key)}” ${t.after ? "after" : "before"} “${labelOf(t.key)}”.`, `“${labelOf(d.key)}” dipindah ${t.after ? "sesudah" : "sebelum"} “${labelOf(t.key)}”.`));
+  }
+  const labelOf = (key: string) => (labels as Record<string, string>)[key] ?? key;
   /** Where the name block / photo is now (from the PDF), if this layout lets it move. */
   function blockNow(b: Block): Box | null {
     if (!shown || !PLACE_LAYOUTS[b].includes(shown.layout)) return null;
@@ -642,6 +687,11 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
      </div>
 
       <AdjustNotes L={L} />
+      {secNote && (
+        <div className="small muted" role="status" data-testid="sec-note">
+          {secNote} {L("Sections on page 2 move in the Section order list.", "Bagian di halaman 2 dipindah lewat daftar Urutan bagian.")}
+        </div>
+      )}
       {refused && (
         <div className="notice notice-warn small" data-testid="place-refused" data-over={refused.over}>
           {refused.what === "name"
@@ -679,8 +729,8 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
         className="page-editor-stage"
         style={{ position: "relative", touchAction: "none", userSelect: "none", background: "#fff", boxShadow: "0 1px 4px rgba(0,0,0,.12)", width: stageW, flex: "none" }}
         data-zoom={Math.round(pct)}
-        onPointerMove={move}
-        onPointerUp={end}
+        onPointerMove={(e) => (secDrag ? secMove(e) : move(e))}
+        onPointerUp={() => (secDrag ? secEnd() : end())}
         onPointerCancel={() => {
           live.current = null;
           setDrag(null);
@@ -719,6 +769,26 @@ export function PageEditor({ blob, busy = false, busyLabel = "", qr = null, lead
                 <QrVisual href={qr.href} label={qr.label} b={withDrag(qrNow, "qr", 0)} k={k} dark={shown.layout === "sidebar"} size={QR_SIZE[shown.layout] ?? 54} />
               </div>
             )}
+            {geo.sections.map((sec) => (
+              <button
+                key={`sec-${sec.key}`}
+                type="button"
+                className={`pe-sec-grip ${secDrag?.key === sec.key ? "on" : ""}`}
+                style={{ left: Math.max(0, sec.x * k - 22), top: sec.y * k + (sec.h * k) / 2 - 11 }}
+                onPointerDown={(e) => secStart(e, sec.key)}
+                aria-label={L(`Move the section ${labelOf(sec.key)} (drag up or down)`, `Pindahkan bagian ${labelOf(sec.key)} (seret ke atas atau bawah)`)}
+                title={L("Drag to move this section", "Seret untuk memindah bagian ini")}
+                data-testid={`sec-grip-${sec.key}`}
+                data-box={`${sec.x},${sec.y},${sec.w},${sec.h}`}
+              >
+                ⠿
+              </button>
+            ))}
+            {secDrag?.target && (() => {
+              const t = geo.sections.find((x) => x.key === secDrag.target!.key)!;
+              const y = secDrag.target.after ? t.y + t.h + 2 : t.y - 4;
+              return <div aria-hidden className="pe-sec-line" style={{ left: t.x * k - 4, top: y * k, width: Math.max(80, t.w * k + 8) }} data-testid="sec-drop-line" />;
+            })()}
             {(["name", "photo"] as Block[]).map((b) => {
               const at = blockNow(b);
               if (!at) return null;

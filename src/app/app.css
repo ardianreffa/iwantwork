@@ -2648,3 +2648,36 @@ body:has(.landing) {
 .design-next-bar .btn:hover:not(:disabled) {
   background: #0958b3;
 }
+
+/* section order by dragging a heading on the page */
+.pe-sec-grip {
+  position: absolute;
+  width: 20px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(41, 141, 255, 0.12);
+  color: #298dff;
+  font-size: 14px;
+  line-height: 22px;
+  padding: 0;
+  cursor: grab;
+  touch-action: none;
+  opacity: 0.55;
+  z-index: 2;
+}
+.pe-sec-grip:hover,
+.pe-sec-grip.on,
+.pe-sec-grip:focus-visible {
+  opacity: 1;
+  background: #298dff;
+  color: #fff;
+}
+.pe-sec-line {
+  position: absolute;
+  height: 3px;
+  border-radius: 2px;
+  background: #298dff;
+  pointer-events: none;
+  z-index: 3;
+}
