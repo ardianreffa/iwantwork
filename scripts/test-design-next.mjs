@@ -1,4 +1,4 @@
-// Design: "Find jobs that fit your CV →" sits UNDER the CV panel, on the dark page background, in the page
+// Design: "Find jobs that fit your CV →" sits UNDER the CV panel, on the dark page background, centred, blue with white text, in the page
 // flow (not inside the light content panel, not fixed to the screen corner where system notifications hide
 // it), clear of the panel's edge; readable (contrast). "← Back to edit" is the single link at the top.
 // 1280, 1366, 1440 px, EN + ID, an ATS template and a creative one. Usage: node scripts/test-design-next.mjs [screenshot dir]
@@ -32,10 +32,10 @@ try {
         const tag = `${lang} ${w}px ${template}`;
         check(r.text === text && !r.fixed && !r.inside, `${tag}: "${r.text}", in the page flow, outside the light panel`);
         check(r.next.top - r.main.bottom >= 24 && r.next.bottom <= r.vh && lum(r.page) < 0.05, `${tag}: ${Math.round(r.next.top - r.main.bottom)} px under the panel, on the dark background, fully on screen`);
-        check(Math.abs(r.next.right - (r.main.right - 48)) <= 1 && r.vw - r.next.right >= 40 && r.vh - r.next.bottom >= 20, `${tag}: clear of the panel edge and the screen corner (${Math.round(r.main.right - r.next.right)} px in from the panel, ${Math.round(r.vw - r.next.right)} px from the screen edge, ${Math.round(r.vh - r.next.bottom)} px from the bottom)`);
+        check(Math.abs((r.next.left + r.next.right) / 2 - r.vw / 2) <= 2 && r.vh - r.next.bottom >= 20, `${tag}: centred horizontally (button centre ${Math.round((r.next.left + r.next.right) / 2)} px, screen centre ${r.vw / 2}), ${Math.round(r.vh - r.next.bottom)} px from the bottom`);
         check(r.col.bottom <= r.main.bottom - 24 && r.col.right <= r.main.right - 24, `${tag}: the preview column stays inside the panel (column bottom ${Math.round(r.col.bottom)} ≤ panel ${Math.round(r.main.bottom)})`);
         check(r.docH <= r.sy + r.next.bottom + 400, `${tag}: no empty scrolling below the page (document ${r.docH} px, button ends at ${Math.round(r.sy + r.next.bottom)} px)`);
-        check(ratio(r.color, r.bg) >= 7, `${tag}: text contrast ${ratio(r.color, r.bg).toFixed(1)}:1`);
+        check(ratio(r.color, r.bg) >= 4.5 && lum(r.bg) < 0.3 && /^rgb\(11, 102, 208\)$/.test(r.bg) && r.color === "rgb(255, 255, 255)", `${tag}: blue button, white text, contrast ${ratio(r.color, r.bg).toFixed(1)}:1`);
         check(!r.floating && r.backs === 1 && r.back.left >= r.main.left + 24, `${tag}: one "Back to edit" link at the panel's left edge`);
         if (shots && template === "boldname") await page.screenshot({ path: `${shots}/design-next-${lang}-${w}.png` });
       }

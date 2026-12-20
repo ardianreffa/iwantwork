@@ -314,7 +314,7 @@ function Design() {
       </main>
       {/* the next step: under the CV panel, on the dark background, in the page flow (a fixed corner button hid behind system notifications) */}
       <div className="design-next-bar">
-        <Link href="/jobs" className="btn btn-white btn-lg" data-testid="to-jobs">
+        <Link href="/jobs" className="btn btn-primary btn-lg" data-testid="to-jobs">
           {t("design.toJobs")}
         </Link>
       </div>
