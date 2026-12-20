@@ -1,5 +1,7 @@
 # iwantwork
 
+**▶ Try it live:** https://iwantwork.vercel.app · **🎥 Demo video:** https://youtu.be/xLT-_4Z4sZQ · **𝕏 Post:** https://x.com/ardianreffa/status/2134612040480158019
+
 **An AI job-seeker partner for Southeast Asia, where every answer is a screen, not a chat bubble.**
 
 Built for the OpenUI buildathon *Burn The Chat* (Application track). English and Bahasa Indonesia.
