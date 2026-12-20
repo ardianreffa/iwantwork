@@ -36,9 +36,11 @@ async function center(sel) {
 async function dragBy(sel, dx, dy) {
   const c = await center(sel);
   await page.mouse.move(c.x, c.y);
+  await page.keyboard.down("Alt"); // Alt: no guide lines, the plain drag is measured
   await page.mouse.down();
   for (let i = 1; i <= 8; i++) await page.mouse.move(c.x + (dx * i) / 8, c.y + (dy * i) / 8);
   await page.mouse.up();
+  await page.keyboard.up("Alt");
 }
 const scale = () => page.$eval(".page-editor-stage", (e) => Number(e.dataset.scale));
 async function pdfQr() {
@@ -138,7 +140,7 @@ try {
   await dragBy('[data-testid="qr-handle"]', -380 * k, 500 * k);
   await settled();
   const q = await qrPlace();
-  check(!before && q && q.x % 4 === 0 && q.y % 4 === 0, `drag the QR → Place("qr", ${q?.x}, ${q?.y}) in the program`);
+  check(!before && q && Number.isInteger(q.x) && Number.isInteger(q.y), `drag the QR → Place("qr", ${q?.x}, ${q?.y}) in the program`);
   const pdf = await pdfQr();
   const hb = (await page.$eval('[data-testid="qr-handle"]', (e) => e.dataset.box)).split(",").map(Number);
   check(pdf.rect && pdf.rect.x >= hb[0] - 0.5 && pdf.rect.x + pdf.rect.w <= hb[0] + hb[2] + 0.5 && pdf.rect.y >= hb[1] - 0.5 && pdf.rect.y + pdf.rect.w <= hb[1] + hb[3] + 0.5, `the PDF's QR lies inside the handle on the page (pdf ${pdf.rect?.x.toFixed(1)},${pdf.rect?.y.toFixed(1)} · handle ${hb.join(",")})`);
@@ -166,7 +168,7 @@ try {
 
   // ---- side panel: colour note in the UI language with swatches; contrast words
   await page.evaluate(() => {
-    const el = document.querySelector('[data-testid="editor-name-color"]');
+    const el = document.querySelector('[data-testid="tb-color"]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "#ffee88");
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
@@ -176,7 +178,7 @@ try {
   const cl = await page.$eval('[data-testid="editor-contrast"]', (e) => e.textContent);
   check(/Kontras nama: disesuaikan/.test(cl) && !/:1/.test(cl), `contrast line: ${cl}`);
   // the size control keeps its place in the grid
-  const pos = async () => page.$eval('[data-testid="editor-name-size"]', (e) => e.getBoundingClientRect().left);
+  const pos = async () => page.$eval('[data-testid="tb-size"]', (e) => e.getBoundingClientRect().left);
   const p1 = await pos();
   await page.setViewport({ width: 1280, height: 1000 });
   await sleep(300);

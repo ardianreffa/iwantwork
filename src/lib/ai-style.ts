@@ -45,7 +45,10 @@ export const FREE_KINDS = ["circle", "corner-block", "line", "band", "dot-grid"]
 export type FreeKind = (typeof FREE_KINDS)[number];
 export const MAX_ALL_SHAPES = 8;
 /** Positions snap to this grid (points). */
-export const SNAP = 4;
+/** The reader keeps positions and sizes in whole points (arrow keys and guide lines can land on any point). */
+export const SNAP = 1;
+/** The page editor's own grid while dragging freely (guide lines and arrow keys are exact). */
+export const GRID = 4;
 export const PLACE_TARGETS = ["qr"] as const;
 /** QR code size per creative layout (keep in step with QrBlock in cv-document.tsx); the label adds ~10 pt. */
 export const QR_SIZE: Record<string, number> = { grid: 56, sidebar: 64, highlight: 54, minimal: 56, swissclean: 56, accentgrid: 54, boldname: 50, sideprofile: 56 };
@@ -82,14 +85,14 @@ export const shapeProps = z.object({
 });
 
 // lenient types: the reader checks every value (a wrong one drops only that value)
-export const textStyleProps = z.object({ target: z.string(), font: z.string().optional(), size: z.number().optional(), color: z.string().optional() });
+export const textStyleProps = z.object({ target: z.string(), font: z.string().optional(), size: z.number().optional(), color: z.string().optional(), align: z.string().optional(), weight: z.string().optional() });
 export const freeShapeProps = z.object({ kind: z.string(), x: z.number(), y: z.number(), w: z.number(), h: z.number(), color: z.string().optional(), opacity: z.number().optional(), free: z.boolean().optional() });
 export const placeProps = z.object({ target: z.string(), x: z.number(), y: z.number() });
 
 export const DESCRIPTIONS = {
   FreeShape: `A decorative shape at a free place on page 1, drawn BEHIND the text. kind: ${FREE_KINDS.join(", ")}. x, y: top-left corner in points from the top-left of the page (A4 is 595 x 842); w, h: size in points. color: #rrggbb. opacity: 0.05-1. A shape over the text area is made pale automatically so text keeps contrast 4.5:1; only shapes in the page margin may be strong. free: true (set only by the user's own "Free design" switch; never write it) lifts that limit for one shape. At most ${MAX_ALL_SHAPES} shapes in all.`,
   Place: "Moves one element on page 1. target: qr (the portfolio QR code). x, y: its top-left corner in points from the top-left of the page; it stays inside the page margin.",
-  TextStyle: `Font, size and colour of one kind of text. target: name, headings or body. font: ${EDITOR_FONTS.join(", ")} (display = modern grotesk, serif = Noto Serif, sans = Noto Sans, tinos = Times-like, arimo = Arial-like, carlito = Calibri-like). size: only for the name, ${NAME_SIZE.min}-${NAME_SIZE.max} points. color: #rrggbb for the name or the headings (the app darkens or lightens it until text contrast is at least 4.5:1). Body text keeps the ink colour.`,
+  TextStyle: `Font, size and colour of one kind of text. target: name, headings or body. font: ${EDITOR_FONTS.join(", ")} (display = modern grotesk, serif = Noto Serif, sans = Noto Sans, tinos = Times-like, arimo = Arial-like, carlito = Calibri-like). size: only for the name, ${NAME_SIZE.min}-${NAME_SIZE.max} points. color: #rrggbb for the name or the headings (the app darkens or lightens it until text contrast is at least 4.5:1). Body text keeps the ink colour. align: name and headings left, center or right; body left or justify (a layout that cannot do an alignment ignores it). weight: bold or regular, for the name and headings (body text stays regular).`,
   Layout: `The page layout: one creative CV template id (${AI_LAYOUTS.join(", ")}). ATS templates are not allowed.`,
   FontPair: "Heading and body fonts: display (modern grotesk), serif (classic serif headings, sans body), tinos (Times-like), arimo (Arial-like).",
   SectionStyle: "How section headings look: underline (accent rule under the heading), pill (white text on an accent pill), caps (small accent capitals), number (01, 02… before each heading), template (the template's own headings).",
@@ -163,10 +166,41 @@ export type AiStyle = {
 /** `loose`: "Free design" (the user's switch): no opacity limit behind text; the page editor warns about readability instead. */
 export type FreeShapeT = { kind: FreeKind; x: number; y: number; w: number; h: number; color: string; opacity: number; loose?: boolean };
 
+export type Align = "left" | "center" | "right";
+export type Weight = "regular" | "bold";
 export type TextStyles = {
-  name?: { font?: EditorFont; size?: number; color?: string };
-  headings?: { font?: EditorFont; color?: string };
-  body?: { font?: EditorFont };
+  name?: { font?: EditorFont; size?: number; color?: string; align?: Align; weight?: Weight };
+  headings?: { font?: EditorFont; color?: string; align?: Align; weight?: Weight };
+  body?: { font?: EditorFont; align?: "left" | "justify" };
+};
+export const ALIGNS = ["left", "center", "right"] as const;
+export const BODY_ALIGNS = ["left", "justify"] as const;
+export const WEIGHTS = ["regular", "bold"] as const;
+
+/**
+ * Which alignments each creative layout can really do for the name block and the section headings
+ * (checked against the PDF in scripts/test-editor2-align.ts). A layout that draws a heading with a rule
+ * after it, or puts the name in a fixed right-aligned column, says why in `ALIGN_WHY`.
+ */
+export const ALIGN_SUPPORT: Record<AiLayout, { name: readonly Align[]; headings: readonly Align[] }> = {
+  grid: { name: ["left", "center", "right"], headings: ["left", "center", "right"] },
+  sidebar: { name: ["left", "center", "right"], headings: ["left"] },
+  highlight: { name: ["left", "center", "right"], headings: ["left", "center", "right"] },
+  minimal: { name: ["left", "right"], headings: ["left", "right"] },
+  swissclean: { name: ["left", "center", "right"], headings: ["left", "center", "right"] },
+  accentgrid: { name: ["left", "center", "right"], headings: ["left"] },
+  boldname: { name: ["left", "center", "right"], headings: ["left", "center", "right"] },
+  sideprofile: { name: ["left", "center", "right"], headings: ["left", "center", "right"] },
+};
+export const ALIGN_WHY: Record<AiLayout, { name?: [string, string]; headings?: [string, string] }> = {
+  grid: {},
+  sidebar: { headings: ["The headings of this design sit in a column with a rule after them.", "Judul bagian di desain ini punya garis di sampingnya."] },
+  highlight: {},
+  minimal: { name: ["This design keeps the name in its left column: left or right only.", "Desain ini menaruh nama di kolom kiri: hanya kiri atau kanan."], headings: ["This design keeps its headings left or right in their column.", "Desain ini menaruh judul di kolom: hanya kiri atau kanan."] },
+  swissclean: {},
+  accentgrid: { headings: ["The headings of this design are small labels that stay left.", "Judul bagian di desain ini label kecil yang tetap di kiri."] },
+  boldname: {},
+  sideprofile: {},
 };
 
 /** The background behind a kind of text in a layout (the sidebar name sits on the dark sidebar). */
@@ -310,12 +344,24 @@ export function styleFromProgram(program: string, fallback: { layout?: TemplateI
       if (ok !== color) fixes.push(`${target} colour ${color} adjusted to ${ok} so text stays readable`);
       color = ok;
     } else color = undefined;
+    // alignment and weight: only what the layout can do (see ALIGN_SUPPORT)
+    let align: string | undefined;
+    if (x.align !== undefined && x.align !== null) {
+      const allowed: readonly string[] = target === "body" ? BODY_ALIGNS : ALIGN_SUPPORT[layout][target];
+      if (allowed.includes(String(x.align))) align = String(x.align);
+      else fixes.push(`${target}: alignment ${JSON.stringify(x.align)} is not possible in ${layout}`);
+    }
+    let weight: Weight | undefined;
+    if (x.weight !== undefined && x.weight !== null) {
+      if (target !== "body" && (WEIGHTS as readonly string[]).includes(String(x.weight))) weight = x.weight as Weight;
+      else fixes.push(`${target}: weight ${JSON.stringify(x.weight)} ignored`);
+    }
     if (target === "name") {
       const n = typeof x.size === "number" && Number.isFinite(x.size) ? Math.round(Math.max(NAME_SIZE.min, Math.min(NAME_SIZE.max, x.size))) : undefined;
       if (n !== undefined && n !== x.size) fixes.push(`name size ${x.size} → ${n}`);
-      text.name = { ...text.name, ...(f && { font: f }), ...(n && { size: n }), ...(color && { color }) };
-    } else if (target === "headings") text.headings = { ...text.headings, ...(f && { font: f }), ...(color && { color }) };
-    else text.body = { ...text.body, ...(f && { font: f }) };
+      text.name = { ...text.name, ...(f && { font: f }), ...(n && { size: n }), ...(color && { color }), ...(align && { align: align as Align }), ...(weight && { weight }) };
+    } else if (target === "headings") text.headings = { ...text.headings, ...(f && { font: f }), ...(color && { color }), ...(align && { align: align as Align }), ...(weight && { weight }) };
+    else text.body = { ...text.body, ...(f && { font: f }), ...(align && { align: align as "left" | "justify" }) };
   }
 
   // FreeShape: inside the page, snapped, at most MAX_ALL_SHAPES with the AI shapes
@@ -335,7 +381,8 @@ export function styleFromProgram(program: string, fallback: { layout?: TemplateI
       break;
     }
     const snap = (n: number) => Math.round(n / SNAP) * SNAP;
-    let w = Math.max(kind === "line" ? 8 : 8, Math.min(page.w, snap(nums[2])));
+    // a full-width shape stays exactly the page's width
+    let w = Math.max(8, snap(nums[2]) >= page.w - 0.5 ? page.w : Math.min(page.w, snap(nums[2])));
     let h = Math.max(kind === "line" ? 1 : 8, Math.min(page.h, kind === "line" ? Math.min(nums[3], 8) : snap(nums[3])));
     if (kind === "circle") w = h = Math.max(w, h);
     // wholly inside the page: x + w <= page width, y + h <= page height
@@ -437,9 +484,11 @@ export function programFromStyle(s: Omit<AiStyle, "fixes">): string {
   const shapeRefs = s.shapes.map((_, i) => `s${i + 1}`);
   const texts: string[] = [];
   const t = s.text ?? {};
-  if (t.name && (t.name.font || t.name.size || t.name.color)) texts.push(`TextStyle("name", ${t.name.font ? q(t.name.font) : "null"}, ${t.name.size ?? "null"}, ${t.name.color ? q(t.name.color) : "null"})`);
-  if (t.headings && (t.headings.font || t.headings.color)) texts.push(`TextStyle("headings", ${t.headings.font ? q(t.headings.font) : "null"}, null, ${t.headings.color ? q(t.headings.color) : "null"})`);
-  if (t.body?.font) texts.push(`TextStyle("body", ${q(t.body.font)})`);
+  // TextStyle(target, font, size, color[, align, weight]): the last two only when set, so older programs read and write the same
+  const tail = (align?: string, weight?: string) => (align || weight ? `, ${align ? q(align) : "null"}${weight ? `, ${q(weight)}` : ""}` : "");
+  if (t.name && (t.name.font || t.name.size || t.name.color || t.name.align || t.name.weight)) texts.push(`TextStyle("name", ${t.name.font ? q(t.name.font) : "null"}, ${t.name.size ?? "null"}, ${t.name.color ? q(t.name.color) : "null"}${tail(t.name.align, t.name.weight)})`);
+  if (t.headings && (t.headings.font || t.headings.color || t.headings.align || t.headings.weight)) texts.push(`TextStyle("headings", ${t.headings.font ? q(t.headings.font) : "null"}, null, ${t.headings.color ? q(t.headings.color) : "null"}${tail(t.headings.align, t.headings.weight)})`);
+  if (t.body?.font || t.body?.align) texts.push(t.body.align ? `TextStyle("body", ${t.body.font ? q(t.body.font) : "null"}, null, null, ${q(t.body.align)})` : `TextStyle("body", ${q(t.body.font!)})`);
   const textRefs = texts.map((_, i) => `t${i + 1}`);
   const free = s.free ?? [];
   const freeRefs = free.map((_, i) => `f${i + 1}`);

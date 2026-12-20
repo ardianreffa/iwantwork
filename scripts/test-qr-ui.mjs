@@ -7,6 +7,7 @@ import { BASE, launch, sleep } from "./browser.mjs";
 import { seedState } from "./seed.mjs";
 
 const { page, logs, close } = await launch();
+const openMenu = async () => { if (!(await page.$("[data-testid=tb-menu-panel]"))) { await page.waitForSelector("[data-testid=tb-menu]", { timeout: 30000 }); await page.click("[data-testid=tb-menu]"); await new Promise((r) => setTimeout(r, 200)); } };
 await page.setViewport({ width: 1440, height: 1000 });
 let fails = 0;
 const check = (ok, msg) => {
@@ -41,11 +42,14 @@ try {
   await page.evaluate((s) => localStorage.setItem("iwantwork-data", JSON.stringify(s)), seed);
   await page.goto(BASE + "/design", { waitUntil: "networkidle0" });
   await sleep(2500);
+  await openMenu();
   check(!!(await page.$("[data-testid=opt-qr]")), "creative template: the QR row is there");
+  await openMenu();
   const label = await page.$eval("[data-testid=opt-qr]", (e) => e.innerText.replace(/\s+/g, " "));
   check(/QR code to portfolio/.test(label) && /Show/.test(label) && /Hide/.test(label), `row: ${label}`);
   check((await qrCount()) === 1, "Show → the PDF has the QR");
   let old = await src();
+  await openMenu();
   await page.click("[data-testid=opt-qr] button[data-value=off]");
   check(!!(await waitNew(old)), "Hide → the preview is redrawn");
   check((await qrCount()) === 0, "Hide → no QR in the PDF");
@@ -53,13 +57,16 @@ try {
   check(saved.swissclean?.qr === false, `saved per template: ${JSON.stringify(saved)}`);
   await page.reload({ waitUntil: "networkidle0" });
   await sleep(2500);
+  await openMenu();
   check((await page.$eval("[data-testid=opt-qr] button.on", (e) => e.dataset.value)) === "off", "still Hide after a reload");
   old = await src();
+  await openMenu();
   await page.click("[data-testid=opt-qr] button[data-value=on]");
   await waitNew(old);
   check((await qrCount()) === 1, "Show again → the QR is back");
   await page.click('[data-template="classic"]');
   await sleep(1800);
+  await openMenu();
   check(!(await page.$("[data-testid=opt-qr]")), "ATS template (Classic): no QR row");
   check((await qrCount()) === 0, "ATS template: no QR in the PDF");
 } catch (e) {

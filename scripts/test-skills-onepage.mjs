@@ -6,6 +6,7 @@ import { BASE, seedUser, sleep } from "./ask-helpers.mjs";
 
 const out = process.argv[2] || ".test-build";
 const { page, close } = await launch();
+const openMenu = async () => { if (!(await page.$("[data-testid=tb-menu-panel]"))) { await page.waitForSelector("[data-testid=tb-menu]", { timeout: 30000 }); await page.click("[data-testid=tb-menu]"); await new Promise((r) => setTimeout(r, 200)); } };
 let fails = 0;
 const check = (label, ok, extra = "") => {
   if (!ok) fails++;
@@ -61,6 +62,7 @@ try {
     s.cv.experiences = [0,1,2,3,4,5].map((i) => ({ ...e, id: "x" + i, role: "Staf Administrasi " + i,
       bullets: Array(5).fill("Menyusun laporan penjualan mingguan untuk tiga cabang dengan Microsoft Excel dan Google Sheets.") }));`);
   await page.goto(`${BASE}/design`, { waitUntil: "networkidle0" });
+  await openMenu();
   await page.click('[data-testid="opt-onepage"] [data-value="on"]');
   await page.waitForSelector('[data-testid="onepage-missed"], [data-testid="fit-note"]', { timeout: 60000 });
   const missed = await page.$eval('[data-testid="onepage-missed"]', (e) => e.innerText).catch(() => "");

@@ -13,7 +13,7 @@
  */
 import { Document, Image, Link, Page, Rect, Svg, Text, View } from "@react-pdf/renderer";
 import qrcode from "qrcode-generator";
-import { Fragment } from "react";
+import { createContext, Fragment, useContext } from "react";
 
 import { type Cv, displayPhone, type Extra, type Profile, type SectionKey, SKILL_GROUP_MIN, skillGroups, splitLanguages } from "@/lib/cv";
 import type { CvFormat, TemplateId } from "@/lib/store";
@@ -80,7 +80,7 @@ export function CvDocument(raw: CvDocumentProps) {
   const render = TEMPLATE_RENDERERS[props.template] ?? TEMPLATE_RENDERERS.classic;
   return (
     <Document title={title} author={props.profile.fullName || undefined} subject="Curriculum Vitae" creator="iwantwork" producer="iwantwork">
-      {render(props)}
+      <BodyAlignCtx.Provider value={bodyAlign(props)}>{render(props)}</BodyAlignCtx.Provider>
     </Document>
   );
 }
@@ -240,12 +240,29 @@ const nameSize = (p: CvDocumentProps, base: number, cap = Infinity) => (p.aiStyl
 const nameColor = (p: CvDocumentProps, fallback: string = INK) => p.aiStyle?.text.name?.color ?? fallback;
 const headColor = (p: CvDocumentProps, fallback: string = INK) => p.aiStyle?.text.headings?.color ?? fallback;
 const flip = (p: CvDocumentProps) => p.custom?.side === "right";
+/** TextStyle: alignment and weight of the name block and of the section headings; justified body text. */
+type Al = "left" | "center" | "right";
+const nameAl = (p: CvDocumentProps, def: Al): Al => p.aiStyle?.text.name?.align ?? def;
+const headAl = (p: CvDocumentProps, def: Al): Al => p.aiStyle?.text.headings?.align ?? def;
+const flexOf = (a: Al) => (a === "center" ? "center" : a === "right" ? "flex-end" : "flex-start");
+const weightOf = (w: "regular" | "bold" | undefined, base: 400 | 500 | 700): 400 | 500 | 700 => (w === "bold" ? 700 : w === "regular" ? 400 : base);
+const nameW = (p: CvDocumentProps, base: 400 | 500 | 700 = 700) => weightOf(p.aiStyle?.text.name?.weight, base);
+const headW = (p: CvDocumentProps, base: 400 | 500 | 700 = 700) => weightOf(p.aiStyle?.text.headings?.weight, base);
+const bodyAlign = (p: CvDocumentProps) => (p.aiStyle?.text.body?.align === "justify" ? ("justify" as const) : ("left" as const));
+const BodyAlignCtx = createContext<"left" | "justify">("left");
+
+/** A paragraph of body text: left, or justified when the design says so. */
+function BodyText({ style, children }: { style: Record<string, unknown>; children: React.ReactNode }) {
+  const align = useContext(BodyAlignCtx);
+  return <Text style={{ ...style, textAlign: align }}>{children}</Text>;
+}
 
 function BulletRow({ text, size, color = INK, font = SANS, indent = 0, lh = 1.4 }: { text: string; size: number; color?: string; font?: string[]; indent?: number; lh?: number }) {
+  const align = useContext(BodyAlignCtx);
   return (
     <View style={{ flexDirection: "row", marginTop: size * 0.25, marginLeft: indent }}>
       <Text style={{ width: size * 1.1, fontSize: size, color, fontFamily: font, lineHeight: lh }}>•</Text>
-      <Text style={{ flex: 1, fontSize: size, lineHeight: lh, color, fontFamily: font, textAlign: "left" }}>{text}</Text>
+      <Text style={{ flex: 1, fontSize: size, lineHeight: lh, color, fontFamily: font, textAlign: align }}>{text}</Text>
     </View>
   );
 }
@@ -453,7 +470,7 @@ function SectionBody(props: { cv: Cv; k: SectionKey; labels: CvLabels; heading: 
   if (!hasSection(cv, k)) return null;
   switch (k) {
     case "summary":
-      return keep(labels.summary, <Text style={{ fontSize: look.size, lineHeight: lh + 0.05, fontFamily: font, marginLeft: indent, color }}>{cv.summary}</Text>);
+      return keep(labels.summary, <BodyText style={{ fontSize: look.size, lineHeight: lh + 0.05, fontFamily: font, marginLeft: indent, color }}>{cv.summary}</BodyText>);
     case "experience": {
       const list = cv.experiences.map((e) => (
         <Entry key={e.id} look={look} e={{ id: e.id, title: e.role, sub: e.organization, place: e.location, period: e.period, items: e.bullets }} />
@@ -717,7 +734,7 @@ function GridPage(props: CvDocumentProps) {
   const ah = aiHeadings(props, F.head);
   const label = (text: string) => (
     <View style={{ position: "absolute", left: -(L + 14), top: 0, width: L - 10 }}>
-      {ah ? ah(text, t.title) : <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.title, color: headColor(props, accent) }}>{text}</Text>}
+      {ah ? ah(text, t.title) : <Text style={{ fontFamily: F.head, fontWeight: headW(props), fontSize: t.title, color: headColor(props, accent), textAlign: headAl(props, "left") }}>{text}</Text>}
     </View>
   );
   const row = (k: SectionKey) => (
@@ -738,8 +755,8 @@ function GridPage(props: CvDocumentProps) {
           <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: 50 + 10 * t.k, letterSpacing: -1.8, lineHeight: 1 }}>
             Resume<Text style={{ color: accent }}>.</Text>
           </Text>
-          <Text style={{ fontFamily: F.name, fontWeight: 700, fontSize: nameSize(props, 19 + 3 * t.k), marginTop: 10, color: nameColor(props) }}>{profile.fullName}</Text>
-          {cv.headline ? <Text style={{ fontSize: t.title, color: MUTED, marginTop: 3 }}>{cv.headline}</Text> : null}
+          <Text style={{ fontFamily: F.name, fontWeight: nameW(props), fontSize: nameSize(props, 19 + 3 * t.k), marginTop: 10, color: nameColor(props), textAlign: nameAl(props, "left") }}>{profile.fullName}</Text>
+          {cv.headline ? <Text style={{ fontSize: t.title, color: MUTED, marginTop: 3, textAlign: nameAl(props, "left") }}>{cv.headline}</Text> : null}
         </View>
         {wantsPhoto(props) ? <Photo src={profile.photo} w={84} h={112} style={{ borderWidth: 0.6, borderColor: rule }} /> : null}
         <QrBlock p={props} size={56} align="center" style={{ marginLeft: 16, alignSelf: "flex-end" }} />
@@ -778,7 +795,7 @@ function SidebarPhotoPage(props: CvDocumentProps) {
   const ah = aiHeadings(props, F.head);
   const mainHeading = (text: string) => ah ? <View style={{ marginTop: t.gap, marginBottom: t.gap * 0.45 }}>{ah(text, t.h)}</View> : (
     <View style={{ marginTop: t.gap, marginBottom: t.gap * 0.45, flexDirection: "row", alignItems: "center" }}>
-      <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h, letterSpacing: -0.2, color: headColor(props) }}>{text}</Text>
+      <Text style={{ fontFamily: F.head, fontWeight: headW(props), fontSize: t.h, letterSpacing: -0.2, color: headColor(props) }}>{text}</Text>
       <View style={{ flex: 1, height: 0.6, backgroundColor: LINE, marginLeft: 10 }} />
     </View>
   );
@@ -793,8 +810,8 @@ function SidebarPhotoPage(props: CvDocumentProps) {
       <View style={{ width: W }}>
         {wantsPhoto(props) ? <Photo src={profile.photo} w={W - 44} h={((W - 44) * 4) / 3} style={{ marginLeft: 22 }} /> : <View style={{ height: 2 }} />}
         <View style={{ paddingHorizontal: 22, paddingTop: 22, flexGrow: 1 }}>
-          <Text style={{ fontFamily: F.name, fontWeight: 700, fontSize: nameSize(props, 22 + 4 * t.k, 150 / (0.6 * longestWord(profile.fullName))), color: nameColor(props, "#ffffff"), lineHeight: 1.05, letterSpacing: -0.5 }}>{profile.fullName}</Text>
-          {cv.headline ? <Text style={{ fontFamily: F.head, fontWeight: 500, fontSize: t.body, color: soft, marginTop: 8, lineHeight: 1.3 }}>{cv.headline}</Text> : null}
+          <Text style={{ fontFamily: F.name, fontWeight: nameW(props), fontSize: nameSize(props, 22 + 4 * t.k, 150 / (0.6 * longestWord(profile.fullName))), color: nameColor(props, "#ffffff"), lineHeight: 1.05, letterSpacing: -0.5, textAlign: nameAl(props, "left") }}>{profile.fullName}</Text>
+          {cv.headline ? <Text style={{ fontFamily: F.head, fontWeight: 500, fontSize: t.body, color: soft, marginTop: 8, lineHeight: 1.3, textAlign: nameAl(props, "left") }}>{cv.headline}</Text> : null}
           {contactLines(props).length ? sideHeading(labels.contact) : null}
           {contactLines(props).map((l) => (
             <Text key={l.text} style={{ fontSize: t.meta + 0.3, color: "#e9edf3", lineHeight: 1.6 }}>
@@ -835,11 +852,12 @@ function HighlightPage(props: CvDocumentProps) {
   const F = fontsOf(props);
   const t = typo(cv, BODY_BASE.highlight, props);
   const centred = props.custom?.nameAlign === "center";
+  const nal = nameAl(props, centred ? "center" : "left");
   const ah = aiHeadings(props, F.head);
   const heading = (text: string) => ah ? <View style={{ marginTop: t.gap, marginBottom: t.gap * 0.4 }}>{ah(text, t.h)}</View> : (
-    <View style={{ marginTop: t.gap, marginBottom: t.gap * 0.4, flexDirection: "row", alignItems: "center" }}>
+    <View style={{ marginTop: t.gap, marginBottom: t.gap * 0.4, flexDirection: "row", alignItems: "center", justifyContent: flexOf(headAl(props, "left")) }}>
       <View style={{ width: 8, height: 8, backgroundColor: accent, marginRight: 8 }} />
-      <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h, color: headColor(props) }}>{text}</Text>
+      <Text style={{ fontFamily: F.head, fontWeight: headW(props), fontSize: t.h, color: headColor(props), textAlign: headAl(props, "left") }}>{text}</Text>
     </View>
   );
   return (
@@ -852,10 +870,10 @@ function HighlightPage(props: CvDocumentProps) {
       </View>
       <View style={{ flexDirection: centred ? "column" : "row", alignItems: "center" }}>
         {wantsPhoto(props) ? <Photo src={profile.photo} w={60} h={80} radius={4} style={centred ? { marginBottom: 12 } : { marginRight: 18 }} /> : null}
-        <View style={centred ? { alignItems: "center" } : { flex: 1 }}>
-          <Text style={{ fontFamily: F.name, fontWeight: 700, fontSize: nameSize(props, 32 + 6 * t.k), letterSpacing: -1, lineHeight: 1.05, textAlign: centred ? "center" : "left", color: nameColor(props) }}>{profile.fullName}</Text>
+        <View style={centred ? { alignSelf: "stretch", alignItems: flexOf(nal) } : { flex: 1, alignItems: flexOf(nal) }}>
+          <Text style={{ fontFamily: F.name, fontWeight: nameW(props), fontSize: nameSize(props, 32 + 6 * t.k), letterSpacing: -1, lineHeight: 1.05, textAlign: nal, color: nameColor(props) }}>{profile.fullName}</Text>
           {cv.headline ? (
-            <View style={{ flexDirection: "row", marginTop: 8 }}>
+            <View style={{ flexDirection: "row", marginTop: 8, justifyContent: flexOf(nal) }}>
               <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.title + 1.5, color: "#ffffff", backgroundColor: accent, paddingVertical: 4, paddingHorizontal: 10 }}>
                 {cv.headline}
               </Text>
@@ -985,7 +1003,7 @@ function MinimalPage(props: CvDocumentProps) {
     ah ? (
       <View style={{ marginTop: G, marginBottom: 2 }}>{ah(text, t.h, right ? "right" : "left")}</View>
     ) : (
-      <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h, marginTop: G, marginBottom: 2, textAlign: right ? "right" : "left", color: headColor(props) }}>{text}</Text>
+      <Text style={{ fontFamily: F.head, fontWeight: headW(props), fontSize: t.h, marginTop: G, marginBottom: 2, textAlign: headAl(props, right ? "right" : "left"), color: headColor(props) }}>{text}</Text>
     );
   const look: Look = { font: F.body, size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: 8 + 3 * t.k, gapTop: true, subBelow: true };
   const main = cv.order.filter((k) => !["education", "skills"].includes(k));
@@ -1001,7 +1019,7 @@ function MinimalPage(props: CvDocumentProps) {
           <View style={{ width: 34, height: 2.5, backgroundColor: accent, marginTop: 10 }} />
           {wantsPhoto(props) ? <Photo src={profile.photo} w={L - PADR} h={((L - PADR) * 4) / 3} style={{ marginTop: 24 }} /> : null}
           <View style={{ marginTop: 18, alignItems: "flex-end" }}>
-            {cv.headline.trim() ? <Text style={{ fontFamily: F.name, fontWeight: 700, fontSize: nameSize(props, t.title, 120 / (0.6 * longestWord(profile.fullName))), textAlign: "right", marginBottom: 4, color: nameColor(props) }}>{profile.fullName}</Text> : null}
+            {cv.headline.trim() ? <Text style={{ fontFamily: F.name, fontWeight: nameW(props), fontSize: nameSize(props, t.title, 120 / (0.6 * longestWord(profile.fullName))), alignSelf: flexOf(nameAl(props, "right")), textAlign: nameAl(props, "right"), marginBottom: 4, color: nameColor(props) }}>{profile.fullName}</Text> : null}
             {contactLines(props).map((l) => (
               <Text key={l.text} style={{ fontSize: t.meta + 0.5, color: INK, lineHeight: 1.65, textAlign: "right" }}>
                 {contactNode(l, INK, 0)}
@@ -1095,10 +1113,11 @@ function aiHeadings(p: CvDocumentProps, font: string[]) {
   // which the headings happen to be built
   const order = s.heading === "number" ? readingOrder(p) : [];
   const seen = new Map<string, number>();
-  return function aiHeading(text: string, size: number, align: "left" | "right" = "left") {
+  return function aiHeading(text: string, size: number, align0: "left" | "right" = "left") {
+    const align: Al = headAl(p, align0);
     if (!text.trim()) return <Text style={{ fontSize: size }}> </Text>;
-    const justify = align === "right" ? "flex-end" : "flex-start";
-    const head = { fontFamily: font, fontWeight: 700 as const, fontSize: size, color: headColor(p) };
+    const justify = flexOf(align);
+    const head = { fontFamily: font, fontWeight: headW(p), fontSize: size, color: headColor(p) };
     if (s.heading === "pill")
       return (
         <View style={{ flexDirection: "row", justifyContent: justify }}>
@@ -1119,7 +1138,7 @@ function aiHeadings(p: CvDocumentProps, font: string[]) {
     }
     return (
       <View style={{ alignItems: justify }}>
-        <Text style={head}>{text}</Text>
+        <Text style={{ ...head, textAlign: align }}>{text}</Text>
         <View style={{ height: 1.4, alignSelf: "stretch", backgroundColor: s.accent, marginTop: 2 }} />
       </View>
     );
@@ -1222,7 +1241,7 @@ function SwissCleanPage(props: CvDocumentProps) {
   const t = typo(cv, BODY_BASE.swissclean, props);
   const ah = aiHeadings(props, F.head);
   const heading = (text: string) =>
-    ah ? <View style={{ marginTop: t.gap * 1.15, marginBottom: 4 }}>{ah(text, t.h - 0.5)}</View> : <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.h - 0.5, marginTop: t.gap * 1.15, marginBottom: 4, color: headColor(props) }}>{text.toUpperCase()}</Text>;
+    ah ? <View style={{ marginTop: t.gap * 1.15, marginBottom: 4 }}>{ah(text, t.h - 0.5)}</View> : <Text style={{ fontFamily: F.head, fontWeight: headW(props), fontSize: t.h - 0.5, marginTop: t.gap * 1.15, marginBottom: 4, color: headColor(props), textAlign: headAl(props, "left") }}>{text.toUpperCase()}</Text>;
   const look: Look = { font: F.body, size: t.body, title: t.body + 0.3, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, stacked: true };
   const left = cv.order.filter((k) => ["skills", "projects", "activities", "extras"].includes(k));
   const right = cv.order.filter((k) => ["experience", "education"].includes(k));
@@ -1234,8 +1253,8 @@ function SwissCleanPage(props: CvDocumentProps) {
       <RunningHead p={props} />
       <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
         <View style={{ flex: 1, paddingRight: 24 }}>
-          <Text style={{ fontFamily: F.name, fontWeight: 700, fontSize: nameSize(props, 15 + 2 * t.k), letterSpacing: 0.3, color: nameColor(props) }}>{profile.fullName.toUpperCase()}</Text>
-          {cv.headline ? <Text style={{ fontSize: t.body + 0.5, marginTop: 2, color: accent }}>{cv.headline}</Text> : null}
+          <Text style={{ fontFamily: F.name, fontWeight: nameW(props), fontSize: nameSize(props, 15 + 2 * t.k), letterSpacing: 0.3, color: nameColor(props), textAlign: nameAl(props, "left") }}>{profile.fullName.toUpperCase()}</Text>
+          {cv.headline ? <Text style={{ fontSize: t.body + 0.5, marginTop: 2, color: accent, textAlign: nameAl(props, "left") }}>{cv.headline}</Text> : null}
           {contactLines(props).length ? heading(labels.contact) : null}
           {contactLines(props).map((l) => (
             <Text key={l.text} style={{ fontSize: t.body, lineHeight: 1.45 }}>
@@ -1283,7 +1302,7 @@ function AccentGridPage(props: CvDocumentProps) {
     ah ? (
       <View style={{ marginTop: t.gap * 1.3, marginBottom: t.gap * 0.55 }}>{ah(text, t.body + 0.5)}</View>
     ) : (
-      <Text style={{ fontFamily: F.head, fontSize: t.meta + 0.5, color: headColor(props, accent), letterSpacing: 0.8, marginTop: t.gap * 1.3, marginBottom: t.gap * 0.55 }}>{text.toUpperCase()}</Text>
+      <Text style={{ fontFamily: F.head, fontWeight: headW(props, 400), fontSize: t.meta + 0.5, color: headColor(props, accent), letterSpacing: 0.8, marginTop: t.gap * 1.3, marginBottom: t.gap * 0.55, textAlign: headAl(props, "left") }}>{text.toUpperCase()}</Text>
     );
   const look: Look = { font: F.body, size: t.body, title: t.title, meta: t.meta, lh: t.lh, gap: t.gap, entryGap: t.entryGap, titleFont: F.head, metaTop: { color: accent, placeBelow: true } };
   // Skills, Languages, Certificates, Activities… in a two-column grid, balanced by height
@@ -1318,9 +1337,9 @@ function AccentGridPage(props: CvDocumentProps) {
       <RunningHead p={props} />
       <View style={{ flexDirection: "row", alignItems: "stretch" }}>
         <View style={{ flex: 1, justifyContent: "flex-end" }}>
-          <Text style={{ fontFamily: F.name, fontWeight: 500, fontSize: nameSz, lineHeight: 1, letterSpacing: -0.6, color: nameColor(props) }}>{first.toUpperCase()}</Text>
-          {rest ? <Text style={{ fontFamily: F.name, fontWeight: 500, fontSize: nameSz, lineHeight: 1, letterSpacing: -0.6, color: nameColor(props) }}>{rest.toUpperCase()}</Text> : null}
-          {cv.headline ? <Text style={{ fontSize: t.title, color: accent, marginTop: 6 }}>{cv.headline}</Text> : null}
+          <Text style={{ fontFamily: F.name, fontWeight: nameW(props, 500), fontSize: nameSz, lineHeight: 1, letterSpacing: -0.6, color: nameColor(props), textAlign: nameAl(props, "left") }}>{first.toUpperCase()}</Text>
+          {rest ? <Text style={{ fontFamily: F.name, fontWeight: nameW(props, 500), fontSize: nameSz, lineHeight: 1, letterSpacing: -0.6, color: nameColor(props), textAlign: nameAl(props, "left") }}>{rest.toUpperCase()}</Text> : null}
+          {cv.headline ? <Text style={{ fontSize: t.title, color: accent, marginTop: 6, textAlign: nameAl(props, "left") }}>{cv.headline}</Text> : null}
         </View>
         {wantsPhoto(props) ? <Photo src={profile.photo} w={102} h={136} style={{ marginHorizontal: 18 }} /> : null}
         <View style={{ width: 150, alignItems: "flex-end", justifyContent: "space-between" }}>
@@ -1359,7 +1378,7 @@ function BoldNamePage(props: CvDocumentProps) {
   const ah = aiHeadings(props, F.head);
   const heading = (text: string) => ah ? <View style={{ marginTop: t.gap, marginBottom: t.gap * 0.45 }}>{ah(text, t.body + 0.5)}</View> : (
     <View style={{ marginTop: t.gap, marginBottom: t.gap * 0.45, paddingBottom: 2, borderBottomWidth: 0.8, borderBottomColor: "#8f8f8f" }}>
-      <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.body + 0.5, letterSpacing: 0.4, color: headColor(props) }}>{text.toUpperCase()}</Text>
+      <Text style={{ fontFamily: F.head, fontWeight: headW(props), fontSize: t.body + 0.5, letterSpacing: 0.4, color: headColor(props), textAlign: headAl(props, "left") }}>{text.toUpperCase()}</Text>
     </View>
   );
   const left = cv.order.filter((k) => ["summary", "education", "skills", "extras"].includes(k));
@@ -1382,7 +1401,7 @@ function BoldNamePage(props: CvDocumentProps) {
   }
   const leftCv = moved.length ? { ...cv, extras: cv.extras.filter((e) => !moved.includes(e)) } : cv;
   const top = cv.skills.slice(0, 4).map((s) => s.toUpperCase());
-  const nameStyle = { fontFamily: F.name, fontWeight: 700 as const, fontSize: size, lineHeight: 0.92, letterSpacing: -size * 0.035, color: nameColor(props) };
+  const nameStyle = { fontFamily: F.name, fontWeight: nameW(props), fontSize: size, lineHeight: 0.92, letterSpacing: -size * 0.035, color: nameColor(props), textAlign: nameAl(props, "left") };
   return (
     <Page size={sizeOf(props)} style={pageStyle({ fontFamily: F.body, paddingVertical: 40, paddingHorizontal: 42 })}>
       <AiShapes p={props} />
@@ -1404,7 +1423,7 @@ function BoldNamePage(props: CvDocumentProps) {
         </View>
       </View>
       <View style={{ marginTop: 10 }}>
-        {cv.headline ? <Text style={{ fontSize: t.body, fontWeight: 700, color: accent }}>{cv.headline.toUpperCase()}</Text> : null}
+        {cv.headline ? <Text style={{ fontSize: t.body, fontWeight: 700, color: accent, textAlign: nameAl(props, "left") }}>{cv.headline.toUpperCase()}</Text> : null}
         {top.length ? <Text style={{ fontSize: t.meta + 0.3, marginTop: 1, letterSpacing: 0.3 }}>{top.join("  •  ")}</Text> : null}
       </View>
       <View style={{ flexDirection: flip(props) ? "row-reverse" : "row", marginTop: 6 }}>
@@ -1442,7 +1461,7 @@ function SideProfilePage(props: CvDocumentProps) {
   const G = 18 + 6 * t.k;
   const ah = aiHeadings(props, F.head);
   const heading = (text: string) =>
-    ah ? <View style={{ marginTop: G, marginBottom: 0 }}>{ah(text, t.body + 0.3)}</View> : <Text style={{ fontFamily: F.head, fontWeight: 700, fontSize: t.meta + 0.5, letterSpacing: 0.3, marginTop: G, marginBottom: 0, color: headColor(props) }}>{text.toUpperCase()}</Text>;
+    ah ? <View style={{ marginTop: G, marginBottom: 0 }}>{ah(text, t.body + 0.3)}</View> : <Text style={{ fontFamily: F.head, fontWeight: headW(props), fontSize: t.meta + 0.5, letterSpacing: 0.3, marginTop: G, marginBottom: 0, color: headColor(props), textAlign: headAl(props, "left") }}>{text.toUpperCase()}</Text>;
   // a list titled "Languages" / "Bahasa" sits beside the skills; the other lists stay below
   const langList = cv.extras.find((x) => (x.kind ?? "other") === "other" && /language|bahasa/i.test(x.title) && x.items.length);
   const rest2 = langList ? { ...cv, extras: cv.extras.filter((x) => x.id !== langList.id) } : cv;
@@ -1472,12 +1491,12 @@ function SideProfilePage(props: CvDocumentProps) {
       <View style={{ flexDirection: flip(props) ? "row-reverse" : "row" }}>
         <View style={flip(props) ? { width: "40%", paddingLeft: 26 } : { width: "40%", paddingRight: 26 }}>
           {wantsPhoto(props) ? <Photo src={profile.photo} w={60} h={80} style={{ marginBottom: 22 }} /> : null}
-          <Text style={{ fontFamily: F.name, fontWeight: 700, fontSize: size, lineHeight: 1, letterSpacing: -0.6, color: nameColor(props) }}>{first.toUpperCase()}</Text>
-          {rest ? <Text style={{ fontFamily: F.name, fontWeight: 700, fontSize: size, lineHeight: 1, letterSpacing: -0.6, color: nameColor(props) }}>{rest.toUpperCase()}</Text> : null}
+          <Text style={{ fontFamily: F.name, fontWeight: nameW(props), fontSize: size, lineHeight: 1, letterSpacing: -0.6, color: nameColor(props), textAlign: nameAl(props, "left") }}>{first.toUpperCase()}</Text>
+          {rest ? <Text style={{ fontFamily: F.name, fontWeight: nameW(props), fontSize: size, lineHeight: 1, letterSpacing: -0.6, color: nameColor(props), textAlign: nameAl(props, "left") }}>{rest.toUpperCase()}</Text> : null}
           <View style={{ width: 26, height: 2.5, backgroundColor: accent, marginTop: 10 }} />
-          {cv.headline ? <Text style={{ fontSize: t.body, marginTop: 10 }}>{cv.headline}</Text> : null}
+          {cv.headline ? <Text style={{ fontSize: t.body, marginTop: 10, textAlign: nameAl(props, "left") }}>{cv.headline}</Text> : null}
           {profile.city ? <Text style={{ fontSize: t.body, color: GREY }}>{profile.city}</Text> : null}
-          {cv.summary.trim() ? <Text style={{ fontSize: t.body, lineHeight: t.lh, marginTop: G }}>{cv.summary}</Text> : null}
+          {cv.summary.trim() ? <BodyText style={{ fontSize: t.body, lineHeight: t.lh, marginTop: G }}>{cv.summary}</BodyText> : null}
           {/* contact right under the summary */}
           <View style={{ marginTop: G }}>{contact}</View>
           <QrBlock p={props} size={56} style={{ marginTop: 12 }} />

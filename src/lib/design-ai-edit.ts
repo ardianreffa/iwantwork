@@ -45,6 +45,12 @@ export function summarizeEdit(before: StyleLike, after: StyleLike, lang: "en" | 
   if (b.name?.color !== a.name?.color) out.push(L("The name colour changes.", "Warna nama berubah."));
   if (b.headings?.font !== a.headings?.font) out.push(L(`Heading font: ${fontOf(a.headings?.font)}.`, `Huruf judul: ${fontOf(a.headings?.font)}.`));
   if (b.headings?.color !== a.headings?.color) out.push(L("The heading colour changes.", "Warna judul berubah."));
+  const alignName = (x?: string) => (x === "left" ? L("left", "kiri") : x === "center" ? L("centre", "tengah") : x === "right" ? L("right", "kanan") : x === "justify" ? L("justified", "rata kiri-kanan") : L("the template's", "bawaan template"));
+  if (b.name?.align !== a.name?.align) out.push(L(`Name alignment: ${alignName(a.name?.align)}.`, `Perataan nama: ${alignName(a.name?.align)}.`));
+  if (b.name?.weight !== a.name?.weight) out.push(a.name?.weight === "bold" ? L("The name is bold.", "Nama dibuat tebal.") : a.name?.weight === "regular" ? L("The name is regular weight.", "Nama dibuat tidak tebal.") : L("Name weight: the template's.", "Ketebalan nama: bawaan template."));
+  if (b.headings?.align !== a.headings?.align) out.push(L(`Heading alignment: ${alignName(a.headings?.align)}.`, `Perataan judul: ${alignName(a.headings?.align)}.`));
+  if (b.headings?.weight !== a.headings?.weight) out.push(a.headings?.weight === "bold" ? L("The headings are bold.", "Judul bagian dibuat tebal.") : a.headings?.weight === "regular" ? L("The headings are regular weight.", "Judul bagian dibuat tidak tebal.") : L("Heading weight: the template's.", "Ketebalan judul: bawaan template."));
+  if (b.body?.align !== a.body?.align) out.push(a.body?.align === "justify" ? L("Body text is justified.", "Teks isi dibuat rata kiri-kanan.") : L("Body text is left-aligned.", "Teks isi dibuat rata kiri."));
   if (b.body?.font !== a.body?.font) out.push(L(`Body font: ${fontOf(a.body?.font)}.`, `Huruf isi: ${fontOf(a.body?.font)}.`));
 
   // shapes: the same ones stay, the others are removed / added; one that moved or changed is "changed"
@@ -101,6 +107,8 @@ const has = (c: string, re: string) => new RegExp(`(?:^|[^a-z])(?:${re})(?:s|es)
 const FONTW = "font|huruf|noto|serif|sans|times|tinos|arial|arimo|calibri|carlito|grotesk|host";
 const SIZEW = "ukuran|size|pt|besar|kecil|bigger|smaller|larger|lebih besar|lebih kecil";
 const COLOURW = `warna|colou?r|${COLOURS}`;
+const ALIGNW = "rata|perataan|tengah|kanan|kiri|center|centre|centered|left|right|align|aligned|justify|justified|kiri-kanan|rata kiri-kanan";
+const WEIGHTW = "tebal|bold|reguler|regular|normal|tipis|light|lebih tebal";
 const KIND_WORDS: Record<FreeKind, string> = { circle: "lingkaran|circle|bulat", "corner-block": "blok|block|kotak|square|sudut", line: "garis|line", band: "pita|ribbon|band|strip", "dot-grid": "titik|dots?|dot-grid|dot grid" };
 const SHAPEW = `bentuk|shapes?|hiasan|dekorasi|decorations?|ornamen|${Object.values(KIND_WORDS).join("|")}`;
 const NUM: Record<string, number> = { satu: 1, one: 1, a: 1, an: 1, dua: 2, two: 2, tiga: 3, three: 3, empat: 4, four: 4, lima: 5, five: 5, beberapa: 3, several: 3, some: 3 };
@@ -137,6 +145,8 @@ export function limitToCommand(before: StyleLike, after: StyleLike, command: str
     const font = has(c, FONTW);
     const size = has(c, SIZEW);
     const colour = has(c, COLOURW);
+    const alignWord = has(c, ALIGNW);
+    const weightWord = has(c, WEIGHTW);
     const anyTarget = name || head || body || shape || qr || band || has(c, "aksen|accent|tema|theme|bagian|section");
     if (qr) want.qr = true;
     if (shape) {
@@ -153,15 +163,20 @@ export function limitToCommand(before: StyleLike, after: StyleLike, command: str
     if (has(c, "aksen|accent|tema|theme") || (colour && !anyTarget)) want.accent = true;
     if (has(c, "gaya judul|heading style|section|bagian|nomor|numbered|pill|caps|kapital|underline|garis bawah")) want.heading = true;
     if (name) {
+      if (alignWord) allowText.name.add("align");
+      if (weightWord) allowText.name.add("weight");
       if (font) allowText.name.add("font");
       if (size) allowText.name.add("size");
       if (colour) allowText.name.add("color");
     }
     if (head) {
+      if (alignWord) allowText.headings.add("align");
+      if (weightWord) allowText.headings.add("weight");
       if (font) allowText.headings.add("font");
       if (colour) allowText.headings.add("color");
     }
     if (body && font) allowText.body.add("font");
+    if (body && alignWord) allowText.body.add("align");
     if (font && !name && !head && !body && !shape) {
       // "use Noto Serif" with no target: every text font
       want.fontPair = true;

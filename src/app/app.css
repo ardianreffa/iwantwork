@@ -2402,7 +2402,9 @@ body:has(.landing) {
   }
   .split-design.edit-mode > .scroll-left,
   .split-design.edit-mode > .sticky {
-    position: static;
+    /* relative: absolutely placed helpers (sr-only text) stay inside the column's own scroll area, not the page's */
+    position: relative;
+    top: auto;
     height: 100%;
     max-height: none;
     overflow-y: auto;
@@ -2535,4 +2537,107 @@ body:has(.landing) {
   100% {
     transform: scale(1);
   }
+}
+
+/* the section order list: a drag handle, a line where the section would land */
+.order-list li {
+  position: relative;
+}
+.order-list li.dragging {
+  background: #eef5ff;
+  border-color: #298dff;
+  box-shadow: 0 6px 18px rgba(41, 141, 255, 0.25);
+}
+.order-list li.drop-before::before,
+.order-list li.drop-after::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 3px;
+  border-radius: 2px;
+  background: #298dff;
+}
+.order-list li.drop-before::before {
+  top: -4px;
+}
+.order-list li.drop-after::after {
+  bottom: -4px;
+}
+.order-list[data-dragging="1"] {
+  cursor: grabbing;
+  user-select: none;
+}
+.drag-handle {
+  width: 32px;
+  height: 28px;
+  border: 0;
+  background: transparent;
+  color: var(--muted, #6b7280);
+  font-size: 18px;
+  line-height: 1;
+  cursor: grab;
+  touch-action: none;
+  border-radius: 8px;
+}
+.drag-handle:hover,
+.drag-handle:focus-visible {
+  background: #eef0f3;
+  color: var(--ink);
+}
+
+/* the format toolbar above the preview */
+.tb-row {
+  align-items: center;
+}
+.tb-select {
+  height: 34px;
+  min-width: 120px;
+  max-width: 190px;
+  padding: 0 8px;
+}
+.tb-num {
+  width: 64px;
+  height: 34px;
+  padding: 0 6px;
+  text-align: center;
+}
+.tb-size,
+.tb-color {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.tb-color input[type="color"] {
+  width: 34px;
+  height: 34px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+.tb-menu-wrap {
+  position: relative;
+  margin-left: auto;
+}
+.tb-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  min-width: 360px;
+  max-width: 440px;
+  box-shadow: 0 18px 50px rgba(10, 10, 11, 0.22);
+}
+
+/* Design: the "find jobs" button under the CV panel, on the dark background, clear of the panel's edge and of the screen corner */
+.design-next-bar {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 32px 48px 72px;
+  display: flex;
+  justify-content: flex-end;
+}
+.design-next-bar .btn {
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
 }

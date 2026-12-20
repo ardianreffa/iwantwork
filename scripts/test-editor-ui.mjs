@@ -35,6 +35,7 @@ const setValue = (sel, v) =>
     sel,
     v,
   );
+const tgt = async (k) => { await page.click(`[data-testid="tb-target-${k}"]`); await sleep(150); };
 try {
   await page.goto(BASE + "/", { waitUntil: "networkidle0" });
   await page.evaluate((s) => localStorage.setItem("iwantwork-data", JSON.stringify(s)), seedState({ lang: "id", template: "boldname" }));
@@ -44,25 +45,29 @@ try {
   check(/StyleCard/.test(await code()) && /SectionStyle\("template"\)/.test(await code()), "the code panel shows the program the editor starts from");
 
   let old = await src();
-  await setValue('[data-testid="editor-name-font"]', "serif");
+  await tgt("name");
+  await setValue('[data-testid="tb-font"]', "serif");
   check(await waitNew(old), "name font → the PDF preview is redrawn");
   check(/TextStyle\("name", "serif"/.test(await code()), `program: name font serif`);
   old = await src();
-  await setValue('[data-testid="editor-name-size"]', "48");
+  await setValue('[data-testid="tb-size"]', "48");
   await sleep(600);
   check(/TextStyle\("name", "serif", 48/.test(await code()) && (await waitNew(old)), "name size 48 written into the program");
-  await setValue('[data-testid="editor-head-font"]', "tinos");
-  await setValue('[data-testid="editor-body-font"]', "arimo");
+  await tgt("headings");
+  await setValue('[data-testid="tb-font"]', "tinos");
+  await tgt("body");
+  await setValue('[data-testid="tb-font"]', "arimo");
   await sleep(400);
   old = await src();
-  await setValue('[data-testid="editor-head-color"]', "#ffee00");
+  await tgt("headings");
+  await setValue('[data-testid="tb-color"]', "#ffee00");
   await sleep(1200);
   const c = await code();
   const hc = /TextStyle\("headings", "tinos", null, "(#[0-9a-f]{6})"\)/.exec(c)?.[1];
   check(!!hc && hc !== "#ffee00", `a light yellow heading colour is darkened in the program: ${hc}`);
   check(!!(await page.$('[data-testid="editor-contrast-note"]')), "…and a note says the colour was adjusted for readability");
   check(/TextStyle\("body", "arimo"\)/.test(c), "body font arimo in the program");
-  await setValue('[data-testid="editor-accent"]', "#2f6b3a");
+  await setValue('[data-testid="tb-accent"]', "#2f6b3a");
   await sleep(800);
   check(/StyleCard\("", "#2f6b3a"/.test(await code()), "accent colour in the program");
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("iwantwork-data")).state.aiStyle.program);
@@ -72,7 +77,7 @@ try {
   await page.reload({ waitUntil: "networkidle0" });
   await page.waitForSelector('[data-testid="editor-code"]');
   await sleep(1000);
-  check((await code()) === saved && (await page.$eval('[data-testid="editor-name-font"]', (e) => e.value)) === "serif", "after a reload the edits are still there");
+  check((await code()) === saved && (await page.$eval('[data-testid="tb-font"]', (e) => e.value)) === "serif", "after a reload the edits are still there");
 
   // backup → wipe → restore
   const backup = await page.evaluate(() => {
@@ -91,7 +96,8 @@ try {
   check((await code()) === saved, "restored from the backup data: the same program");
 
   // back to the template's own fonts
-  await setValue('[data-testid="editor-name-font"]', "");
+  await tgt("name");
+  await setValue('[data-testid="tb-font"]', "");
   await sleep(400);
   check(!/TextStyle\("name", "serif"/.test(await code()), "choosing the template font removes it from the program");
 
